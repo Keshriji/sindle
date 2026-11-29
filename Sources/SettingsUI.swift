@@ -83,6 +83,7 @@ struct SettingsView: View {
     @ObservedObject var s = SettingsStore.shared
     @ObservedObject var face = FaceLock.shared
     @ObservedObject var player: NowPlaying
+    @ObservedObject var bridge = BrowserBridge.shared
     var preview: () -> Void
     @State private var pane: Pane = .nowPlaying
     @State private var query = ""
@@ -384,6 +385,19 @@ struct SettingsView: View {
         }
     }
 
+    /// Opens the extension folder in Finder: the copy inside the app, or the one next to the source when run from a build folder.
+    private static func revealExtension() {
+        let fm = FileManager.default
+        var candidates: [URL] = []
+        if let r = Bundle.main.resourceURL { candidates.append(r.appendingPathComponent("Extension")) }
+        candidates.append(URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("Extension"))
+        if let hit = candidates.first(where: { fm.fileExists(atPath: $0.appendingPathComponent("manifest.json").path) }) {
+            NSWorkspace.shared.activateFileViewerSelecting([hit])
+        } else if let url = URL(string: "https://github.com/Keshriji/sindle/tree/main/Extension") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     // MARK: Now Playing
 
     private var nowPlayingPane: some View {
@@ -419,7 +433,16 @@ struct SettingsView: View {
                 divider
                 toggleRow("Videos in the browser", "Safari, Chrome, Brave and Edge: YouTube, Spotify Web, SoundCloud and more", $s.browsersOn)
             }
-            card(footer: "In Safari, turn on Develop, then Allow JavaScript from Apple Events. In Chrome, Brave and Edge, turn on View, Developer, Allow JavaScript from Apple Events. macOS then asks once to let Spindle control each browser.") { EmptyView() }
+            card("Browser extension", footer: "Install the Spindle extension once and Safari, Chrome, Brave, Edge and Firefox tell Spindle exactly what is playing, with no browser switches to turn on. Chrome, Brave and Edge: open chrome://extensions, turn on Developer mode, choose Load unpacked, and pick the folder this button opens. Safari: see the steps in the README, or run scripts/safari-extension.sh.") {
+                row("Status", bridge.connected.map { "Connected to \($0)" } ?? (bridge.listening ? "Waiting for the extension" : "Not listening")) {
+                    Circle().fill(bridge.connected != nil ? Color.green : Color.orange).frame(width: 9, height: 9)
+                }
+                divider
+                row("Extension folder", "Load this into Chrome, Brave or Edge, or convert it for Safari") {
+                    Button("Show in Finder") { Self.revealExtension() }
+                }
+            }
+            card(footer: "Without the extension, Spindle can still read a browser through AppleScript. For that, turn on Develop, then Allow JavaScript from Apple Events in Safari, or View, Developer, Allow JavaScript from Apple Events in Chrome, Brave and Edge.") { EmptyView() }
         }
     }
 

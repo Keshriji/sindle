@@ -52,17 +52,22 @@ final class NowPlaying: ObservableObject {
         scriptQueue.async { [weak self] in
             guard let self else { return }
             let began = Date()
-            var result: Track?
-            if self.running("com.spotify.client") { result = self.spotify() }
-            if result == nil, self.running("com.apple.Music") { result = self.music() }
-            if result == nil { result = self.browser() }
+            // Prefer whatever is actually playing. A paused Spotify must not hide a song playing in Safari.
+            var cands: [Track] = []
+            if self.running("com.spotify.client"), let t = self.spotify() { cands.append(t) }
+            if !cands.contains(where: { $0.isPlaying }), self.running("com.apple.Music"), let t = self.music() { cands.append(t) }
+            if !cands.contains(where: { $0.isPlaying }), SettingsStore.shared.browsersOn {
+                if let t = BrowserBridge.shared.current() { cands.append(t) }            // the browser extension
+                else if let t = self.browser() { cands.append(t) }                       // AppleScript fallback
+            }
+            var result: Track? = cands.first(where: { $0.isPlaying }) ?? cands.first
             if let found = result, found.source == "Music", found.artworkURL == nil {
                 var withArt = found
                 withArt.artworkURL = self.musicArtwork(key: found.title + "|" + found.artist)
                 result = withArt
             }
             // The position was read part-way through the script, so stamp it with the middle of the poll
-            if var r = result { r.polledAt = Date(timeIntervalSince1970: (began.timeIntervalSince1970 + Date().timeIntervalSince1970) / 2); result = r }
+            if var r = result, r.source != "" , !BrowserBridge.shared.isLive(r.source) { r.polledAt = Date(timeIntervalSince1970: (began.timeIntervalSince1970 + Date().timeIntervalSince1970) / 2); result = r }
             let next = result
             DispatchQueue.main.async {
                 self.polling = false
@@ -251,6 +256,11 @@ final class NowPlaying: ObservableObject {
     func send(_ command: String) {   // "playpause", "next track", "previous track"
         let app = (track?.source.isEmpty == false ? track?.source : nil) ?? (lastSource.isEmpty ? targetApp : lastSource)
         guard let app else { return }
+        if BrowserBridge.shared.isLive(app) {                          // the extension is connected: it clicks inside the tab
+            BrowserBridge.shared.send(command)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { self.poll() }
+            return
+        }
         if Self.browsers.contains(where: { $0.app == app }) { sendBrowser(app, command); return }
         scriptQueue.async { _ = self.run("tell application \"\(app)\" to \(command)") }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.poll() }

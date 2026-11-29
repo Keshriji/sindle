@@ -72,7 +72,9 @@ struct IslandView: View {
                             .overlay(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.03), .black.opacity(0.22)],
                                                     startPoint: .top, endPoint: .bottom))
                             .environment(\.colorScheme, .dark)
-                    } else if settings.glassStyle {
+                    } else if settings.glassStyle && settings.floatingIsland {
+                        // Frosted glass only when the island floats. Attached to the notch it has to be pure black,
+                        // or it shows up as a grey box next to the camera housing.
                         Rectangle().fill(glassMaterial).overlay(Color.black.opacity(settings.glassTint)).environment(\.colorScheme, .dark)
                     } else { Rectangle().fill(.black) }
                 }

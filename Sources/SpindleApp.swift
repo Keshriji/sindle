@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // and the accessibility check all take time, and none of them may hold up the first frame.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self else { return }
+            BrowserBridge.shared.start()
             self.player.start(); self.weather.start(); self.system.start(); self.status.start(); self.tools.start()
             self.lockLyrics?.start()
         }

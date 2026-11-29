@@ -21,6 +21,7 @@ final class IslandPanel: NSPanel {
 
     private var target = CGSize(width: IslandPanel.notchWidth + 160, height: 70)
     private var shrinkWork: DispatchWorkItem?
+    private var desired = CGSize.zero
 
     init(player: NowPlaying, weather: WeatherStore, lyrics: LyricsStore, status: StatusStore, tools: Tools, audio: AudioLevel) {
         super.init(contentRect: .zero,
@@ -43,15 +44,21 @@ final class IslandPanel: NSPanel {
     /// (so the opening animation is never clipped) and shrinks only after the closing animation has finished.
     func fit(width: CGFloat, height: CGFloat) {
         let new = CGSize(width: ceil(width + 48), height: ceil(height + 28))
-        guard new != target else { return }
+        desired = new
+        // Any shrink still waiting belongs to an older size. It must be cancelled before anything else:
+        // if the island re-opened inside the 0.75 s wait, the pending shrink used to fire anyway and
+        // cut the open island off at the edges.
         shrinkWork?.cancel()
+        shrinkWork = nil
+        guard new != target else { return }
         if new.width >= target.width && new.height >= target.height {
             target = new
             reposition()
         } else {
             let work = DispatchWorkItem { [weak self] in
-                self?.target = new
-                self?.reposition()
+                guard let self, self.desired == new else { return }
+                self.target = new
+                self.reposition()
             }
             shrinkWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.75, execute: work)

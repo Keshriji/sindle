@@ -64,3 +64,16 @@ To develop in Xcode: `xed .` on the package, or open it with File > Open > Packa
   artifact on success. On failure the compiler errors appear as annotations on the run and the full
   log is uploaded as `Spindle-build-log`.
 - The app is ad-hoc signed, not notarized. After downloading, right-click > Open, or run `xattr -cr /Applications/Spindle.app`.
+
+## Browser extension (Safari, Chrome, Brave, Edge, Firefox)
+The island reads Spotify and Music directly. For anything playing in a browser tab (YouTube, Spotify Web,
+SoundCloud, JioSaavn, any site with a player) install the extension in `Extension/`. It reports the title, artist,
+cover and position once a second to Spindle on `127.0.0.1:38917` (this Mac only) and the island's play, pause,
+next and previous buttons click inside the tab. The Settings > Now Playing page shows whether it is connected.
+
+- **Chrome, Brave, Edge:** open `chrome://extensions`, turn on Developer mode, Load unpacked, choose the `Extension` folder
+  (Settings > Now Playing > Show in Finder opens the copy inside the app).
+- **Safari:** Safari only loads extensions that sit inside an app, so run `./scripts/safari-extension.sh` on a Mac with Xcode.
+  Then, in Safari: Settings > Advanced > Show features for web developers; Develop > Allow Unsigned Extensions;
+  Settings > Extensions > tick Spindle Bridge and choose Always Allow on Every Website. Unsigned extensions
+  have to be allowed again each time Safari restarts, unless you sign the extension with your own developer ID.
