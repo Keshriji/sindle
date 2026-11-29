@@ -51,13 +51,13 @@ struct IslandView: View {
     @State private var lastStep = Date.distantPast
 
     private var w: CGFloat {
-        if open { return expanded ? 660 : 420 }
+        if open { return expanded ? 720 : 420 }
         if peek { return 310 }
         let n = IslandPanel.notchWidth                    // wings sit either side of the camera housing
         if let t = status.toast { return n + (t.battery != nil || t.level != nil ? 130 : 230) }
         return player.track == nil ? n : n + 110
     }
-    private var h: CGFloat { open ? (expanded ? 226 : 152) : (peek ? 72 : 34) }
+    private var h: CGFloat { open ? (expanded ? 244 : 152) : (peek ? 72 : 34) }
     private var radius: CGFloat { (open || peek) ? 28 : 14 }
     private var glassMaterial: Material { [Material.ultraThinMaterial, .thinMaterial, .regularMaterial, .thickMaterial][min(max(settings.glassMaterial, 0), 3)] }
     private var spring: Animation { .spring(response: 0.42 / settings.animSpeed, dampingFraction: 0.74) }
@@ -147,6 +147,7 @@ struct IslandView: View {
         .animation(spring, value: status.toast)
         .onChange(of: open) { _, o in
             if o {
+                if settings.hapticsOn { Haptics.open() }
                 expanded = settings.bigIsland; tab = 0; cardPage = 0
                 watchOpenIsland()
             } else {
@@ -438,9 +439,9 @@ struct IslandView: View {
 
             if tab == 0 {
                 HStack(spacing: 0) {
-                    musicColumn(t).frame(width: 256)
+                    musicColumn(t).frame(width: 238)
                     columnDivider
-                    mirrorColumn.frame(width: 150)
+                    mirrorColumn.frame(width: 112)
                     columnDivider
                     railContent
                         .padding(.horizontal, 12)
@@ -492,7 +493,7 @@ struct IslandView: View {
                 }
                 Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1)
             }
-            .frame(width: 106, height: 106)
+            .frame(width: 94, height: 94)
         }
         .buttonStyle(PressScale())
         .frame(maxHeight: .infinity)
@@ -520,21 +521,28 @@ struct IslandView: View {
     }
     private var activeRail: RailItem { railItems.contains(rail) ? rail : railItems[0] }
 
+    /// The icon column. It never scrolls: every icon shares the height, so none is cut off at the bottom.
     private var railBar: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            VStack(spacing: 6) {
-                ForEach(railItems) { item in
+        let items = railItems
+        return GeometryReader { g in
+            let pitch: CGFloat = min(30, g.size.height / CGFloat(max(items.count, 1)))
+            let glyph: CGFloat = min(13, pitch * 0.52)
+            VStack(spacing: 0) {
+                ForEach(items) { item in
                     Button { withAnimation(spring) { rail = item } } label: {
-                        Image(systemName: item.icon).font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.white.opacity(rail == item ? 1 : 0.6))
-                            .frame(width: 30, height: 28)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(.white.opacity(rail == item ? 0.22 : 0)))
+                        Image(systemName: item.icon).font(.system(size: glyph, weight: .semibold))
+                            .foregroundStyle(.white.opacity(activeRail == item ? 1 : 0.6))
+                            .frame(width: 30, height: pitch - 2)
+                            .background(RoundedRectangle(cornerRadius: 7).fill(.white.opacity(activeRail == item ? 0.22 : 0)))
+                            .frame(width: 34, height: pitch)
                     }
                     .buttonStyle(PressScale())
+                    .help(item.title)
                 }
             }
+            .frame(maxHeight: .infinity, alignment: .center)
         }
-        .frame(width: 38)
+        .frame(width: 36)
     }
 
     private var placeSuffix: String {

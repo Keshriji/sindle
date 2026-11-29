@@ -83,6 +83,11 @@
     Promise.resolve(p).then((r) => { if (r && r.cmd) r.cmd.forEach(run); }).catch(() => {}).then(() => { busy = false; });
   }
 
+  // Commands pushed from Spindle through the background script; report the new state straight afterwards.
+  api.runtime.onMessage.addListener((m) => {
+    if (m && m.type === "cmd") { run(m.cmd); setTimeout(tick, 120); setTimeout(tick, 600); }
+  });
+
   setInterval(tick, 1000);
   for (const ev of ["play", "pause", "ended", "loadedmetadata", "seeked"]) document.addEventListener(ev, tick, true);
 })();

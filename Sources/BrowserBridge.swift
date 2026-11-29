@@ -31,6 +31,11 @@ final class BrowserBridge: ObservableObject {
     private var pending: [String: [String]] = [:]    // commands waiting for a tab; `queue` only
     private var watchdog: Timer?
 
+    /// The extension keeps one "wait" request open here. A command is answered on it the moment it is queued,
+    /// so a button press reaches the tab at once instead of at the next once-a-second report.
+    private struct Waiter { var id: UUID; var conn: NWConnection }
+    private var waiter: Waiter?
+
     // MARK: lifecycle
 
     func start() {
@@ -106,7 +111,27 @@ final class BrowserBridge: ObservableObject {
             var list = self.pending[key] ?? []
             list.append(command)
             self.pending[key] = Array(list.suffix(4))
+            if command == "playpause", var e = self.entries[key] {       // show the new state until the tab reports it
+                e.track.isPlaying.toggle(); e.at = Date(); self.entries[key] = e
+            }
+            self.flushWaiter()
         }
+    }
+
+    /// Answers the open wait request with whatever is queued. Runs on `queue`.
+    private func flushWaiter() {
+        guard let w = waiter, let key = pending.first(where: { !$0.value.isEmpty })?.key else { return }
+        waiter = nil
+        let cmds = pending[key] ?? []
+        pending[key] = nil
+        reply(w.conn, ["ok": true, "k": key, "cmd": cmds])
+    }
+
+    private func reply(_ c: NWConnection, _ out: [String: Any], status: String = "200 OK") {
+        let body = (try? JSONSerialization.data(withJSONObject: out)) ?? Data("{}".utf8)
+        let head = "HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+        var data = Data(head.utf8); data.append(body)
+        c.send(content: data, completion: .contentProcessed { _ in c.cancel() })
     }
 
     // MARK: HTTP
@@ -155,19 +180,25 @@ final class BrowserBridge: ObservableObject {
     }
 
     private func respond(_ c: NWConnection, to req: Request) {
-        var status = "200 OK"
-        var out: [String: Any] = ["ok": true]
-        if req.method == "POST", req.path == "/report", req.headers["x-spindle"] == "1" {
-            out["cmd"] = ingest(req.body)
-        } else if req.method == "GET", req.path == "/ping", req.headers["x-spindle"] == "1" {
-            out["app"] = "Spindle"
+        guard req.headers["x-spindle"] == "1" else { reply(c, ["ok": false], status: "404 Not Found"); return }
+        if req.method == "POST", req.path == "/report" {
+            reply(c, ["ok": true, "cmd": ingest(req.body)])
+        } else if req.method == "GET", req.path == "/ping" {
+            reply(c, ["ok": true, "app": "Spindle"])
+        } else if req.method == "GET", req.path == "/wait" {
+            // Hold this request open for up to 20 seconds; a newer one replaces an older one.
+            if let old = waiter { reply(old.conn, ["ok": true, "cmd": [String]()]) }
+            let w = Waiter(id: UUID(), conn: c)
+            waiter = w
+            flushWaiter()
+            queue.asyncAfter(deadline: .now() + 20) { [weak self] in
+                guard let self, let cur = self.waiter, cur.id == w.id else { return }
+                self.waiter = nil
+                self.reply(cur.conn, ["ok": true, "cmd": [String]()])
+            }
         } else {
-            status = "404 Not Found"; out = ["ok": false]
+            reply(c, ["ok": false], status: "404 Not Found")
         }
-        let body = (try? JSONSerialization.data(withJSONObject: out)) ?? Data("{}".utf8)
-        let head = "HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
-        var reply = Data(head.utf8); reply.append(body)
-        c.send(content: reply, completion: .contentProcessed { _ in c.cancel() })
     }
 
     /// Stores one report and returns the commands waiting for that tab.

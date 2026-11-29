@@ -73,7 +73,9 @@ next and previous buttons click inside the tab. The Settings > Now Playing page 
 
 - **Chrome, Brave, Edge:** open `chrome://extensions`, turn on Developer mode, Load unpacked, choose the `Extension` folder
   (Settings > Now Playing > Show in Finder opens the copy inside the app).
-- **Safari:** Safari only loads extensions that sit inside an app, so run `./scripts/safari-extension.sh` on a Mac with Xcode.
+- **Ready-made downloads:** the "Build browser extensions" workflow publishes `Spindle-Chrome-Extension.zip` and
+  `Spindle-Safari-Extension.zip` to the latest-build release.
+- **Safari:** Safari only loads extensions that sit inside an app. Open the app from `Spindle-Safari-Extension.zip` once (or build it yourself with `./scripts/safari-extension.sh` on a Mac with Xcode).
   Then, in Safari: Settings > Advanced > Show features for web developers; Develop > Allow Unsigned Extensions;
   Settings > Extensions > tick Spindle Bridge and choose Always Allow on Every Website. Unsigned extensions
   have to be allowed again each time Safari restarts, unless you sign the extension with your own developer ID.

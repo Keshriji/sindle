@@ -17,6 +17,11 @@ final class NowPlaying: ObservableObject {
     private var timer: Timer?
     private var lastSource = ""
     private var polling = false          // touched on the main thread only
+    private var lastCommand = Date.distantPast   // main thread only: a poll that began before this is stale
+
+    /// Buttons get their own queue and their own script objects. They used to wait behind the one-second
+    /// status read, which can take a few hundred milliseconds (a browser scan is slower), and that wait was the delay.
+    private let commandQueue = DispatchQueue(label: "spindle.command", qos: .userInteractive)
 
     /// All Apple Events go through one queue (AppleScript objects are not meant to be used from many threads)
     /// and each script is compiled once instead of being re-parsed every second.
@@ -71,6 +76,9 @@ final class NowPlaying: ObservableObject {
             let next = result
             DispatchQueue.main.async {
                 self.polling = false
+                // A button was pressed while this read was running, so it may describe the state from before
+                // the press and would flip the island back for a moment. Drop it and read again at once.
+                if began < self.lastCommand { self.poll(); return }
                 if let t = next { self.lastSource = t.source }
                 if self.track != next { self.track = next }
             }
@@ -176,7 +184,7 @@ final class NowPlaying: ObservableObject {
         }
         let exec = b.chromium ? "execute tb javascript \"\(js)\"" : "do JavaScript \"\(js)\" in tb"
         scriptQueue.async { _ = self.run(self.tabLoop(app, chromium: b.chromium, then: "\(exec)\nreturn \"\"")) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.poll() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.poll() }
     }
 
     private func parse(_ s: String, source: String) -> Track? {
@@ -256,13 +264,24 @@ final class NowPlaying: ObservableObject {
     func send(_ command: String) {   // "playpause", "next track", "previous track"
         let app = (track?.source.isEmpty == false ? track?.source : nil) ?? (lastSource.isEmpty ? targetApp : lastSource)
         guard let app else { return }
+        lastCommand = Date()
+        // Show the change at once; the real state is read back right after the player has acted.
+        if command == "playpause", var t = track {
+            t.position = min(t.duration, t.position + (t.isPlaying ? Date().timeIntervalSince(t.polledAt) : 0))
+            t.polledAt = Date()
+            t.isPlaying.toggle()
+            track = t
+        }
         if BrowserBridge.shared.isLive(app) {                          // the extension is connected: it clicks inside the tab
             BrowserBridge.shared.send(command)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.3) { self.poll() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.poll() }
             return
         }
         if Self.browsers.contains(where: { $0.app == app }) { sendBrowser(app, command); return }
-        scriptQueue.async { _ = self.run("tell application \"\(app)\" to \(command)") }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.poll() }
+        commandQueue.async {
+            var err: NSDictionary?
+            _ = NSAppleScript(source: "tell application \"\(app)\" to \(command)")?.executeAndReturnError(&err)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.poll() }
+        }
     }
 }

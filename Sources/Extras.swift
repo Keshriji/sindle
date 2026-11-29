@@ -306,3 +306,14 @@ struct GlowEdges: View {
         .allowsHitTesting(false)
     }
 }
+
+/// Trackpad haptics. They are felt only while a finger rests on the trackpad (a Force Touch trackpad is needed).
+enum Haptics {
+    /// The tap when the island opens: a firm click followed by a light one a moment later, which feels
+    /// like the island settling into place.
+    static func open() {
+        let p = NSHapticFeedbackManager.defaultPerformer
+        p.perform(.levelChange, performanceTime: .now)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.09) { p.perform(.alignment, performanceTime: .now) }
+    }
+}

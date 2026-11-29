@@ -37,5 +37,7 @@ xcodebuild -project "$PROJ" -scheme "$NAME" -configuration Release \
 
 APP="$(find "$OUT/derived/Build/Products/Release" -maxdepth 1 -name '*.app' | head -1)"
 echo "Built: $APP"
-open -R "$APP"
-open "$APP"
+if [ -z "${CI:-}" ]; then
+  open -R "$APP"
+  open "$APP"
+fi

@@ -433,7 +433,7 @@ struct SettingsView: View {
                 divider
                 toggleRow("Videos in the browser", "Safari, Chrome, Brave and Edge: YouTube, Spotify Web, SoundCloud and more", $s.browsersOn)
             }
-            card("Browser extension", footer: "Install the Spindle extension once and Safari, Chrome, Brave, Edge and Firefox tell Spindle exactly what is playing, with no browser switches to turn on. Chrome, Brave and Edge: open chrome://extensions, turn on Developer mode, choose Load unpacked, and pick the folder this button opens. Safari: see the steps in the README, or run scripts/safari-extension.sh.") {
+            card("Browser extension", footer: "Install the Spindle extension once and Safari, Chrome, Brave, Edge and Firefox tell Spindle exactly what is playing, with no browser switches to turn on. Chrome, Brave and Edge: open chrome://extensions, turn on Developer mode, choose Load unpacked, and pick the folder this button opens. Safari: download Spindle-Safari-Extension.zip from the GitHub Releases page (latest-build), open the app inside, then turn the extension on in Safari Settings, Extensions.") {
                 row("Status", bridge.connected.map { "Connected to \($0)" } ?? (bridge.listening ? "Waiting for the extension" : "Not listening")) {
                     Circle().fill(bridge.connected != nil ? Color.green : Color.orange).frame(width: 9, height: 9)
                 }
@@ -458,6 +458,8 @@ struct SettingsView: View {
             }
             card("Open") {
                 chipsRow("Open with", ["Hover", "Click"], asInt($s.openOnClick))
+                divider
+                toggleRow("Haptic feedback", "A soft tap on the trackpad when the island opens", $s.hapticsOn)
                 divider
                 toggleRow("Wide dashboard straight away", "Music, mirror and weather together", $s.bigIsland)
                 divider

@@ -46,7 +46,7 @@ struct MiniAppsPage: View {
                 ForEach(0..<names.count, id: \.self) { i in
                     Button { mini.picked = i } label: {
                         Text(names[i])
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: 10, weight: .medium)).lineLimit(1).fixedSize()
                             .foregroundStyle(.white.opacity(mini.picked == i ? 1 : 0.45))
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(Capsule().fill(.white.opacity(mini.picked == i ? 0.16 : 0)))
