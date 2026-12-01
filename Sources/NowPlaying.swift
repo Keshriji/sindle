@@ -14,6 +14,9 @@ struct Track: Equatable {
 /// First run: macOS asks permission (Automation). Needs NSAppleEventsUsageDescription.
 final class NowPlaying: ObservableObject {
     @Published var track: Track?
+    /// Players macOS has refused Automation for (error -1743). Without that permission every read and every
+    /// button press fails silently, which looks exactly like "the island does nothing".
+    @Published private(set) var denied: Set<String> = []
     private var timer: Timer?
     private var lastSource = ""
     private var polling = false          // touched on the main thread only
@@ -211,7 +214,64 @@ final class NowPlaying: ObservableObject {
             script = fresh
         }
         var err: NSDictionary?
-        return script.executeAndReturnError(&err).stringValue
+        let out = script.executeAndReturnError(&err).stringValue
+        noteOutcome(of: src, error: err)
+        return out
+    }
+
+    /// Records whether macOS let Spindle talk to the player in `src` ("tell application \"Spotify\"...").
+    private func noteOutcome(of src: String, error: NSDictionary?) {
+        guard let q1 = src.range(of: "tell application \""),
+              let q2 = src[q1.upperBound...].firstIndex(of: "\"") else { return }
+        let app = String(src[q1.upperBound..<q2])
+        let blocked = (error?[NSAppleScript.errorNumber] as? Int) == -1743
+        DispatchQueue.main.async {
+            if blocked, !self.denied.contains(app) { self.denied.insert(app) }
+            if !blocked, error == nil, self.denied.contains(app) { self.denied.remove(app) }
+        }
+    }
+
+    /// Asks macOS to show the Automation prompt for a player that is running. If it was already refused,
+    /// the prompt cannot appear again, so the Automation page of System Settings is opened instead.
+    func askAutomation(bundleID: String, name: String) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty else {
+                DispatchQueue.main.async { NSWorkspace.shared.launchApplication(name) }
+                return
+            }
+            let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
+            var status: OSStatus = -1
+            if let desc = target.aeDesc {
+                status = AEDeterminePermissionToAutomateTarget(desc, typeWildCard, typeWildCard, true)
+            }
+            DispatchQueue.main.async {
+                if status == noErr { self.denied.remove(name); self.poll() }
+                else if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+        }
+    }
+
+    /// Jumps to `seconds` in the current track. The bar moves at once; the real position is read back right after.
+    func seek(to seconds: Double) {
+        guard var t = track, !t.source.isEmpty else { return }
+        let target = max(0, min(seconds, max(t.duration - 0.5, 0)))
+        lastCommand = Date()
+        t.position = target; t.polledAt = Date()
+        track = t
+        let app = t.source
+        if BrowserBridge.shared.isLive(app) {
+            BrowserBridge.shared.send(String(format: "seek:%.1f", target))
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { self.poll() }
+            return
+        }
+        guard app == "Spotify" || app == "Music" else { return }
+        commandQueue.async {
+            var err: NSDictionary?
+            _ = NSAppleScript(source: String(format: "tell application \"%@\" to set player position to %.1f", app, target))?.executeAndReturnError(&err)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.poll() }
+        }
     }
 
     // MARK: - Apple Music artwork
@@ -280,7 +340,9 @@ final class NowPlaying: ObservableObject {
         if Self.browsers.contains(where: { $0.app == app }) { sendBrowser(app, command); return }
         commandQueue.async {
             var err: NSDictionary?
-            _ = NSAppleScript(source: "tell application \"\(app)\" to \(command)")?.executeAndReturnError(&err)
+            let src = "tell application \"\(app)\" to \(command)"
+            _ = NSAppleScript(source: src)?.executeAndReturnError(&err)
+            self.noteOutcome(of: src, error: err)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.poll() }
         }
     }

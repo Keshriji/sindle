@@ -84,6 +84,7 @@ struct SettingsView: View {
     @ObservedObject var face = FaceLock.shared
     @ObservedObject var player: NowPlaying
     @ObservedObject var bridge = BrowserBridge.shared
+    @ObservedObject var keys = KeySoundEngine.shared
     var preview: () -> Void
     @State private var pane: Pane = .nowPlaying
     @State private var query = ""
@@ -385,6 +386,22 @@ struct SettingsView: View {
         }
     }
 
+    /// One player's Automation state: Spindle can only know it is blocked after a command has actually failed.
+    private func automationRow(_ name: String, _ bundleID: String) -> some View {
+        let running = !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty
+        let blocked = player.denied.contains(name)
+        let detail = blocked ? "Blocked. Spindle cannot control it." : (running ? "Running. No problem found." : "Not running")
+        return row(name, detail) {
+            if blocked {
+                Button("Allow") { player.askAutomation(bundleID: bundleID, name: name) }
+            } else if running {
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            } else {
+                Image(systemName: "circle.dashed").foregroundStyle(.secondary)
+            }
+        }
+    }
+
     /// Opens the extension folder in Finder: the copy inside the app, or the one next to the source when run from a build folder.
     private static func revealExtension() {
         let fm = FileManager.default
@@ -432,6 +449,11 @@ struct SettingsView: View {
                 row("Spotify and Apple Music", "Read and controlled through macOS") { Text("Always on").font(.system(size: 12)).foregroundStyle(.secondary) }
                 divider
                 toggleRow("Videos in the browser", "Safari, Chrome, Brave and Edge: YouTube, Spotify Web, SoundCloud and more", $s.browsersOn)
+            }
+            card("Player control", footer: "macOS asks once whether Spindle may control Spotify and Music. If you said No, play, pause, skip and the progress bar all do nothing, and the prompt cannot come back: use Allow to open the Automation page in System Settings and switch Spindle on.") {
+                automationRow("Spotify", "com.spotify.client")
+                divider
+                automationRow("Music", "com.apple.Music")
             }
             card("Browser extension", footer: "Install the Spindle extension once and Safari, Chrome, Brave, Edge and Firefox tell Spindle exactly what is playing, with no browser switches to turn on. Chrome, Brave and Edge: open chrome://extensions, turn on Developer mode, choose Load unpacked, and pick the folder this button opens. Safari: download Spindle-Safari-Extension.zip from the GitHub Releases page (latest-build), open the app inside, then turn the extension on in Safari Settings, Extensions.") {
                 row("Status", bridge.connected.map { "Connected to \($0)" } ?? (bridge.listening ? "Waiting for the extension" : "Not listening")) {
@@ -680,6 +702,8 @@ struct SettingsView: View {
                 row("Bars") { Stepper("\(s.eqBars)", value: $s.eqBars, in: 3...8) }
                 divider
                 chipsRow("Colour", ["White", "Rainbow"], $s.eqColorMode)
+                divider
+                sliderRow("Sensitivity", $s.eqSensitivity, 0.3...3.0)
             }
             card("Edge bars") {
                 toggleRow("Volume and brightness on the screen edges", "Hover a bar to widen it, drag to change", $s.edgeSlidersOn)
@@ -737,12 +761,22 @@ struct SettingsView: View {
 
     private var keysPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            card("Key sounds", footer: "Counts keys system-wide, so it needs Accessibility. Nothing you type is recorded.") {
-                toggleRow("A click on every key press", nil, $s.keySoundsOn)
+            card("Key sounds", footer: "Spindle has to see key presses to click for them, which macOS treats as Input Monitoring. Nothing you type is recorded or stored.") {
+                toggleRow("A click on every key press", "A click when a key goes down and a softer one when it comes up", $s.keySoundsOn)
                 divider
                 chipsRow("Set", ["Office", "Retro", "Soft"], $s.keySoundSet)
                 divider
                 sliderRow("Volume", $s.keySoundVolume, 0...1)
+                divider
+                row("Access", keys.trusted ? "Spindle can hear key presses" : "Needed for clicks outside Spindle's own windows") {
+                    if keys.trusted {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    } else {
+                        Button("Allow") { keys.requestAccess() }
+                    }
+                }
+                divider
+                buttonRow("Play a test click") { keys.test() }
             }
         }
     }

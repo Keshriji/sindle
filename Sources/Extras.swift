@@ -19,7 +19,6 @@ final class TypingStore: ObservableObject {
         monitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self, !e.isARepeat else { return }
             self.stamps.append(Date())
-            if SettingsStore.shared.keySoundsOn { KeySoundEngine.shared.play() }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.update() }
     }

@@ -43,12 +43,8 @@ final class BrowserBridge: ObservableObject {
         let params = NWParameters.tcp
         params.requiredInterfaceType = .loopback
         params.allowLocalEndpointReuse = true
-        guard let port = NWEndpoint.Port(rawValue: Self.port) else { return }
-        // Bind the loopback *address*, not just the loopback interface. With only requiredInterfaceType
-        // the listener still shows up as `*:38917` in lsof and netstat, which looks like it is listening
-        // on every interface and fails a security audit even though off-machine connections are refused.
-        params.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: port)
-        guard let l = try? NWListener(using: params) else { return }
+        guard let port = NWEndpoint.Port(rawValue: Self.port),
+              let l = try? NWListener(using: params, on: port) else { return }
         l.stateUpdateHandler = { [weak self] state in
             DispatchQueue.main.async {
                 switch state {

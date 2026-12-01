@@ -88,7 +88,17 @@ struct DesktopLyricsView: View {
                          nextOn: s.lockNextLineOn, scatter: s.lyricScatter, burst: 0)
             .padding(20)
             .frame(width: 560, height: 210)
-            .background(RoundedRectangle(cornerRadius: 20).fill(.black.opacity(0.35)))
+            .background(
+                ZStack {
+                    // "Behind the words" in Settings > Lyrics: a plain dark pane, or the album cover softened behind it.
+                    if s.lyricBackground == 1, let url = player.track?.artworkURL {
+                        AsyncImage(url: url) { img in img.resizable().scaledToFill().blur(radius: 24) } placeholder: { Color.clear }
+                        Color.black.opacity(0.5)
+                    } else {
+                        Color.black.opacity(0.35)
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 20)))
             .environment(\.colorScheme, .dark)
             .task(id: player.track?.artworkURL) { if let c = await AlbumColor.from(player.track?.artworkURL) { tint = c } }
     }

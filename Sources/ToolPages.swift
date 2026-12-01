@@ -5,7 +5,7 @@ import AppKit
 final class Tools {
     let tray = TrayStore(), notes = NotesStore(), tasks = TaskStore(), clock = ClockStore()
     let typing = TypingStore(), diary = DiaryStore(), mini = MiniStore()
-    func start() { tray.start(); clock.start(); typing.start(); mini.start() }
+    func start() { tray.start(); clock.start(); typing.start(); mini.start(); KeySoundEngine.shared.start() }
 }
 
 // MARK: Tray (drop files in, or copy files in Finder; drag them out again)

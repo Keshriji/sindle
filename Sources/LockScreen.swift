@@ -311,17 +311,24 @@ struct LockCard: View {
         return (0.75 * u, 0.85 * u, 0.8 * u)
     }
     private var slot: CGFloat { mode == .lyrics ? 2.7 * u : 3.2 * u }
-    private var progress: Double {
+    /// Where the song is at `date`: the last reading plus the time since it, so the bar and the clock keep moving
+    /// between the once-a-second reads instead of stepping.
+    private func livePosition(_ date: Date) -> Double {
+        guard let t = track else { return 0 }
+        let since: Double = t.isPlaying ? max(0, date.timeIntervalSince(t.polledAt)) : 0
+        return min(t.duration, t.position + since)
+    }
+    private func progress(at date: Date) -> Double {
         guard let t = track, t.duration > 0 else { return 0 }
-        return min(max(t.position / t.duration, 0), 1)
+        return min(max(livePosition(date) / t.duration, 0), 1)
     }
     private var cardTitle: String {
         let title = track?.title ?? ""
         return title.isEmpty ? "Nothing playing" : title
     }
-    private var elapsed: String { fmt(track?.position ?? 0) }
-    private var remaining: String {
-        "-" + fmt(max(0, (track?.duration ?? 0) - (track?.position ?? 0)))
+    private func elapsed(at date: Date) -> String { fmt(livePosition(date)) }
+    private func remaining(at date: Date) -> String {
+        "-" + fmt(max(0, (track?.duration ?? 0) - livePosition(date)))
     }
 
     var body: some View {
@@ -361,21 +368,23 @@ struct LockCard: View {
     }
 
     private var progressRow: some View {
-        HStack(spacing: 0.55 * u) {
-            Text(elapsed).frame(width: 2.1 * u, alignment: .leading)
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(.white.opacity(0.22))
-                    Capsule().fill(.white.opacity(0.92))
-                        .frame(width: geo.size.width * CGFloat(progress))
+        TimelineView(.periodic(from: .now, by: 0.25)) { tl in
+            let frac: CGFloat = CGFloat(progress(at: tl.date))
+            HStack(spacing: 0.55 * u) {
+                Text(elapsed(at: tl.date)).frame(width: 2.1 * u, alignment: .leading)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(.white.opacity(0.22))
+                        Capsule().fill(.white.opacity(0.92))
+                            .frame(width: geo.size.width * frac)
+                    }
                 }
+                .frame(height: 0.24 * u)
+                Text(remaining(at: tl.date)).frame(width: 2.1 * u, alignment: .trailing)
             }
-            .frame(height: 0.24 * u)
-            Text(remaining).frame(width: 2.1 * u, alignment: .trailing)
+            .font(.system(size: 0.66 * u, weight: .medium).monospacedDigit())
+            .foregroundStyle(.white.opacity(0.6))
         }
-        .font(.system(size: 0.66 * u, weight: .medium).monospacedDigit())
-        .foregroundStyle(.white.opacity(0.6))
-        .animation(.linear(duration: 1), value: progress)
     }
 
     private var controls: some View {

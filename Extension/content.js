@@ -55,7 +55,10 @@
 
   function run(cmd) {
     const v = pick() || candidates()[0];
-    if (cmd === "next track") {
+    if (cmd.indexOf("seek:") === 0) {
+      const to = parseFloat(cmd.slice(5));
+      if (v && isFinite(to)) v.currentTime = to;
+    } else if (cmd === "next track") {
       click([".ytp-next-button", "[data-testid=control-button-skip-forward]", "[aria-label=Next]", "[aria-label='Next track']",
              ".skipControl__next", ".next-button", "button[title='Next']"]);
     } else if (cmd === "previous track") {

@@ -49,6 +49,7 @@ struct IslandView: View {
     @State private var dropIntent: DispatchWorkItem?
     @State private var scrollMonitor: Any?
     @State private var lastStep = Date.distantPast
+    @State private var scrub: CGFloat?          // while the progress bar is being dragged: where it would land (0...1)
 
     private var w: CGFloat {
         if open { return expanded ? 720 : 420 }
@@ -301,24 +302,42 @@ struct IslandView: View {
         return String(format: "%d:%02d", v / 60, v % 60)
     }
 
-    /// Elapsed time, a bar, and the length: the bar glides because it is drawn four times a second from the last reading.
+    /// Elapsed time, a bar, and the length. The bar glides (redrawn four times a second from the last reading) and can be
+    /// tapped or dragged to jump to another point in the song.
     private func progressRow(_ t: Track) -> some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { tl in
             let since: Double = t.isPlaying ? tl.date.timeIntervalSince(t.polledAt) : 0
             let pos: Double = min(t.duration, t.position + since)
-            let frac: CGFloat = CGFloat(min(1.0, pos / max(t.duration, 1)))
+            let live: CGFloat = CGFloat(min(1.0, pos / max(t.duration, 1)))
+            let frac: CGFloat = scrub ?? live
+            let shown: Double = Double(frac) * t.duration
             let real: Bool = !t.source.isEmpty          // "Nothing playing" is a placeholder with no length
             HStack(spacing: 8) {
-                Text(real ? notchTime(pos) : "–:––").font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.7))
+                Text(real ? notchTime(shown) : "–:––").font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.7))
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
                         Capsule().fill(.white.opacity(0.22))
-                        Capsule().fill(.white.opacity(0.92)).frame(width: g.size.width * frac)
+                        Capsule().fill(.white.opacity(0.92)).frame(width: max(0, g.size.width * frac))
                     }
+                    .frame(height: scrub == nil ? 4 : 6)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { v in
+                            guard real else { return }
+                            scrub = min(max(v.location.x / max(g.size.width, 1), 0), 1)
+                        }
+                        .onEnded { v in
+                            guard real else { scrub = nil; return }
+                            let f = min(max(v.location.x / max(g.size.width, 1), 0), 1)
+                            player.seek(to: Double(f) * t.duration)
+                            scrub = nil
+                        })
                 }
-                .frame(height: 4)
+                .frame(height: 16)
                 Text(real ? notchTime(t.duration) : "–:––").font(.system(size: 11)).monospacedDigit().foregroundStyle(.white.opacity(0.7))
             }
+            .animation(.easeOut(duration: 0.12), value: scrub == nil)
         }
     }
 
