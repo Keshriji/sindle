@@ -21,7 +21,7 @@ final class SettingsStore: ObservableObject {
     @Published var lockLyricsOn: Bool   { didSet { put("lockLyricsOn", lockLyricsOn) } }
     // Island
     @Published var floatingIsland: Bool { didSet { put("floatingIsland", floatingIsland) } }
-    @Published var openOnClick: Bool    { didSet { put("openOnClick", openOnClick) } }
+    @Published var openOnClick: Bool    { didSet { put("openOnClickV2", openOnClick) } }
     @Published var hideWhenIdle: Bool   { didSet { put("hideWhenIdle", hideWhenIdle) } }
     @Published var glassStyle: Bool     { didSet { put("glassStyle", glassStyle) } }
     @Published var islandScale: Double  { didSet { put("islandScale", islandScale) } }
@@ -99,7 +99,7 @@ final class SettingsStore: ObservableObject {
         edgeSlidersOn = Self.flag("edgeSlidersOn", true); widgetOn = Self.flag("widgetOn", true)
         desktopLyricsOn = Self.flag("desktopLyricsOn", false); glowOn = Self.flag("glowOn", true)
         lockLyricsOn = Self.flag("lockLyricsOn", true)
-        floatingIsland = Self.flag("floatingIsland", false); openOnClick = Self.flag("openOnClick", true)
+        floatingIsland = Self.flag("floatingIsland", false); openOnClick = Self.flag("openOnClickV2", false)
         hideWhenIdle = Self.flag("hideWhenIdle", false); glassStyle = Self.flag("glassStyle", true)
         islandScale = Self.num("islandScale", 1); animSpeed = Self.num("animSpeed", 1)
         lyricStyle = Self.int("lyricStyle", 0)

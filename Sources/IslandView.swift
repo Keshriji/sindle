@@ -38,7 +38,6 @@ struct IslandView: View {
     @State private var dropping = false
     @State private var open = false
     @State private var spin = false
-    @State private var peek = false
     @State private var coverBump = false
     @State private var expanded = false        // false: the compact card, true: the wide dashboard
     @State private var cardPage = 0            // compact card pages: 0 music, 1 weather, 2 mirror
@@ -54,7 +53,6 @@ struct IslandView: View {
 
     private var w: CGFloat {
         if open { return expanded ? 720 : 420 }
-        if peek { return IslandPanel.notchWidth + 300 }          // the wings stretch out either side of the notch
         let n = IslandPanel.notchWidth                    // wings sit either side of the camera housing
         if let t = status.toast { return n + (t.battery != nil || t.level != nil ? 130 : 230) }
         return player.track == nil ? n : n + 110
@@ -123,19 +121,19 @@ struct IslandView: View {
             .onHover { hovering in
                 hoverIntent?.cancel()
                 if !hovering {
-                    if pinned { return }
-                    if open || peek { lastClose = Date() }
-                    withAnimation(spring) { open = false; peek = false }
+                    if pinned || settings.keepOpen { return }
+                    if open { lastClose = Date() }
+                    withAnimation(spring) { open = false }
                     return
                 }
-                // Moving a window or dragging a file across the top of the screen must not open the island,
-                // the pointer merely passing by must not open it, and it must not pop straight back up after it closed.
-                guard !open, NSEvent.pressedMouseButtons == 0 else { return }
-                guard Date().timeIntervalSince(lastClose) > 0.45 else { return }
-                scheduleHoverOpen(from: NSEvent.mouseLocation, tries: 0)
+                // Hover mode only. Dragging a window or a file across the top of the screen must not open the island,
+                // and it must not pop straight back up the instant it has closed.
+                guard !settings.openOnClick, !open, NSEvent.pressedMouseButtons == 0 else { return }
+                guard Date().timeIntervalSince(lastClose) > 0.35 else { return }
+                scheduleHoverOpen()
             }
             .onTapGesture {
-                if settings.openOnClick && !open { withAnimation(spring) { open = true; peek = false } }
+                if settings.openOnClick && !open { openIsland() }
             }
             .gesture(DragGesture(minimumDistance: 24).onEnded { v in
                 guard open else { return }
@@ -153,15 +151,12 @@ struct IslandView: View {
             } else {
                 mirrorOn = false                 // the camera goes off as soon as the island closes
                 face.lock()
-                if !peek { stopWatching() }
+                stopWatching()
             }
-        }
-        .onChange(of: peek) { _, v in
-            if v { watchOpenIsland() } else if !open { stopWatching() }
         }
         .onChange(of: panelSize) { _, size in IslandPanel.current?.fit(width: size.width, height: size.height) }
         // "Keep it open" in Settings takes effect straight away instead of waiting for the next hover.
-        .onChange(of: settings.keepOpen) { _, on in withAnimation(spring) { open = on; peek = false } }
+        .onChange(of: settings.keepOpen) { _, on in withAnimation(spring) { open = on } }
         .onDisappear { stopWatching(); stopScroll() }
         .onAppear {
             IslandPanel.current?.fit(width: panelSize.width, height: panelSize.height)
@@ -204,32 +199,34 @@ struct IslandView: View {
     }
 
     private func closeIfPointerLeft() {
-        guard open || peek, !pinned, !dropping else { return }
+        guard open, !pinned, !settings.keepOpen, !dropping else { return }
         guard let box = islandOnScreen else { return }
         guard !box.insetBy(dx: -4, dy: -4).contains(NSEvent.mouseLocation) else { return }
         lastClose = Date()
-        withAnimation(spring) { open = false; peek = false }
+        withAnimation(spring) { open = false }
     }
 
     private func stopWatching() { hoverWatch?.invalidate(); hoverWatch = nil }
 
-    /// Opens (or peeks) only after the pointer has come to rest on the island itself. If it is still travelling, the
-    /// wait starts again from where it is now; if it has left the island by then, nothing happens.
-    private func scheduleHoverOpen(from start: CGPoint, tries: Int) {
+    /// Opens after the pointer has stayed on the island for a moment. Small wiggles do not matter: all that is checked is
+    /// that the pointer is still on the island when the moment is up, so passing by never opens it but resting on it does.
+    private func scheduleHoverOpen() {
         let work = DispatchWorkItem {
-            guard NSEvent.pressedMouseButtons == 0, let box = islandOnScreen else { return }
-            let p = NSEvent.mouseLocation
-            guard box.insetBy(dx: -2, dy: -2).contains(p) else { return }
-            if hypot(p.x - start.x, p.y - start.y) > 6, tries < 6 {
-                scheduleHoverOpen(from: p, tries: tries + 1)
-                return
-            }
-            withAnimation(spring) {
-                if settings.openOnClick { peek = !open && player.track != nil } else { open = true }
-            }
+            guard NSEvent.pressedMouseButtons == 0, let box = islandOnScreen,
+                  box.insetBy(dx: -6, dy: -6).contains(NSEvent.mouseLocation) else { return }
+            openIsland()
         }
         hoverIntent = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
+    }
+
+    /// The window is grown to the open size first and the animation starts one frame later. Before, the animation
+    /// began in a window that was still the size of the closed island, so the card appeared cut off and then jumped.
+    private func openIsland() {
+        let big = settings.bigIsland
+        let k = settings.islandScale
+        IslandPanel.current?.fit(width: (big ? 720 : 420) * k, height: ((big ? 244 : 152) + (settings.floatingIsland ? 10 : 0)) * k)
+        DispatchQueue.main.async { withAnimation(spring) { open = true } }
     }
 
     // MARK: two-finger swipe between pages
@@ -279,8 +276,6 @@ struct IslandView: View {
         if open {
             let t = player.track ?? Track(title: "Nothing playing")
             if expanded { dashboard(t) } else { compactCard(t) }
-        } else if peek, let t = player.track {
-            peekView(t)
         } else if let toast = status.toast {
             toastView(toast)
         } else if let t = player.track {
@@ -638,27 +633,6 @@ struct IslandView: View {
         .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 0.5))
         .clipShape(Circle())
         .rotationEffect(.degrees(spin ? 360 : 0))
-    }
-
-    /// Hover preview: the island stretches sideways into two wings, one either side of the camera housing, and
-    /// stays exactly as tall as the menu bar. Cover and title on the left, artist and play/pause on the right.
-    private func peekView(_ t: Track) -> some View {
-        HStack(spacing: 0) {
-            HStack(spacing: 7) {
-                AsyncImage(url: t.artworkURL) { $0.resizable().scaledToFill() } placeholder: { Color.gray.opacity(0.3) }
-                    .frame(width: 22, height: 22).clipShape(RoundedRectangle(cornerRadius: 5))
-                    .scaleEffect(coverBump ? 1.12 : 1).animation(.spring(response: 0.3, dampingFraction: 0.5), value: coverBump)
-                Text(t.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Color.clear.frame(width: IslandPanel.notchWidth)
-            HStack(spacing: 8) {
-                Text(t.artist).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
-                ctl("playpause.fill", "playpause")
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .frame(height: 34)
     }
 
     /// Pop-ups live on the two sides of the notch: icon on the left, value on the right.
