@@ -586,7 +586,8 @@ struct SettingsView: View {
             Tile(title: "Big Words", caption: "One huge word at a time", preview: AnyView(LyricStylePreview(style: 1))),
             Tile(title: "Lens", caption: "The line in focus", preview: AnyView(LyricStylePreview(style: 2))),
             Tile(title: "Terminal", caption: "Typed out in green", preview: AnyView(LyricStylePreview(style: 3))),
-            Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4)))
+            Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4))),
+            Tile(title: "Water", caption: "The cover as moving water, words rise out of it", preview: AnyView(LyricStylePreview(style: 5)))
         ]
     }
 
@@ -684,6 +685,7 @@ struct SettingsView: View {
     private func styleNote(_ style: Int) -> String {
         switch style {
         case 0:  return "Constellation: every word of the song becomes a point; thin lines join them into a growing network, with a ring on the word being sung. Fills the lock screen."
+        case 5:  return "Water: the album cover, large and sharp, moves like the surface of a pool and sends out ripples on the beat. The cover sits on the left and the lyrics rise out of the water on the right, lighting up word by word. Fills the lock screen."
         case 1:  return "Big Words: the word being sung is huge, the one before it small above, the next one small and italic below, with a little picture beside words like \"lights\" or \"down\". Fills the lock screen."
         case 2:  return "Lens: the current line is sharp, the lines around it blur away."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
@@ -964,6 +966,17 @@ struct LyricStylePreview: View {
                 }
             case 3:
                 Text("> let the needle_").font(.system(size: 9, design: .monospaced)).foregroundStyle(.green)
+            case 5:
+                ZStack {
+                    LinearGradient(colors: [Color(red: 0.1, green: 0.35, blue: 0.7), Color(red: 0.05, green: 0.12, blue: 0.3)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Ellipse().stroke(.white.opacity(0.45), lineWidth: 1).frame(width: 70, height: 36)
+                    Ellipse().stroke(.white.opacity(0.25), lineWidth: 1).frame(width: 110, height: 58)
+                    HStack(spacing: 3) {
+                        Text("rise").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                        Text("from").font(.system(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.35)).blur(radius: 0.6)
+                    }
+                }
             default:
                 ZStack {
                     RadialGradient(colors: [.black, .black, Color.accentColor.opacity(0.55)], center: .center, startRadius: 4, endRadius: 60)

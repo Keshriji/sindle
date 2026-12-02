@@ -50,6 +50,9 @@ To develop in Xcode: `xed .` on the package, or open it with File > Open > Packa
   It pulses at a steady tempo; true audio reaction needs ScreenCaptureKit (a future step). Toggle from the menu bar icon.
 - Desktop widget now has three styles: turntable, record sleeve (record slides out), and aura.
 
+- Lock screen "Water" lyric style (Settings > Lyrics > Style): the album cover at full quality moves like pool water, ripples spread on the beat,
+  and lyrics rise out of the water word by word. Code in `Sources/LockWater.swift`.
+
 ## Not built
 - Lock screen record and lyrics: needs private window-server APIs and breaks between macOS releases.
 
