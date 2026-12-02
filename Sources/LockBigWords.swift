@@ -124,7 +124,7 @@ struct BigWordStage: View {
     @State private var cursor: Double = 0
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.08)) { _ in
+        LockTimeline(every: 0.08) { _ in
             let cur: Int = AuraTimeline.current(chunks, at: lockLivePos(track))
             ZStack {
                 if chunks.isEmpty {

@@ -95,7 +95,7 @@ struct LockHitView: View {
                 let names = ["previous track", "playpause", "next track"]
                 ForEach(0..<3, id: \.self) { i in
                     let c = m.controlCenters(mode)[i]
-                    region(CGRect(x: c.x - 1.9 * m.u, y: c.y - 1.9 * m.u, width: 3.8 * m.u, height: 3.8 * m.u)) { player.send(names[i]) }
+                    region(CGRect(x: c.x - 1.75 * m.u, y: c.y - 1.75 * m.u, width: 3.5 * m.u, height: 3.5 * m.u)) { player.send(names[i]) }
                 }
             }
         }
@@ -203,6 +203,7 @@ final class LockLyrics {
     private var panel: LockLyricsPanel?
     private var clickMonitor: Any?
     private var hitPanel: LockHitPanel?
+    private var activity: NSObjectProtocol?     // keeps macOS from napping the app (and freezing the timers) while it is locked
     private var stageWatch: Any?
     private var previewWork: DispatchWorkItem?
     private var previewing = false
@@ -224,6 +225,9 @@ final class LockLyrics {
         if panel == nil { panel = LockLyricsPanel(player: player, lyrics: lyrics, audio: audio) }
         guard let panel else { return }
         previewing = preview
+        if activity == nil {
+            activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep], reason: "Lock screen music")
+        }
         if !preview { click("Tink") }        // a click as your Mac locks, like a phone
         panel.ignoresMouseEvents = !preview
         panel.present()
@@ -252,6 +256,7 @@ final class LockLyrics {
         if !previewing { click("Pop") }       // and a lighter click as it unlocks
         previewing = false
         hitPanel?.orderOut(nil)
+        if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
         (stageWatch as? AnyCancellable)?.cancel(); stageWatch = nil
         panel?.dismiss()
     }
@@ -301,7 +306,7 @@ struct StarField: View {
         Star(x: .random(in: 0...1), y: .random(in: 0...1), size: .random(in: 1...3.2), phase: .random(in: 0...6.28))
     }
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in
+        LockTimeline(every: 1.0 / 30.0) { tl in
             Canvas { ctx, size in
                 let t = tl.date.timeIntervalSinceReferenceDate
                 for s in stars {

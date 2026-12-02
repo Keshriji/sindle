@@ -46,6 +46,7 @@ struct IslandView: View {
     @State private var rail = RailItem.weather
     @State private var mirrorOn = false
     @State private var hoverIntent: DispatchWorkItem?
+    @State private var lastClose = Date.distantPast
     @State private var dropIntent: DispatchWorkItem?
     @State private var scrollMonitor: Any?
     @State private var lastStep = Date.distantPast
@@ -65,7 +66,6 @@ struct IslandView: View {
         UnevenRoundedRectangle(topLeadingRadius: settings.floatingIsland ? radius : 0, bottomLeadingRadius: radius,
                                bottomTrailingRadius: radius, topTrailingRadius: settings.floatingIsland ? radius : 0)
     }
-    private var glassMaterial: Material { [Material.ultraThinMaterial, .thinMaterial, .regularMaterial, .thickMaterial][min(max(settings.glassMaterial, 0), 3)] }
     private var spring: Animation { .spring(response: 0.42 / settings.animSpeed, dampingFraction: 0.74) }
 
     var body: some View {
@@ -74,13 +74,13 @@ struct IslandView: View {
                 Group {
                     if open && settings.glassStyle {
                         // Settings > Island > Look > Glass: liquid glass, using the frost and darkness chosen there.
-                        LiquidGlassBackground(shape: shape, material: glassMaterial, darkness: settings.glassTint)
+                        LiquidGlassBackground(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint)
                     } else if open {
                         Rectangle().fill(.black)
                     } else if settings.glassStyle && settings.floatingIsland {
                         // Attached to the notch the closed island has to be pure black, or it shows as a grey box
                         // beside the camera housing. Floating, it can be glass too.
-                        LiquidGlassBackground(shape: shape, material: glassMaterial, darkness: settings.glassTint)
+                        LiquidGlassBackground(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint)
                     } else { Rectangle().fill(.black) }
                 }
                 content.padding(.horizontal, open ? 0 : 12)
@@ -124,20 +124,15 @@ struct IslandView: View {
                 hoverIntent?.cancel()
                 if !hovering {
                     if pinned { return }
+                    if open || peek { lastClose = Date() }
                     withAnimation(spring) { open = false; peek = false }
                     return
                 }
                 // Moving a window or dragging a file across the top of the screen must not open the island,
-                // and neither should the pointer merely passing by: it has to rest here for a moment.
-                guard NSEvent.pressedMouseButtons == 0 else { return }
-                let work = DispatchWorkItem {
-                    guard NSEvent.pressedMouseButtons == 0 else { return }
-                    withAnimation(spring) {
-                        if settings.openOnClick { peek = !open && player.track != nil } else { open = true }
-                    }
-                }
-                hoverIntent = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + (open ? 0 : 0.16), execute: work)
+                // the pointer merely passing by must not open it, and it must not pop straight back up after it closed.
+                guard !open, NSEvent.pressedMouseButtons == 0 else { return }
+                guard Date().timeIntervalSince(lastClose) > 0.45 else { return }
+                scheduleHoverOpen(from: NSEvent.mouseLocation, tries: 0)
             }
             .onTapGesture {
                 if settings.openOnClick && !open { withAnimation(spring) { open = true; peek = false } }
@@ -212,10 +207,30 @@ struct IslandView: View {
         guard open || peek, !pinned, !dropping else { return }
         guard let box = islandOnScreen else { return }
         guard !box.insetBy(dx: -4, dy: -4).contains(NSEvent.mouseLocation) else { return }
+        lastClose = Date()
         withAnimation(spring) { open = false; peek = false }
     }
 
     private func stopWatching() { hoverWatch?.invalidate(); hoverWatch = nil }
+
+    /// Opens (or peeks) only after the pointer has come to rest on the island itself. If it is still travelling, the
+    /// wait starts again from where it is now; if it has left the island by then, nothing happens.
+    private func scheduleHoverOpen(from start: CGPoint, tries: Int) {
+        let work = DispatchWorkItem {
+            guard NSEvent.pressedMouseButtons == 0, let box = islandOnScreen else { return }
+            let p = NSEvent.mouseLocation
+            guard box.insetBy(dx: -2, dy: -2).contains(p) else { return }
+            if hypot(p.x - start.x, p.y - start.y) > 6, tries < 6 {
+                scheduleHoverOpen(from: p, tries: tries + 1)
+                return
+            }
+            withAnimation(spring) {
+                if settings.openOnClick { peek = !open && player.track != nil } else { open = true }
+            }
+        }
+        hoverIntent = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: work)
+    }
 
     // MARK: two-finger swipe between pages
 

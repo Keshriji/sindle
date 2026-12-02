@@ -126,7 +126,7 @@ struct AuraBackdrop: View {
 
     var body: some View {
         GeometryReader { g in
-            TimelineView(.periodic(from: .now, by: 1.0 / 20.0)) { tl in
+            LockTimeline(every: 1.0 / 20.0) { tl in
                 let t: Double = tl.date.timeIntervalSinceReferenceDate
                 let live: Bool = tl.date.timeIntervalSince(audio.lastSample) < 1.5
                 let level: Double = live ? audio.level : 0.35 + 0.15 * sin(t * 1.3)
@@ -200,7 +200,7 @@ struct AuraDrum: View {
     @State private var cursor: Double = 0
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.08)) { _ in
+        LockTimeline(every: 0.08) { _ in
             let cur: Int = AuraTimeline.current(chunks, at: lockLivePos(track))
             ZStack {
                 if chunks.isEmpty {
@@ -278,7 +278,7 @@ struct SmokyBackdrop: View {
 
     var body: some View {
         GeometryReader { g in
-            TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in
+            LockTimeline(every: 1.0 / 30.0) { tl in
                 let t: Double = tl.date.timeIntervalSinceReferenceDate
                 let live: Bool = tl.date.timeIntervalSince(audio.lastSample) < 1.5
                 let bass: Double = live ? max(audio.level, audio.bands[0]) : 0.35 + 0.35 * max(0.0, sin(t * 1.6))
@@ -368,7 +368,7 @@ struct ConstellationGraph: View {
     @State private var words: [AuraChunk] = []
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 40.0)) { tl in
+        LockTimeline(every: 1.0 / 40.0) { tl in
             Canvas { ctx, size in
                 draw(&ctx, size, tl.date)
             }
@@ -393,11 +393,10 @@ struct ConstellationGraph: View {
     private func point(_ k: Int, _ seg: Int, _ band: CGRect) -> CGPoint {
         let n: Int = k - seg * 16
         var rng = SeededRNG(s: UInt64(truncatingIfNeeded: seg &* 7919 &+ k &* 104729 &+ 17))
-        let fx: Double = Double(n) / 15.0 + Double.random(in: -0.07...0.07, using: &rng)
-        let high: Bool = (n + seg) % 2 == 0
-        let lo: Double = high ? 0.0 : 0.45
-        let hi: Double = high ? 0.55 : 1.0
-        let fy: Double = Double.random(in: lo...hi, using: &rng)
+        let fx: Double = Double(n) / 15.0 + Double.random(in: -0.025...0.025, using: &rng)
+        // A drifting zig-zag: the line rises and falls as it moves right, and every network is a new shape.
+        let wave: Double = sin(Double(n) * 1.1 + Double(seg) * 1.7) * 0.36
+        let fy: Double = 0.5 + wave + Double.random(in: -0.14...0.14, using: &rng)
         let cx: Double = min(1, max(0, fx))
         let cy: Double = min(1, max(0, fy))
         return CGPoint(x: band.minX + band.width * CGFloat(cx), y: band.minY + band.height * CGFloat(cy))
@@ -423,7 +422,7 @@ struct ConstellationGraph: View {
         guard cur >= 0 else { return }
         let seg: Int = cur / 16
         let first: Int = seg * 16
-        let band = CGRect(x: size.width * 0.17, y: size.height * 0.46, width: size.width * 0.60, height: size.height * 0.22)
+        let band = CGRect(x: size.width * 0.08, y: size.height * 0.36, width: size.width * 0.84, height: size.height * 0.44)
         let live: Bool = date.timeIntervalSince(audio.lastSample) < 1.5
         let level: Double = live ? audio.level : 0.3
 
@@ -446,16 +445,8 @@ struct ConstellationGraph: View {
         for n in 1..<max(pts.count, 1) {
             let k: Int = first + n
             let grow: Double = ease((pos - words[k].start) / 0.35)
-            // Always the previous word, plus one to three long chords back to earlier ones: that is what makes the web.
-            var links: [Int] = [n - 1]
-            if n >= 2 {
-                let extra: Int = 1 + mix(k, seg, 3)
-                for e in 0..<extra {
-                    let back: Int = 2 + mix(k &+ e &* 31, seg, min(7, n - 1))
-                    let target: Int = max(0, n - back)
-                    if !links.contains(target) { links.append(target) }
-                }
-            }
+            // One single line through the words, in the order they are sung.
+            let links: [Int] = [n - 1]
             for l in links {
                 let from: CGPoint = pts[l]
                 let to: CGPoint = pts[n]
@@ -463,13 +454,13 @@ struct ConstellationGraph: View {
                 var p = Path()
                 p.move(to: from)
                 p.addLine(to: end)
-                ctx.stroke(p, with: .color(colourFor(k).opacity(dim ? 0.3 : 0.75)), lineWidth: 0.9)
+                ctx.stroke(p, with: .color(colourFor(k).opacity(dim ? 0.3 : 0.85)), lineWidth: 1.6)
             }
         }
 
         // a sparkle and a small word at every point
-        let small: CGFloat = size.width * 0.0092
-        let spark: CGFloat = size.width * 0.0036
+        let small: CGFloat = size.width * 0.0135
+        let spark: CGFloat = size.width * 0.0056
         for n in 0..<pts.count {
             let k: Int = first + n
             if ring && k == last { continue }                   // the current word is drawn below, bigger
@@ -481,7 +472,7 @@ struct ConstellationGraph: View {
             ctx.draw(label, at: CGPoint(x: pt.x + spark + 3, y: pt.y + small * 0.9), anchor: .leading)
             // The first word of each network keeps a bold label, as in the reference.
             if n == 0 && !dim {
-                let bold = Text(words[k].text).font(.system(size: size.width * 0.019, weight: .heavy)).foregroundColor(colourFor(k).opacity(fade))
+                let bold = Text(words[k].text).font(.system(size: size.width * 0.028, weight: .heavy)).foregroundColor(colourFor(k).opacity(fade))
                 ctx.draw(bold, at: CGPoint(x: pt.x - spark, y: pt.y + small * 2.3), anchor: .top)
             }
         }
@@ -495,7 +486,7 @@ struct ConstellationGraph: View {
         let target: CGPoint = pts[idx]
         let c = CGPoint(x: from.x + (target.x - from.x) * CGFloat(arrive), y: from.y + (target.y - from.y) * CGFloat(arrive))
         let tone: Color = colourFor(last)
-        let radius: CGFloat = size.width * 0.018 * CGFloat(1.0 + 0.25 * level)
+        let radius: CGFloat = size.width * 0.026 * CGFloat(1.0 + 0.25 * level)
         ctx.stroke(Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: radius * 2, height: radius * 2)),
                    with: .color(tone), lineWidth: 1.4)
         for q in 0..<4 {
@@ -510,7 +501,7 @@ struct ConstellationGraph: View {
         ctx.fill(sparkle(c, radius * 0.66), with: .color(tone))
 
         if !dim {
-            let big = Text(words[last].text).font(.system(size: size.width * 0.026, weight: .heavy)).foregroundColor(tone)
+            let big = Text(words[last].text).font(.system(size: size.width * 0.04, weight: .heavy)).foregroundColor(tone)
             let rise: CGFloat = CGFloat(1 - arrive) * radius * 0.8
             ctx.opacity = alpha * arrive
             ctx.drawLayer { layer in
@@ -519,25 +510,6 @@ struct ConstellationGraph: View {
             }
         }
         ctx.opacity = 1
-    }
-}
-
-/// The song title stacked down the left edge, one letter under another.
-struct VerticalTitle: View {
-    let text: String
-    let colour: Color
-    let width: CGFloat
-
-    var body: some View {
-        let letters: [Character] = Array(text.lowercased().filter { $0.isLetter || $0 == " " }.prefix(14))
-        VStack(spacing: width * 0.004) {
-            ForEach(0..<letters.count, id: \.self) { i in
-                Text(letters[i] == " " ? " " : String(letters[i]))
-                    .font(.system(size: width * 0.034, weight: .black, design: .serif))
-                    .foregroundStyle(colour)
-                    .shadow(color: colour.opacity(0.6), radius: 6)
-            }
-        }
     }
 }
 
@@ -596,7 +568,7 @@ struct LockBeatGlow: View {
     }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in
+        LockTimeline(every: 1.0 / 30.0) { tl in
             let t: Double = tl.date.timeIntervalSinceReferenceDate
             let live: Bool = s.glowMotion == 0 && tl.date.timeIntervalSince(audio.lastSample) < 1.5
             let phase: Double = (t * s.glowBPM / 60).truncatingRemainder(dividingBy: 1)

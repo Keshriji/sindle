@@ -184,14 +184,8 @@ struct LockScreenView: View {
             }
             .frame(width: m.size.width, height: m.size.height)
         } else {
-            ZStack(alignment: .topLeading) {
-                ConstellationGraph(lyrics: lyrics, track: track, audio: audio, colourFor: graphColour)
-                if s.lockVerticalTitle, let title = track?.title {
-                    VerticalTitle(text: title, colour: tint, width: m.size.width)
-                        .offset(x: m.size.width * 0.018, y: m.size.height * 0.16)
-                }
-            }
-            .frame(width: m.size.width, height: m.size.height)
+            ConstellationGraph(lyrics: lyrics, track: track, audio: audio, colourFor: graphColour)
+                .frame(width: m.size.width, height: m.size.height)
         }
     }
 
@@ -379,7 +373,7 @@ struct LockCard: View {
     }
 
     private var progressRow: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { tl in
+        LockTimeline(every: 0.25) { tl in
             let frac: CGFloat = CGFloat(progress(at: tl.date))
             HStack(spacing: 0.55 * u) {
                 Text(elapsed(at: tl.date)).frame(width: 2.1 * u, alignment: .leading)
@@ -407,7 +401,7 @@ struct LockCard: View {
 
     private var controls: some View {
         ZStack {
-            HStack(spacing: 2.4 * u) {
+            HStack(spacing: 0.2 * u) {
                 button("backward.fill", "previous track")
                 button(player.track?.isPlaying == true ? "pause.fill" : "play.fill", "playpause")
                 button("forward.fill", "next track")
@@ -426,7 +420,11 @@ struct LockCard: View {
             Image(systemName: icon)
                 .font(.system(size: 1.2 * u, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 1.2 * u, height: 1.2 * u)
+                .frame(width: 3.4 * u, height: 3.4 * u)               // a generous target, not just the glyph
+                .background(Circle().fill(.white.opacity(player.flash == cmd ? 0.22 : 0)))
+                .contentShape(Circle())
+                .scaleEffect(player.flash == cmd ? 0.84 : 1)
+                .animation(.spring(response: 0.22, dampingFraction: 0.6), value: player.flash)
         }
         .buttonStyle(.plain)
     }
@@ -503,7 +501,7 @@ struct SpinningRecord: View {
     @State private var anchor = Date()
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in
+        LockTimeline(every: 1.0 / 30.0) { tl in
             let elapsed = tl.date.timeIntervalSince(anchor)
             let angle = playing ? (base + elapsed * 100).truncatingRemainder(dividingBy: 360) : base
             disc.rotationEffect(.degrees(angle))
@@ -569,7 +567,7 @@ struct LockScreenLyrics: View {
     private var current: String { text(idx ?? -1) }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.1)) { _ in content }
+        LockTimeline(every: 0.1) { _ in content }
             .frame(width: size.width, height: size.height)
             .clipped()
     }
@@ -682,7 +680,7 @@ struct LockScreenLyrics: View {
     private var terminal: some View {
         let count = current.count
         let n = Int(Double(count) * min(1, progress * 1.6))
-        return TimelineView(.periodic(from: .now, by: 0.5)) { tl in
+        return LockTimeline(every: 0.5) { tl in
             let on = Int(tl.date.timeIntervalSinceReferenceDate * 2) % 2 == 0
             Text("> " + String(current.prefix(n)) + (on ? "▌" : " "))
                 .font(.system(size: 2.2 * u, weight: .medium, design: .monospaced))

@@ -17,6 +17,8 @@ final class NowPlaying: ObservableObject {
     /// Players macOS has refused Automation for (error -1743). Without that permission every read and every
     /// button press fails silently, which looks exactly like "the island does nothing".
     @Published private(set) var denied: Set<String> = []
+    /// The command that was just pressed, for about a quarter of a second, so buttons can show that the press registered.
+    @Published private(set) var flash: String?
     private var timer: Timer?
     private var lastSource = ""
     private var polling = false          // touched on the main thread only
@@ -334,6 +336,8 @@ final class NowPlaying: ObservableObject {
         let app = (track?.source.isEmpty == false ? track?.source : nil) ?? (lastSource.isEmpty ? targetApp : lastSource)
         guard let app else { return }
         lastCommand = Date()
+        flash = command
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { if self.flash == command { self.flash = nil } }
         // Show the change at once; the real state is read back right after the player has acted.
         if command == "playpause", var t = track {
             t.position = min(t.duration, t.position + (t.isPlaying ? Date().timeIntervalSince(t.polledAt) : 0))

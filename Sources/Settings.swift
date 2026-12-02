@@ -54,7 +54,6 @@ final class SettingsStore: ObservableObject {
     @Published var lockRecordSize: Double { didSet { put("lockRecordSize", lockRecordSize) } }
     @Published var lockTitleOn: Bool    { didSet { put("lockTitleOn", lockTitleOn) } }
     @Published var lockNextLineOn: Bool { didSet { put("lockNextLineOn", lockNextLineOn) } }
-    @Published var lockVerticalTitle: Bool { didSet { put("lockVerticalTitle", lockVerticalTitle) } }
     @Published var constellationBehind: Bool { didSet { put("constellationBehind", constellationBehind) } }
     @Published var lockControlsOn: Bool { didSet { put("lockControlsOn", lockControlsOn) } }
     @Published var lockSoundsOn: Bool   { didSet { put("lockSoundsOn", lockSoundsOn) } }
@@ -120,7 +119,7 @@ final class SettingsStore: ObservableObject {
         eqSensitivity = Self.num("eqSensitivity", 1); glassMaterial = Self.int("glassMaterial", 0)
         glassTint = Self.num("glassTint", 0.3); keepOpen = Self.flag("keepOpen", false); hapticsOn = Self.flag("hapticsOn", true)
         lockStage = Self.int("lockStage", 2); lockDim = Self.num("lockDim", 0.6); lockRecordSize = Self.num("lockRecordSize", 160)
-        lockTitleOn = Self.flag("lockTitleOn", true); lockNextLineOn = Self.flag("lockNextLineOn", true); lockVerticalTitle = Self.flag("lockVerticalTitle", true); constellationBehind = Self.flag("constellationBehind", false)
+        lockTitleOn = Self.flag("lockTitleOn", true); lockNextLineOn = Self.flag("lockNextLineOn", true); constellationBehind = Self.flag("constellationBehind", false)
         lockControlsOn = Self.flag("lockControlsOn", true); lockSoundsOn = Self.flag("lockSoundsOn", true)
         lockGlass = Self.int("lockGlass", 0); lensBend = Self.num("lensBend", 0.5)
         lyricBackground = Self.int("lyricBackground", 1)

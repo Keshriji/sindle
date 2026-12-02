@@ -548,7 +548,6 @@ struct SettingsView: View {
                 divider
                 toggleRow("Next line", nil, $s.lockNextLineOn)
                 divider
-                toggleRow("Song title down the left edge", "Constellation style", $s.lockVerticalTitle)
                 divider
                 chipsRow("Card", ["Liquid", "Clear", "Solid"], $s.lockGlass)
                 divider
