@@ -87,10 +87,6 @@ struct LockHitView: View {
             Color.clear
             region(m.cover(mode).insetBy(dx: -8, dy: -8)) { onAdvance() }
             region(CGRect(x: card.minX, y: card.minY, width: card.width, height: m.paddings(mode).top + m.slot(mode))) { onAdvance() }
-            let bar = m.progressRect(mode)
-            region(bar.insetBy(dx: 0, dy: -0.4 * m.u), drag: { f in
-                if let t = player.track, t.duration > 0 { player.seek(to: Double(f) * t.duration) }
-            })
             if s.lockControlsOn {
                 let names = ["previous track", "playpause", "next track"]
                 ForEach(0..<3, id: \.self) { i in
@@ -98,6 +94,13 @@ struct LockHitView: View {
                     region(CGRect(x: c.x - 1.75 * m.u, y: c.y - 1.75 * m.u, width: 3.5 * m.u, height: 3.5 * m.u)) { player.send(names[i]) }
                 }
             }
+            // The bar goes on top of everything, including the buttons: their 3.5u boxes reach up over the
+            // progress row (the card is only about 7u tall), and while they were drawn last they swallowed the
+            // whole bar, so a drag on it pressed previous/play/next instead of seeking.
+            let bar = m.progressRect(mode)
+            region(bar.insetBy(dx: 0, dy: -0.4 * m.u), drag: { f in
+                if let t = player.track, t.duration > 0 { player.seek(to: Double(f) * t.duration) }
+            })
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
         .offset(x: -origin.x, y: -origin.y)
