@@ -82,6 +82,15 @@ final class NowPlaying: ObservableObject {
                 // A button was pressed while this read was running, so it may describe the state from before
                 // the press and would flip the island back for a moment. Drop it and read again at once.
                 if began < self.lastCommand { self.poll(); return }
+                var next = next
+                // The player reports its position with a little jitter (up to a quarter of a second either way).
+                // Taking every reading as truth makes the bar and the lyric line jump back and forth, so when the
+                // new reading agrees with where the song should be, move only part of the way toward it.
+                if var n = next, let old = self.track, old.title == n.title, old.artist == n.artist, old.isPlaying, n.isPlaying {
+                    let predicted = old.position + n.polledAt.timeIntervalSince(old.polledAt)
+                    let drift = n.position - predicted
+                    if abs(drift) < 0.8 { n.position = predicted + drift * 0.35; next = n }
+                }
                 if let t = next { self.lastSource = t.source }
                 if self.track != next { self.track = next }
             }

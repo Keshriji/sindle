@@ -53,13 +53,18 @@ struct IslandView: View {
 
     private var w: CGFloat {
         if open { return expanded ? 720 : 420 }
-        if peek { return 310 }
+        if peek { return IslandPanel.notchWidth + 300 }          // the wings stretch out either side of the notch
         let n = IslandPanel.notchWidth                    // wings sit either side of the camera housing
         if let t = status.toast { return n + (t.battery != nil || t.level != nil ? 130 : 230) }
         return player.track == nil ? n : n + 110
     }
-    private var h: CGFloat { open ? (expanded ? 244 : 152) : (peek ? 72 : 34) }
-    private var radius: CGFloat { (open || peek) ? 28 : 14 }
+    // Hovering never makes the island taller: it only stretches sideways, so nothing hangs below the menu bar.
+    private var h: CGFloat { open ? (expanded ? 244 : 152) : 34 }
+    private var radius: CGFloat { open ? 28 : 14 }
+    private var shape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: settings.floatingIsland ? radius : 0, bottomLeadingRadius: radius,
+                               bottomTrailingRadius: radius, topTrailingRadius: settings.floatingIsland ? radius : 0)
+    }
     private var glassMaterial: Material { [Material.ultraThinMaterial, .thinMaterial, .regularMaterial, .thickMaterial][min(max(settings.glassMaterial, 0), 3)] }
     private var spring: Animation { .spring(response: 0.42 / settings.animSpeed, dampingFraction: 0.74) }
 
@@ -67,16 +72,15 @@ struct IslandView: View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 Group {
-                    if open {
-                        // The open island is frosted glass: wallpaper shows through, with a bright rim.
-                        Rectangle().fill(.ultraThinMaterial)
-                            .overlay(LinearGradient(colors: [.white.opacity(0.16), .white.opacity(0.03), .black.opacity(0.22)],
-                                                    startPoint: .top, endPoint: .bottom))
-                            .environment(\.colorScheme, .dark)
+                    if open && settings.glassStyle {
+                        // Settings > Island > Look > Glass: liquid glass, using the frost and darkness chosen there.
+                        LiquidGlassBackground(shape: shape, material: glassMaterial, darkness: settings.glassTint)
+                    } else if open {
+                        Rectangle().fill(.black)
                     } else if settings.glassStyle && settings.floatingIsland {
-                        // Frosted glass only when the island floats. Attached to the notch it has to be pure black,
-                        // or it shows up as a grey box next to the camera housing.
-                        Rectangle().fill(glassMaterial).overlay(Color.black.opacity(settings.glassTint)).environment(\.colorScheme, .dark)
+                        // Attached to the notch the closed island has to be pure black, or it shows as a grey box
+                        // beside the camera housing. Floating, it can be glass too.
+                        LiquidGlassBackground(shape: shape, material: glassMaterial, darkness: settings.glassTint)
                     } else { Rectangle().fill(.black) }
                 }
                 content.padding(.horizontal, open ? 0 : 12)
@@ -86,7 +90,7 @@ struct IslandView: View {
                                               bottomLeadingRadius: radius, bottomTrailingRadius: radius,
                                               topTrailingRadius: settings.floatingIsland ? radius : 0))
             .overlay {
-                if open {
+                if open && !settings.glassStyle {
                     UnevenRoundedRectangle(topLeadingRadius: settings.floatingIsland ? radius : 0,
                                            bottomLeadingRadius: radius, bottomTrailingRadius: radius,
                                            topTrailingRadius: settings.floatingIsland ? radius : 0)
@@ -161,16 +165,19 @@ struct IslandView: View {
             if v { watchOpenIsland() } else if !open { stopWatching() }
         }
         .onChange(of: panelSize) { _, size in IslandPanel.current?.fit(width: size.width, height: size.height) }
+        // "Keep it open" in Settings takes effect straight away instead of waiting for the next hover.
+        .onChange(of: settings.keepOpen) { _, on in withAnimation(spring) { open = on; peek = false } }
         .onDisappear { stopWatching(); stopScroll() }
         .onAppear {
             IslandPanel.current?.fit(width: panelSize.width, height: panelSize.height)
+            if settings.keepOpen { open = true }
             withAnimation(.linear(duration: 4).repeatForever(autoreverses: false)) { spin = true }
             startScroll()
         }
         .onChange(of: player.track?.title) { _, _ in
             coverBump = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { coverBump = false }
-            if let t = player.track { lyrics.load(title: t.title, artist: t.artist) }
+            if let t = player.track { lyrics.load(title: t.title, artist: t.artist, duration: t.duration) }
         }
     }
 
@@ -618,18 +625,25 @@ struct IslandView: View {
         .rotationEffect(.degrees(spin ? 360 : 0))
     }
 
+    /// Hover preview: the island stretches sideways into two wings, one either side of the camera housing, and
+    /// stays exactly as tall as the menu bar. Cover and title on the left, artist and play/pause on the right.
     private func peekView(_ t: Track) -> some View {
-        HStack(spacing: 10) {
-            AsyncImage(url: t.artworkURL) { $0.resizable().scaledToFill() } placeholder: { Color.gray.opacity(0.3) }
-                .frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 8))
-                .scaleEffect(coverBump ? 1.12 : 1).animation(.spring(response: 0.3, dampingFraction: 0.5), value: coverBump)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(t.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                Text(t.artist).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+        HStack(spacing: 0) {
+            HStack(spacing: 7) {
+                AsyncImage(url: t.artworkURL) { $0.resizable().scaledToFill() } placeholder: { Color.gray.opacity(0.3) }
+                    .frame(width: 22, height: 22).clipShape(RoundedRectangle(cornerRadius: 5))
+                    .scaleEffect(coverBump ? 1.12 : 1).animation(.spring(response: 0.3, dampingFraction: 0.5), value: coverBump)
+                Text(t.title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
             }
-            Spacer()
-            ctl("playpause.fill", "playpause")
-        }.padding(.horizontal, 14).frame(height: 72)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Color.clear.frame(width: IslandPanel.notchWidth)
+            HStack(spacing: 8) {
+                Text(t.artist).font(.system(size: 11)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                ctl("playpause.fill", "playpause")
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .frame(height: 34)
     }
 
     /// Pop-ups live on the two sides of the notch: icon on the left, value on the right.

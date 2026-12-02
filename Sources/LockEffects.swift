@@ -368,7 +368,7 @@ struct ConstellationGraph: View {
     @State private var words: [AuraChunk] = []
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 40.0)) { tl in
             Canvas { ctx, size in
                 draw(&ctx, size, tl.date)
             }
@@ -388,12 +388,16 @@ struct ConstellationGraph: View {
         return abs(v) % m
     }
 
+    /// Where word `k` of network `seg` sits. The points sweep left to right but alternate between the upper and lower
+    /// half of the band, so lines between them cross like the web in the reference photo instead of forming a wave.
     private func point(_ k: Int, _ seg: Int, _ band: CGRect) -> CGPoint {
         let n: Int = k - seg * 16
         var rng = SeededRNG(s: UInt64(truncatingIfNeeded: seg &* 7919 &+ k &* 104729 &+ 17))
-        let fx: Double = Double(n) / 15.0 + Double.random(in: -0.05...0.05, using: &rng)
-        let wave: Double = sin(Double(n) * 1.55 + Double(seg)) * 0.42
-        let fy: Double = 0.5 + wave + Double.random(in: -0.14...0.14, using: &rng)
+        let fx: Double = Double(n) / 15.0 + Double.random(in: -0.07...0.07, using: &rng)
+        let high: Bool = (n + seg) % 2 == 0
+        let lo: Double = high ? 0.0 : 0.45
+        let hi: Double = high ? 0.55 : 1.0
+        let fy: Double = Double.random(in: lo...hi, using: &rng)
         let cx: Double = min(1, max(0, fx))
         let cy: Double = min(1, max(0, fy))
         return CGPoint(x: band.minX + band.width * CGFloat(cx), y: band.minY + band.height * CGFloat(cy))
@@ -419,7 +423,7 @@ struct ConstellationGraph: View {
         guard cur >= 0 else { return }
         let seg: Int = cur / 16
         let first: Int = seg * 16
-        let band = CGRect(x: size.width * 0.08, y: size.height * 0.44, width: size.width * 0.84, height: size.height * 0.36)
+        let band = CGRect(x: size.width * 0.17, y: size.height * 0.46, width: size.width * 0.60, height: size.height * 0.22)
         let live: Bool = date.timeIntervalSince(audio.lastSample) < 1.5
         let level: Double = live ? audio.level : 0.3
 
@@ -442,10 +446,16 @@ struct ConstellationGraph: View {
         for n in 1..<max(pts.count, 1) {
             let k: Int = first + n
             let grow: Double = ease((pos - words[k].start) / 0.35)
+            // Always the previous word, plus one to three long chords back to earlier ones: that is what makes the web.
             var links: [Int] = [n - 1]
-            if n >= 2 && mix(k, seg, 4) != 0 { links.append(n - 2) }
-            if n >= 3 && mix(k, seg, 2) == 0 { links.append(n - 3) }
-            if n >= 4 && mix(k, seg, 5) == 0 { links.append(n - 4) }
+            if n >= 2 {
+                let extra: Int = 1 + mix(k, seg, 3)
+                for e in 0..<extra {
+                    let back: Int = 2 + mix(k &+ e &* 31, seg, min(7, n - 1))
+                    let target: Int = max(0, n - back)
+                    if !links.contains(target) { links.append(target) }
+                }
+            }
             for l in links {
                 let from: CGPoint = pts[l]
                 let to: CGPoint = pts[n]
@@ -458,16 +468,22 @@ struct ConstellationGraph: View {
         }
 
         // a sparkle and a small word at every point
-        let small: CGFloat = size.width * 0.0115
-        let spark: CGFloat = size.width * 0.0046
+        let small: CGFloat = size.width * 0.0092
+        let spark: CGFloat = size.width * 0.0036
         for n in 0..<pts.count {
             let k: Int = first + n
             if ring && k == last { continue }                   // the current word is drawn below, bigger
             let fade: Double = ease((pos - words[k].start) / 0.3)
+            if fade <= 0.001 { continue }
             let pt: CGPoint = pts[n]
             ctx.fill(sparkle(pt, spark * CGFloat(0.5 + 0.5 * fade)), with: .color(colourFor(k).opacity(0.95 * fade)))
             let label = Text(words[k].text).font(.system(size: small, weight: .semibold)).foregroundColor(colourFor(k).opacity(0.9 * fade))
             ctx.draw(label, at: CGPoint(x: pt.x + spark + 3, y: pt.y + small * 0.9), anchor: .leading)
+            // The first word of each network keeps a bold label, as in the reference.
+            if n == 0 && !dim {
+                let bold = Text(words[k].text).font(.system(size: size.width * 0.019, weight: .heavy)).foregroundColor(colourFor(k).opacity(fade))
+                ctx.draw(bold, at: CGPoint(x: pt.x - spark, y: pt.y + small * 2.3), anchor: .top)
+            }
         }
 
         guard ring else { ctx.opacity = 1; return }
@@ -479,7 +495,7 @@ struct ConstellationGraph: View {
         let target: CGPoint = pts[idx]
         let c = CGPoint(x: from.x + (target.x - from.x) * CGFloat(arrive), y: from.y + (target.y - from.y) * CGFloat(arrive))
         let tone: Color = colourFor(last)
-        let radius: CGFloat = size.width * 0.012 * CGFloat(1.0 + 0.3 * level)
+        let radius: CGFloat = size.width * 0.018 * CGFloat(1.0 + 0.25 * level)
         ctx.stroke(Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: radius * 2, height: radius * 2)),
                    with: .color(tone), lineWidth: 1.4)
         for q in 0..<4 {
@@ -494,12 +510,12 @@ struct ConstellationGraph: View {
         ctx.fill(sparkle(c, radius * 0.66), with: .color(tone))
 
         if !dim {
-            let big = Text(words[last].text).font(.system(size: size.width * 0.036, weight: .black)).foregroundColor(tone)
+            let big = Text(words[last].text).font(.system(size: size.width * 0.026, weight: .heavy)).foregroundColor(tone)
             let rise: CGFloat = CGFloat(1 - arrive) * radius * 0.8
             ctx.opacity = alpha * arrive
             ctx.drawLayer { layer in
                 layer.addFilter(.shadow(color: tone.opacity(0.7), radius: 8))
-                layer.draw(big, at: CGPoint(x: c.x + radius * 1.7, y: c.y + radius * 1.4 + rise), anchor: .topLeading)
+                layer.draw(big, at: CGPoint(x: c.x, y: c.y + radius * 1.55 + rise), anchor: .top)
             }
         }
         ctx.opacity = 1

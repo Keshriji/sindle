@@ -65,6 +65,17 @@ struct LockMetrics {
         return CGPoint(x: c.midX, y: c.maxY - p.bottom - 0.65 * u)
     }
 
+    /// The tappable strip of the progress bar, in the same coordinates as `card`.
+    func progressRect(_ m: LockMode) -> CGRect {
+        let c = card(m), p = paddings(m)
+        let inner = c.height - p.top - p.bottom
+        let gap = max(0, (inner - slot(m) - 0.9 * u - 1.3 * u) / 2)
+        let y = c.minY + p.top + slot(m) + gap
+        let x0 = c.minX + p.side + 2.1 * u + 0.55 * u
+        let x1 = c.maxX - p.side - 2.1 * u - 0.55 * u
+        return CGRect(x: x0, y: y, width: max(1, x1 - x0), height: 0.9 * u)
+    }
+
     func controlCenters(_ m: LockMode) -> [CGPoint] {
         let c = controlsCenter(m)
         let gap = 3.6 * u
@@ -378,8 +389,15 @@ struct LockCard: View {
                         Capsule().fill(.white.opacity(0.92))
                             .frame(width: geo.size.width * frac)
                     }
+                    .frame(height: 0.24 * u)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0).onEnded { v in
+                        guard let t = track, t.duration > 0 else { return }
+                        player.seek(to: Double(min(max(v.location.x / max(geo.size.width, 1), 0), 1)) * t.duration)
+                    })
                 }
-                .frame(height: 0.24 * u)
+                .frame(height: 0.9 * u)
                 Text(remaining(at: tl.date)).frame(width: 2.1 * u, alignment: .trailing)
             }
             .font(.system(size: 0.66 * u, weight: .medium).monospacedDigit())

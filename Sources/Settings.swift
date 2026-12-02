@@ -101,7 +101,7 @@ final class SettingsStore: ObservableObject {
         desktopLyricsOn = Self.flag("desktopLyricsOn", false); glowOn = Self.flag("glowOn", true)
         lockLyricsOn = Self.flag("lockLyricsOn", true)
         floatingIsland = Self.flag("floatingIsland", false); openOnClick = Self.flag("openOnClick", true)
-        hideWhenIdle = Self.flag("hideWhenIdle", false); glassStyle = Self.flag("glassStyle", false)
+        hideWhenIdle = Self.flag("hideWhenIdle", false); glassStyle = Self.flag("glassStyle", true)
         islandScale = Self.num("islandScale", 1); animSpeed = Self.num("animSpeed", 1)
         lyricStyle = Self.int("lyricStyle", 0)
         starsOn = Self.flag("starsOn", true); lockRecordOn = Self.flag("lockRecordOn", true)

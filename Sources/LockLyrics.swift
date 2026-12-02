@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 
 /// Puts a window into its own high-level "space" using private SkyLight calls so it can sit above the lock screen.
 /// Loaded with dlopen so the app still builds and runs if Apple changes or removes these functions.
@@ -62,6 +63,95 @@ final class LockLyricsPanel: NSPanel {
     }
 }
 
+/// NSHostingView that reacts to the first click even though its window never becomes active.
+final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+/// The tappable parts of the lock card: previous, play/pause, next, the progress bar, and the cover and card top
+/// (which switch the stage). They are drawn by the main lock panel; this view only catches the clicks.
+/// The fill is nearly invisible rather than clear because a fully transparent pixel lets the click fall through.
+struct LockHitView: View {
+    @ObservedObject var player: NowPlaying
+    @ObservedObject var s = SettingsStore.shared
+    let screen: CGSize
+    let origin: CGPoint
+    let box: CGSize
+    let onAdvance: () -> Void
+
+    var body: some View {
+        let m = LockMetrics(size: screen)
+        let mode = LockMode(rawValue: s.lockStage) ?? .lyrics
+        let card = m.card(mode)
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            region(m.cover(mode).insetBy(dx: -8, dy: -8)) { onAdvance() }
+            region(CGRect(x: card.minX, y: card.minY, width: card.width, height: m.paddings(mode).top + m.slot(mode))) { onAdvance() }
+            let bar = m.progressRect(mode)
+            region(bar.insetBy(dx: 0, dy: -0.4 * m.u), drag: { f in
+                if let t = player.track, t.duration > 0 { player.seek(to: Double(f) * t.duration) }
+            })
+            if s.lockControlsOn {
+                let names = ["previous track", "playpause", "next track"]
+                ForEach(0..<3, id: \.self) { i in
+                    let c = m.controlCenters(mode)[i]
+                    region(CGRect(x: c.x - 1.9 * m.u, y: c.y - 1.9 * m.u, width: 3.8 * m.u, height: 3.8 * m.u)) { player.send(names[i]) }
+                }
+            }
+        }
+        .frame(width: screen.width, height: screen.height, alignment: .topLeading)
+        .offset(x: -origin.x, y: -origin.y)
+        .frame(width: box.width, height: box.height, alignment: .topLeading)    // the window is only the card and cover
+        .clipped()
+    }
+
+    private func region(_ r: CGRect, tap: (() -> Void)? = nil, drag: ((CGFloat) -> Void)? = nil) -> some View {
+        Color.white.opacity(0.01)
+            .frame(width: r.width, height: r.height)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onEnded { v in
+                if let drag { drag(min(max((v.location.x) / max(r.width, 1), 0), 1)) } else { tap?() }
+            })
+            .offset(x: r.minX, y: r.minY)
+    }
+}
+
+/// A small window over the card and cover that stays clickable while the Mac is locked. The big lock panel has to be
+/// click-through (so the clock and password field keep working), so it cannot take clicks itself.
+final class LockHitPanel: NSPanel {
+    private let player: NowPlaying
+    private let onAdvance: () -> Void
+
+    init(player: NowPlaying, onAdvance: @escaping () -> Void) {
+        self.player = player; self.onAdvance = onAdvance
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isOpaque = false; backgroundColor = .clear; hasShadow = false
+        ignoresMouseEvents = false
+        level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+    }
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+
+    /// Sizes the window to the card and cover and redraws the click regions for the current stage.
+    func place(animated: Bool) {
+        guard let screen = NSScreen.main else { return }
+        let m = LockMetrics(size: screen.frame.size)
+        let mode = LockMode(rawValue: SettingsStore.shared.lockStage) ?? .lyrics
+        let box = m.card(mode).union(m.cover(mode)).insetBy(dx: -10, dy: -10)
+        let frame = NSRect(x: screen.frame.minX + box.minX, y: screen.frame.maxY - box.maxY, width: box.width, height: box.height)
+        contentView = FirstClickHostingView(rootView:
+            LockHitView(player: player, screen: screen.frame.size, origin: box.origin, box: box.size, onAdvance: onAdvance))
+        setFrame(frame, display: true, animate: animated)
+    }
+
+    func present() {
+        place(animated: false)
+        orderFrontRegardless()
+        SkyLight.moveToLockSpace(windowNumber: windowNumber)
+    }
+}
+
 /// Lyrics on the desktop, in the same style you picked for the lock screen. Drag it anywhere.
 final class DesktopLyricsPanel: NSPanel {
     init(player: NowPlaying, lyrics: LyricsStore) {
@@ -112,6 +202,8 @@ final class LockLyrics {
     private let player: NowPlaying, lyrics: LyricsStore
     private var panel: LockLyricsPanel?
     private var clickMonitor: Any?
+    private var hitPanel: LockHitPanel?
+    private var stageWatch: Any?
     private var previewWork: DispatchWorkItem?
     private var previewing = false
     private let audio: AudioLevel
@@ -135,7 +227,17 @@ final class LockLyrics {
         if !preview { click("Tink") }        // a click as your Mac locks, like a phone
         panel.ignoresMouseEvents = !preview
         panel.present()
-        installMonitor(active: !preview)
+        installMonitor(active: false)
+        if preview {
+            hitPanel?.orderOut(nil)
+        } else {
+            // Locked: the big panel is click-through, so a small clickable window carries the controls.
+            if hitPanel == nil { hitPanel = LockHitPanel(player: player, onAdvance: { [weak self] in self?.advance(LockMode(rawValue: SettingsStore.shared.lockStage) ?? .lyrics) }) }
+            hitPanel?.present()
+            stageWatch = SettingsStore.shared.$lockStage.dropFirst().sink { [weak self] _ in
+                DispatchQueue.main.async { self?.hitPanel?.place(animated: false) }
+            }
+        }
         if preview {
             previewWork?.cancel()
             let work = DispatchWorkItem { [weak self] in self?.hide() }
@@ -149,6 +251,8 @@ final class LockLyrics {
         installMonitor(active: false)
         if !previewing { click("Pop") }       // and a lighter click as it unlocks
         previewing = false
+        hitPanel?.orderOut(nil)
+        (stageWatch as? AnyCancellable)?.cancel(); stageWatch = nil
         panel?.dismiss()
     }
 

@@ -73,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             tools.diary.record(t)
             audio.setMusicPlaying(t?.isPlaying == true)
             keeper.setActive(t != nil && SettingsStore.shared.screenKeeper)
-            if let t { lyrics.load(title: t.title, artist: t.artist) }
+            if let t { lyrics.load(title: t.title, artist: t.artist, duration: t.duration) }
         }.store(in: &bag)
         SettingsStore.shared.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.applySettings() }
