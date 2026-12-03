@@ -202,7 +202,8 @@ struct LockScreenView: View {
                 if s.lyricStyle == 5 {
                     MistBackdrop(url: track?.artworkURL, tint: tint, audio: audio, amount: s.mistFog)
                 } else if s.lyricStyle == 6 {
-                    BloomBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                    BloomBackdrop(url: track?.artworkURL, tint: tint, audio: audio,
+                                  lines: lyrics.lines, livePosition: { lockLivePos(track) })
                 } else if s.lyricStyle == 4 {
                     AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
                 } else if s.lyricStyle == 1 {

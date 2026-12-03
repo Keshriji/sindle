@@ -1001,13 +1001,14 @@ struct LyricStylePreview: View {
                 }
             case 6:
                 ZStack {
-                    Color.black
-                    RadialGradient(colors: [.white.opacity(0.34), .clear], center: UnitPoint(x: 0.5, y: 0.44),
-                                   startRadius: 2, endRadius: 62)
-                    LinearGradient(colors: [Color(white: 0.30).opacity(0.7), .clear], startPoint: .bottom, endPoint: .center)
+                    Color(red: 0.11, green: 0.10, blue: 0.09)
+                    RadialGradient(colors: [Color(red: 0.95, green: 0.90, blue: 0.79).opacity(0.55), .clear],
+                                   center: UnitPoint(x: 0.32, y: 0.86), startRadius: 2, endRadius: 74)
+                    Ellipse().fill(Color(red: 0.62, green: 0.58, blue: 0.50).opacity(0.35))
+                        .frame(width: 80, height: 60).blur(radius: 10).offset(x: 16, y: 6)
                     VStack(spacing: 2) {
-                        Text("hey").font(.system(size: 7, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
-                        Text("confused").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                        Text("hey").font(.system(size: 7, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
+                        Text("confused").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
                     }
                 }
             default:
