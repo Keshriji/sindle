@@ -15,12 +15,13 @@ import AppKit
 
 // MARK: - words
 
-/// One word of the song, the moment it starts being sung, and the line it belongs to.
+/// One word of the song, the moment it starts being sung, the line it belongs to, and where it sits in that line.
 struct BloomWord: Identifiable, Equatable {
     let id: Int
     let text: String
     let start: Double
     let line: Int
+    let inLine: Int
 }
 
 enum BloomWords {
@@ -38,7 +39,7 @@ enum BloomWords {
             let total: Double = max(weights.reduce(0, +), 1)
             var acc: Double = 0
             for (k, word) in words.enumerated() {
-                out.append(BloomWord(id: out.count, text: word, start: start + span * acc / total, line: i))
+                out.append(BloomWord(id: out.count, text: word, start: start + span * acc / total, line: i, inLine: k))
                 acc += weights[k]
             }
         }
@@ -128,76 +129,102 @@ struct BloomStage: View {
         .onChange(of: lines) { _, new in words = BloomWords.build(new) }
     }
 
-    /// The word being sung: it comes from the back of the room — small, turned away and out of focus — and
-    /// travels forward until it is huge, flat and sharp. `since` is the time since it started.
+    /// The line so far: the words of this line that have already been sung, which sit small above the giant one.
+    /// (The reference shows "'Cause" over "yeah", "but you," over "nobody," — never the line after this one.)
+    private func lead(_ w: BloomWord) -> String {
+        guard w.line >= 0, w.line < lines.count else { return "" }
+        let words: [String] = lines[w.line].s.split(separator: " ").map(String.init)
+        return words.prefix(max(0, min(w.inLine, words.count))).joined(separator: " ")
+    }
+
+    /// The word being sung. It is out in the room before it is here — small, deep and out of focus — and it
+    /// travels forward until it is huge, flat and sharp. The copies behind it are where it was a moment ago:
+    /// that trail is what makes the approach read as a camera move rather than a fade-in.
     private func front(_ w: BloomWord, since: Double, t: Double) -> some View {
-        let p: Double = min(1, max(0, since / 0.52))
+        let p: Double = min(1, max(0, since / 0.54))
         let e: Double = 1 - pow(1 - p, 3)          // ease out: fast approach, soft landing
         let depth: Double = 1 - e
         let font: CGFloat = bigSize(w.text)
-        let above: String = (w.line > 0 && w.line - 1 < lines.count) ? lines[w.line - 1].s : ""
+        let above: String = lead(w)
         let drift: CGFloat = CGFloat(sin(t * 0.19 + Double(w.id) * 1.7)) * size.width * 0.007
+        // it is there from the first frame — small and soft, but legible: a word waiting in the back of the room
+        let reveal: Double = min(1, 0.62 + p * 4.0)
+
+        // it is still travelling: the trail is as long as the word is moving fast (a share of its own size,
+        // so even the small, far copy carries a smear of where it just was)
+        let spread: CGFloat = CGFloat(0.17 * depth * depth)
+        let scale0: CGFloat = 0.34 + 0.66 * CGFloat(e)
+        let rise: CGFloat = size.height * 0.050 * CGFloat(depth)
 
         return VStack(spacing: size.height * 0.017) {
             if !above.isEmpty {
                 Text(above)
                     .font(.system(size: size.height * 0.027, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.30 + 0.16 * e))
+                    .foregroundStyle(.white.opacity(0.36 + 0.12 * e))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.7)
-                    .frame(width: size.width * 0.78)
-                    .offset(x: -drift * 1.5, y: size.height * 0.018 * depth)
+                    .frame(width: size.width * 0.72)
+                    .offset(x: -drift * 1.5, y: size.height * 0.016 * CGFloat(depth))
                     .blur(radius: CGFloat(5 * depth))
+                    .opacity(reveal)
             }
-            Text(w.text)
-                .font(.system(size: font, weight: .bold))
-                .tracking(font * (0.055 * depth - 0.024))
-                .foregroundStyle(colourFor(w.id))
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-                .frame(width: size.width)
-                .shadow(color: .black.opacity(0.34), radius: font * 0.09, y: font * 0.03)
-                .shadow(color: .white.opacity(0.13), radius: font * 0.14)
-                .scaleEffect(0.34 + 0.66 * CGFloat(e))
-                .rotation3DEffect(.degrees(38 * depth), axis: (x: 1, y: 0, z: 0),
-                                  anchor: .center, perspective: 0.6)
-                .rotation3DEffect(.degrees(-12 * depth), axis: (x: 0, y: 1, z: 0),
-                                  anchor: .center, perspective: 0.6)
-                .blur(radius: CGFloat(26 * depth))
-                .opacity(min(1, p * 1.6))
-                .offset(x: drift, y: size.height * 0.055 * depth)
+            ZStack {
+                if spread > 0.002 {
+                    slab(w, font: font, depth: min(1, depth + 0.26), scale: max(0.04, scale0 * (1 - spread * 2)),
+                         blur: CGFloat(14 * depth) + 11, opacity: reveal * 0.24,
+                         dx: drift * 2.0, dy: rise * 1.55)
+                    slab(w, font: font, depth: min(1, depth + 0.12), scale: max(0.04, scale0 * (1 - spread)),
+                         blur: CGFloat(14 * depth) + 5, opacity: reveal * 0.46,
+                         dx: drift * 1.5, dy: rise * 1.25)
+                }
+                slab(w, font: font, depth: depth, scale: scale0,
+                     blur: CGFloat(18 * depth), opacity: reveal, dx: drift, dy: rise)
+            }
         }
         .offset(y: size.height * 0.005)          // a hair below the middle, as the reference sits it
     }
 
-    /// The word just left behind: it sinks back into the room, shrinking and losing focus.
-    private func back(_ w: BloomWord, since: Double, t: Double) -> some View {
-        let q: Double = min(1, max(0, since / 0.30))
-        let e: Double = 1 - pow(1 - q, 2)
-        let font: CGFloat = bigSize(w.text)
-
-        return Text(w.text)
+    /// One copy of the word, turned in perspective by how far back in the room it is. `depth` is 1 in the back
+    /// of the room and 0 flat on the screen; older copies open their letter spacing and lean further away.
+    private func slab(_ w: BloomWord, font: CGFloat, depth: Double, scale: CGFloat, blur: CGFloat,
+                      opacity: Double, dx: CGFloat, dy: CGFloat) -> some View {
+        Text(w.text)
             .font(.system(size: font, weight: .bold))
-            .tracking(font * -0.024)
+            .tracking(font * CGFloat(0.055 * depth - 0.024))
             .foregroundStyle(colourFor(w.id))
             .lineLimit(1)
             .minimumScaleFactor(0.72)
             .frame(width: size.width)
-            .shadow(color: .white.opacity(0.12), radius: font * 0.12)
-            .scaleEffect(1 - 0.62 * CGFloat(e))
-            .rotation3DEffect(.degrees(38 * e), axis: (x: 1, y: 0, z: 0),
+            .shadow(color: .black.opacity(0.34), radius: font * 0.09, y: font * 0.03)
+            .shadow(color: .white.opacity(0.13), radius: font * 0.14)
+            .scaleEffect(scale)
+            .rotation3DEffect(.degrees(38 * depth), axis: (x: 1, y: 0, z: 0),
                               anchor: .center, perspective: 0.6)
-            .blur(radius: CGFloat(30 * e))
-            .opacity(0.55 * (1 - e))
-            .offset(y: -size.height * 0.03 * e)
-            .offset(y: size.height * 0.005)
+            .rotation3DEffect(.degrees(-12 * depth), axis: (x: 0, y: 1, z: 0),
+                              anchor: .center, perspective: 0.6)
+            .blur(radius: blur)
+            .opacity(opacity)
+            .offset(x: dx, y: dy)
     }
 
-    /// As wide as the room allows, so "nobody," runs edge to edge and "you," nearly does too.
+    /// The word just left behind: it sinks away from the screen into the room behind the next one.
+    private func back(_ w: BloomWord, since: Double, t: Double) -> some View {
+        let q: Double = min(1, max(0, since / 0.26))
+        let e: Double = 1 - pow(1 - q, 2)
+        let font: CGFloat = bigSize(w.text)
+        let drift: CGFloat = CGFloat(sin(t * 0.19 + Double(w.id) * 1.7)) * size.width * 0.004
+
+        return slab(w, font: font, depth: e, scale: 1 - 0.72 * CGFloat(e),
+                    blur: CGFloat(30 * e), opacity: 0.42 * (1 - e),
+                    dx: drift, dy: size.height * 0.005 - size.height * 0.030 * CGFloat(e))
+    }
+
+    /// As wide as the room allows, so "nobody," nearly runs edge to edge (as the reference sits it) without
+    /// its last letter being cut off.
     private func bigSize(_ text: String) -> CGFloat {
         let chars: CGFloat = CGFloat(max(text.count, 2))
-        return min(size.height * 0.235, size.width * 1.04 / (chars * 0.52))
+        return min(size.height * 0.225, size.width * 0.96 / (chars * 0.52))
     }
 }
 
@@ -246,6 +273,7 @@ struct BloomBackdrop: View {
     private static let cream = Color(red: 1.0, green: 0.945, blue: 0.85)
     private static let fog = Color(red: 0.87, green: 0.82, blue: 0.72)
     private static let warm = Color(red: 1.0, green: 0.945, blue: 0.86)
+    private static let grade = Color(red: 1.0, green: 0.972, blue: 0.935)   // a warm film over the cover, not a grey one
 
     var body: some View {
         GeometryReader { g in
@@ -279,8 +307,8 @@ struct BloomBackdrop: View {
         .onChange(of: lines) { _, new in words = BloomWords.build(new) }
     }
 
-    /// The cover as a memory: warm (never black and white), low in contrast, sliced into a few shifted bands,
-    /// and smeared into the fog on every word change.
+    /// The cover in its own colours (the clip is a black-and-white film of the screen, not the screen's design),
+    /// warm and a little soft, sliced into a few shifted bands, and smeared into the fog on every word change.
     @ViewBuilder
     private func ghost(_ w: CGFloat, _ h: CGFloat, _ t: Double, _ level: Double, _ wipe: Double) -> some View {
         if let img = still ?? art.far {
@@ -290,14 +318,14 @@ struct BloomBackdrop: View {
                     .interpolation(.high)
                     .scaledToFill()
                     .frame(width: w * 1.16, height: h * 1.16)
-                    .saturation(0.28)
-                    .colorMultiply(Self.warm)
-                    .contrast(0.94)
+                    .saturation(1.22)
+                    .contrast(1.03)
+                    .colorMultiply(Self.grade)
                     .brightness(0.00 + 0.05 * level + 0.06 * wipe)
-                    .blur(radius: 2.6 + 8 * wipe)
+                    .blur(radius: 2.2 + 8 * wipe)
                     .scaleEffect(1 + 0.03 * level + 0.06 * wipe)
                     .offset(x: CGFloat(sin(t * 0.06)) * w * 0.020, y: CGFloat(cos(t * 0.045)) * h * 0.014)
-                    .opacity(0.26 + 0.12 * level + 0.12 * wipe)
+                    .opacity(0.44 + 0.14 * level + 0.10 * wipe)
                     .mask(ghostMask(w, h))
 
                 // The same face again, but only inside a handful of bands and nudged sideways: the sliced,
@@ -307,15 +335,15 @@ struct BloomBackdrop: View {
                     .interpolation(.high)
                     .scaledToFill()
                     .frame(width: w * 1.16, height: h * 1.16)
-                    .saturation(0.28)
-                    .colorMultiply(Self.warm)
-                    .contrast(0.94)
+                    .saturation(1.22)
+                    .contrast(1.03)
+                    .colorMultiply(Self.grade)
                     .brightness(0.00 + 0.05 * level)
                     .blur(radius: 2.0)
                     .scaleEffect(1 + 0.03 * level)
                     .offset(x: CGFloat(sin(t * 0.06)) * w * 0.020 + 5,
                             y: CGFloat(cos(t * 0.045)) * h * 0.014)
-                    .opacity(0.10 + 0.06 * level)
+                    .opacity(0.16 + 0.08 * level)
                     .mask(BloomBands(t: t))
             }
         } else {
@@ -345,9 +373,9 @@ struct BloomBackdrop: View {
             // the wipe itself: a wide sheet of fog that climbs the frame and leaves the room milky
             LinearGradient(stops: [
                 .init(color: .clear, location: 0),
-                .init(color: Self.fog.opacity(0.13), location: 0.24),
-                .init(color: Self.cream.opacity(0.17), location: 0.48),
-                .init(color: Self.fog.opacity(0.12), location: 0.74),
+                .init(color: Self.fog.opacity(0.20), location: 0.24),
+                .init(color: Self.cream.opacity(0.26), location: 0.48),
+                .init(color: Self.fog.opacity(0.19), location: 0.74),
                 .init(color: .clear, location: 1)
             ], startPoint: .leading, endPoint: .trailing)
             .frame(width: w * 2.0, height: h * 1.15)
@@ -357,7 +385,7 @@ struct BloomBackdrop: View {
             .opacity(0.90 * wipe)
             fogBlob(w, h, x: 0.46, y: Double(rise), r: 0.80, o: 0.07 * wipe)
             // and a veil over the whole frame, so the wipe reads as fog passing, not a lamp switching on
-            Self.cream.opacity(0.10 * wipe)
+            Self.cream.opacity(0.14 * wipe)
         }
         .blendMode(.plusLighter)
     }
@@ -371,8 +399,8 @@ struct BloomBackdrop: View {
     /// Cream light low in the frame, the cover's colour beneath it and a little white high and to the right.
     private func bloom(_ w: CGFloat, _ h: CGFloat, _ t: Double, _ level: Double) -> some View {
         ZStack {
-            RadialGradient(colors: [Self.cream.opacity(0.26 + 0.14 * level),
-                                    Self.cream.opacity(0.08), .clear],
+            RadialGradient(colors: [Self.cream.opacity(0.20 + 0.12 * level),
+                                    Self.cream.opacity(0.06), .clear],
                            center: UnitPoint(x: 0.27 + 0.05 * sin(t * 0.11), y: 0.82 + 0.03 * cos(t * 0.09)),
                            startRadius: 0, endRadius: max(w, h) * CGFloat(0.72 + 0.08 * level))
             RadialGradient(colors: [tint.opacity(0.24 + 0.12 * level), .clear],
@@ -410,7 +438,7 @@ struct BloomBackdrop: View {
                 .init(color: .clear, location: 0.48),
                 .init(color: .black.opacity(0.12), location: 1)
             ], startPoint: .top, endPoint: .bottom)
-            Self.cream.opacity(0.035 + 0.04 * level + 0.06 * wipe)
+            Self.cream.opacity(0.012 + 0.035 * level + 0.07 * wipe)
                 .blendMode(.plusLighter)
             RadialGradient(colors: [.black.opacity(0.22), .clear],
                            center: UnitPoint(x: 0.5, y: 0.52), startRadius: 0, endRadius: max(w, h) * 0.48)
