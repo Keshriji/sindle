@@ -587,7 +587,8 @@ struct SettingsView: View {
             Tile(title: "Lens", caption: "The line in focus", preview: AnyView(LyricStylePreview(style: 2))),
             Tile(title: "Terminal", caption: "Typed out in green", preview: AnyView(LyricStylePreview(style: 3))),
             Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4))),
-            Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5)))
+            Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5))),
+            Tile(title: "Video", caption: "A looping video backdrop with big words", preview: AnyView(LyricStylePreview(style: 6)))
         ]
     }
 
@@ -997,6 +998,11 @@ struct LyricStylePreview: View {
                         Text("fly").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
                         Text("in").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.5)).offset(y: -9)
                     }
+                }
+            case 6:
+                ZStack {
+                    LinearGradient(colors: [Color.black, Color(white: 0.2)], startPoint: .top, endPoint: .bottom)
+                    Text("Video").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
                 }
             default:
                 ZStack {

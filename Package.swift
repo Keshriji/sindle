@@ -3,5 +3,5 @@ import PackageDescription
 let package = Package(
     name: "Spindle",
     platforms: [.macOS(.v14)],
-    targets: [.executableTarget(name: "Spindle", path: "Sources")]
+    targets: [.executableTarget(name: "Spindle", path: "Sources", resources: [.copy("Resources")])]
 )

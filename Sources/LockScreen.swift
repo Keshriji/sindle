@@ -153,7 +153,7 @@ struct LockScreenView: View {
 
     /// Aura and Stars take over the whole screen while the lyrics are showing.
     private func fullStage(_ mode: LockMode) -> Bool {
-        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5)
+        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5 || s.lyricStyle == 6)
     }
 
     /// The network wants a lighter, creamier tone than the huge words do: the cover colour mixed with white.
@@ -173,6 +173,9 @@ struct LockScreenView: View {
     private func stage(_ m: LockMetrics) -> some View {
         if s.lyricStyle == 5 {
             MistStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 6 {
+            BigWordStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
                 .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle == 4 || s.lyricStyle == 1 {
             ZStack {
@@ -198,6 +201,8 @@ struct LockScreenView: View {
             Group {
                 if s.lyricStyle == 5 {
                     MistBackdrop(url: track?.artworkURL, tint: tint, audio: audio, amount: s.mistFog)
+                } else if s.lyricStyle == 6 {
+                    VideoBackdrop(audio: audio)
                 } else if s.lyricStyle == 4 {
                     AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
                 } else if s.lyricStyle == 1 {
