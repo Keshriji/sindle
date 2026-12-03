@@ -69,8 +69,10 @@ enum BloomWords {
         guard cur >= 0 else { return 0 }
         let since: Double = pos - words[cur].start
         guard since >= 0, since < window else { return 0 }
-        let x: Double = 1 - since / window
-        return x * x * (3 - 2 * x)
+        let x: Double = since / window
+        let attack: Double = min(1, x / 0.16)      // the fog swells in over ~0.15 s instead of flashing
+        let y: Double = 1 - x
+        return attack * (y * y * (3 - 2 * y))
     }
 }
 
@@ -108,7 +110,7 @@ struct BloomStage: View {
                 } else if cur >= 0 {
                     let since: Double = max(0, pos - words[cur].start)
                     ZStack {
-                        if cur > 0, since < 0.5 {
+                        if cur > 0, since < 0.34 {
                             back(words[cur - 1], since: since, t: t)
                         }
                         front(words[cur], since: since, t: t)
@@ -129,7 +131,7 @@ struct BloomStage: View {
     /// The word being sung: it comes from the back of the room — small, turned away and out of focus — and
     /// travels forward until it is huge, flat and sharp. `since` is the time since it started.
     private func front(_ w: BloomWord, since: Double, t: Double) -> some View {
-        let p: Double = min(1, max(0, since / 0.55))
+        let p: Double = min(1, max(0, since / 0.52))
         let e: Double = 1 - pow(1 - p, 3)          // ease out: fast approach, soft landing
         let depth: Double = 1 - e
         let font: CGFloat = bigSize(w.text)
@@ -157,13 +159,13 @@ struct BloomStage: View {
                 .frame(width: size.width)
                 .shadow(color: .black.opacity(0.34), radius: font * 0.09, y: font * 0.03)
                 .shadow(color: .white.opacity(0.13), radius: font * 0.14)
-                .scaleEffect(0.46 + 0.54 * CGFloat(e))
-                .rotation3DEffect(.degrees(34 * depth), axis: (x: 1, y: 0, z: 0),
+                .scaleEffect(0.34 + 0.66 * CGFloat(e))
+                .rotation3DEffect(.degrees(38 * depth), axis: (x: 1, y: 0, z: 0),
                                   anchor: .center, perspective: 0.6)
-                .rotation3DEffect(.degrees(-11 * depth), axis: (x: 0, y: 1, z: 0),
+                .rotation3DEffect(.degrees(-12 * depth), axis: (x: 0, y: 1, z: 0),
                                   anchor: .center, perspective: 0.6)
-                .blur(radius: CGFloat(20 * depth))
-                .opacity(min(1, p * 2.2))
+                .blur(radius: CGFloat(26 * depth))
+                .opacity(min(1, p * 1.6))
                 .offset(x: drift, y: size.height * 0.055 * depth)
         }
         .offset(y: size.height * 0.005)          // a hair below the middle, as the reference sits it
@@ -171,7 +173,7 @@ struct BloomStage: View {
 
     /// The word just left behind: it sinks back into the room, shrinking and losing focus.
     private func back(_ w: BloomWord, since: Double, t: Double) -> some View {
-        let q: Double = min(1, max(0, since / 0.42))
+        let q: Double = min(1, max(0, since / 0.30))
         let e: Double = 1 - pow(1 - q, 2)
         let font: CGFloat = bigSize(w.text)
 
@@ -183,11 +185,11 @@ struct BloomStage: View {
             .minimumScaleFactor(0.72)
             .frame(width: size.width)
             .shadow(color: .white.opacity(0.12), radius: font * 0.12)
-            .scaleEffect(1 - 0.45 * CGFloat(e))
-            .rotation3DEffect(.degrees(30 * e), axis: (x: 1, y: 0, z: 0),
+            .scaleEffect(1 - 0.62 * CGFloat(e))
+            .rotation3DEffect(.degrees(38 * e), axis: (x: 1, y: 0, z: 0),
                               anchor: .center, perspective: 0.6)
-            .blur(radius: CGFloat(26 * e))
-            .opacity(0.9 * (1 - e))
+            .blur(radius: CGFloat(30 * e))
+            .opacity(0.55 * (1 - e))
             .offset(y: -size.height * 0.03 * e)
             .offset(y: size.height * 0.005)
     }
@@ -291,11 +293,11 @@ struct BloomBackdrop: View {
                     .saturation(0.28)
                     .colorMultiply(Self.warm)
                     .contrast(0.94)
-                    .brightness(0.00 + 0.05 * level + 0.10 * wipe)
+                    .brightness(0.00 + 0.05 * level + 0.06 * wipe)
                     .blur(radius: 2.6 + 8 * wipe)
                     .scaleEffect(1 + 0.03 * level + 0.06 * wipe)
                     .offset(x: CGFloat(sin(t * 0.06)) * w * 0.020, y: CGFloat(cos(t * 0.045)) * h * 0.014)
-                    .opacity(0.26 + 0.12 * level + 0.15 * wipe)
+                    .opacity(0.26 + 0.12 * level + 0.12 * wipe)
                     .mask(ghostMask(w, h))
 
                 // The same face again, but only inside a handful of bands and nudged sideways: the sliced,
@@ -343,17 +345,19 @@ struct BloomBackdrop: View {
             // the wipe itself: a wide sheet of fog that climbs the frame and leaves the room milky
             LinearGradient(stops: [
                 .init(color: .clear, location: 0),
-                .init(color: Self.fog.opacity(0.16), location: 0.26),
-                .init(color: Self.cream.opacity(0.22), location: 0.50),
-                .init(color: Self.fog.opacity(0.14), location: 0.72),
+                .init(color: Self.fog.opacity(0.13), location: 0.24),
+                .init(color: Self.cream.opacity(0.17), location: 0.48),
+                .init(color: Self.fog.opacity(0.12), location: 0.74),
                 .init(color: .clear, location: 1)
             ], startPoint: .leading, endPoint: .trailing)
-            .frame(width: w * 1.8, height: h * 0.95)
-            .blur(radius: 50)
-            .rotationEffect(.degrees(-7))
+            .frame(width: w * 2.0, height: h * 1.15)
+            .blur(radius: 70)
+            .rotationEffect(.degrees(-6))
             .position(x: w * 0.44, y: h * rise)
             .opacity(0.90 * wipe)
-            fogBlob(w, h, x: 0.46, y: Double(rise), r: 0.70, o: 0.16 * wipe)
+            fogBlob(w, h, x: 0.46, y: Double(rise), r: 0.80, o: 0.07 * wipe)
+            // and a veil over the whole frame, so the wipe reads as fog passing, not a lamp switching on
+            Self.cream.opacity(0.10 * wipe)
         }
         .blendMode(.plusLighter)
     }
