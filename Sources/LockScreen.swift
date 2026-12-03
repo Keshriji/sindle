@@ -175,7 +175,7 @@ struct LockScreenView: View {
             MistStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
                 .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle == 6 {
-            BigWordStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
+            BloomStage(lines: lyrics.lines, livePosition: { lockLivePos(track) }, size: m.size, colourFor: wordColour)
                 .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle == 4 || s.lyricStyle == 1 {
             ZStack {
@@ -202,7 +202,7 @@ struct LockScreenView: View {
                 if s.lyricStyle == 5 {
                     MistBackdrop(url: track?.artworkURL, tint: tint, audio: audio, amount: s.mistFog)
                 } else if s.lyricStyle == 6 {
-                    VideoBackdrop(audio: audio)
+                    BloomBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
                 } else if s.lyricStyle == 4 {
                     AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
                 } else if s.lyricStyle == 1 {

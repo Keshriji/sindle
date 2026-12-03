@@ -588,7 +588,7 @@ struct SettingsView: View {
             Tile(title: "Terminal", caption: "Typed out in green", preview: AnyView(LyricStylePreview(style: 3))),
             Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4))),
             Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5))),
-            Tile(title: "Video", caption: "A looping video backdrop with big words", preview: AnyView(LyricStylePreview(style: 6)))
+            Tile(title: "Bloom", caption: "One huge word over a glowing cover", preview: AnyView(LyricStylePreview(style: 6)))
         ]
     }
 
@@ -1001,8 +1001,14 @@ struct LyricStylePreview: View {
                 }
             case 6:
                 ZStack {
-                    LinearGradient(colors: [Color.black, Color(white: 0.2)], startPoint: .top, endPoint: .bottom)
-                    Text("Video").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white)
+                    Color.black
+                    RadialGradient(colors: [.white.opacity(0.34), .clear], center: UnitPoint(x: 0.5, y: 0.44),
+                                   startRadius: 2, endRadius: 62)
+                    LinearGradient(colors: [Color(white: 0.30).opacity(0.7), .clear], startPoint: .bottom, endPoint: .center)
+                    VStack(spacing: 2) {
+                        Text("hey").font(.system(size: 7, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
+                        Text("confused").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                    }
                 }
             default:
                 ZStack {

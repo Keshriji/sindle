@@ -38,14 +38,6 @@ cp Info.plist "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 # The browser extension travels inside the app so Settings can open it in Finder.
 cp -R Extension "$APP/Contents/Resources/Extension"
-# SwiftPM writes copied resources (the lock-screen video) into a bundle next to the executable.
-# Without it inside the app, the Video lock style has no backdrop — copy it so it ships.
-if [ -d "$BIN_DIR/Spindle_Spindle.bundle" ]; then
-  cp -R "$BIN_DIR/Spindle_Spindle.bundle" "$APP/Contents/Resources/Spindle_Spindle.bundle"
-else
-  echo "::warning::no Spindle_Spindle.bundle in $BIN_DIR; the Video lock style will have no backdrop"
-fi
-
 echo "==> Signing"
 SIGN_ID="${SPINDLE_SIGN_IDENTITY:--}"
 SIGN_KIND="adhoc"
