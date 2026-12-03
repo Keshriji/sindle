@@ -8,51 +8,7 @@ import AppKit
 //    shimmer; ripple rings that magnify the cover like a lens; drifting light lines on top.
 //  - WaterLyricStage: lines scroll up a soft column, the line being sung lights up word by word.
 
-// MARK: - the cover, in high quality
-
-final class HiResCover: ObservableObject {
-    @Published var image: NSImage?
-    private var loaded: URL?
-
-    func load(_ url: URL?) async {
-        guard let url else { return }
-        let already: Bool = await MainActor.run { self.loaded == url }
-        if already { return }
-        let better: URL = Self.upgraded(url)
-        var data: Data? = nil
-        if let got = try? await URLSession.shared.data(from: better) { data = got.0 }
-        if data == nil, better != url, let got = try? await URLSession.shared.data(from: url) { data = got.0 }
-        guard let bytes = data, let img = NSImage(data: bytes) else { return }
-        let out: NSImage = Self.limit(img, side: 1400)
-        await MainActor.run {
-            self.loaded = url
-            self.image = out
-        }
-    }
-
-    /// Apple's artwork links carry their size in the name ("100x100bb.jpg"); ask for the big one.
-    private static func upgraded(_ url: URL) -> URL {
-        guard url.host?.contains("mzstatic.com") == true else { return url }
-        let text: String = url.absoluteString
-        let big: String = text.replacingOccurrences(of: "/\\d+x\\d+(bb)?\\.(jpg|png)$", with: "/1400x1400bb.$2", options: .regularExpression)
-        return URL(string: big) ?? url
-    }
-
-    /// Never scales up, only down: a huge cover is reduced so the screen is not asked to redraw a 4000 px picture.
-    private static func limit(_ img: NSImage, side: CGFloat) -> NSImage {
-        let w: CGFloat = img.size.width
-        let h: CGFloat = img.size.height
-        let longest: CGFloat = max(w, h)
-        guard longest > side, longest > 0 else { return img }
-        let k: CGFloat = side / longest
-        let out = NSImage(size: NSSize(width: w * k, height: h * k))
-        out.lockFocus()
-        NSGraphicsContext.current?.imageInterpolation = .high
-        img.draw(in: NSRect(x: 0, y: 0, width: w * k, height: h * k), from: .zero, operation: .copy, fraction: 1)
-        out.unlockFocus()
-        return out
-    }
-}
+// HiResCover (the cover at up to 1400 px) lives in LockBigWords.swift and is shared by both backdrops.
 
 // MARK: - ripples
 
