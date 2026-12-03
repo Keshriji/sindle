@@ -1,0 +1,65 @@
+==> Host: arm64, macOS 15.8.2
+swift-driver version: 1.120.5 Apple Swift version 6.1.2 (swiftlang-6.1.2.1.2 clang-1700.0.13.5)
+Target: arm64-apple-macosx15.0
+Xcode 16.4
+Build version 16F6
+==> swift build -c release
+Building for production...
+[0/4] Write sources
+[1/4] Write swift-version--79AA4F9932D1E87A.txt
+[3/5] Compiling Spindle Animations.swift
+/Users/runner/work/sindle/sindle/Sources/LockBigWords.swift:57:13: error: invalid redeclaration of 'HiResCover'
+ 55 | 
+ 56 | /// The album cover at up to 1400 px, so a full-screen cover stays sharp (the soft backdrops use a 24 px copy).
+ 57 | final class HiResCover: ObservableObject {
+    |             `- error: invalid redeclaration of 'HiResCover'
+ 58 |     @Published var image: NSImage?
+ 59 |     private var loaded: URL?
+
+/Users/runner/work/sindle/sindle/Sources/LockBigWords.swift:73:26: warning: capture of 'out' with non-sendable type 'NSImage' in a '@Sendable' closure; this is an error in the Swift 6 language mode
+ 71 |         await MainActor.run {
+ 72 |             self.loaded = url
+ 73 |             self.image = out
+    |                          `- warning: capture of 'out' with non-sendable type 'NSImage' in a '@Sendable' closure; this is an error in the Swift 6 language mode
+ 74 |         }
+ 75 |     }
+
+/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSImage.h:66:12: note: class 'NSImage' does not conform to the 'Sendable' protocol
+ 64 | __attribute__((objc_subclassing_restricted))
+ 65 | #endif /* NSIMAGE_UNAVAILABLE_MACCATALYST */
+ 66 | @interface NSImage : NSObject
+    |            `- note: class 'NSImage' does not conform to the 'Sendable' protocol
+ 67 | 
+ 68 | #pragma mark - Initialization
+
+/Users/runner/work/sindle/sindle/Sources/LockScreen.swift:609:19: warning: immutable value 't' was never used; consider replacing with '_' or removing it
+607 | 
+608 |     private var progress: Double {
+609 |         guard let t = track, let i = idx, i < lyrics.lines.count else { return 0 }
+    |                   `- warning: immutable value 't' was never used; consider replacing with '_' or removing it
+610 |         let start = lyrics.lines[i].t
+611 |         let end = i + 1 < lyrics.lines.count ? lyrics.lines[i + 1].t : start + 4
+
+/Users/runner/work/sindle/sindle/Sources/LockWater.swift:29:26: warning: capture of 'out' with non-sendable type 'NSImage' in a '@Sendable' closure; this is an error in the Swift 6 language mode
+ 27 |         await MainActor.run {
+ 28 |             self.loaded = url
+ 29 |             self.image = out
+    |                          `- warning: capture of 'out' with non-sendable type 'NSImage' in a '@Sendable' closure; this is an error in the Swift 6 language mode
+ 30 |         }
+ 31 |     }
+
+/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSImage.h:66:12: note: class 'NSImage' does not conform to the 'Sendable' protocol
+ 64 | __attribute__((objc_subclassing_restricted))
+ 65 | #endif /* NSIMAGE_UNAVAILABLE_MACCATALYST */
+ 66 | @interface NSImage : NSObject
+    |            `- note: class 'NSImage' does not conform to the 'Sendable' protocol
+ 67 | 
+ 68 | #pragma mark - Initialization
+
+/Users/runner/work/sindle/sindle/Sources/NowPlaying.swift:250:63: warning: 'launchApplication' was deprecated in macOS 11.0: Use -[NSWorkspace openApplicationAtURL:configuration:completionHandler:] instead.
+248 |         DispatchQueue.global(qos: .userInitiated).async {
+249 |             guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty else {
+250 |                 DispatchQueue.main.async { NSWorkspace.shared.launchApplication(name) }
+    |                                                               `- warning: 'launchApplication' was deprecated in macOS 11.0: Use -[NSWorkspace openApplicationAtURL:configuration:completionHandler:] instead.
+251 |                 return
+252 |             }
