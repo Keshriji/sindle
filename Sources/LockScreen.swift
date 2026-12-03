@@ -133,14 +133,14 @@ struct LockScreenView: View {
             let full = fullStage(mode)
             ZStack(alignment: .topLeading) {
                 backdrop(m, mode, full)
-                cover(m, mode).opacity(full && s.lyricStyle != 5 ? 0 : 1)
+                cover(m, mode).opacity(full ? 0 : 1)
                 lyricsColumn(m, mode).opacity(full ? 0 : 1).zIndex(1)
                 if full { stage(m).zIndex(2) }                         // Aura and Stars fill the whole screen
                 if s.glowOn && s.glowOnLock {
                     LockBeatGlow(audio: audio, tint: tint, playing: track?.isPlaying ?? false).zIndex(5)
                 }
-                card(m, mode).zIndex(10)      // always above the lyrics, whatever the lyric style
-                record(m, mode).zIndex(11)    // and the small record peeks through the card's slot
+                card(m, mode).opacity(s.bigWordsClear ? 0 : 1).animation(.easeOut(duration: 0.5), value: s.bigWordsClear).zIndex(10)      // always above the lyrics, whatever the lyric style
+                record(m, mode).opacity(s.bigWordsClear ? 0 : 1).animation(.easeOut(duration: 0.5), value: s.bigWordsClear).zIndex(11)    // and the small record peeks through the card's slot
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -153,7 +153,7 @@ struct LockScreenView: View {
 
     /// Aura and Stars take over the whole screen while the lyrics are showing.
     private func fullStage(_ mode: LockMode) -> Bool {
-        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5)
+        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4)
     }
 
     /// The network wants a lighter, creamier tone than the huge words do: the cover colour mixed with white.
@@ -171,10 +171,7 @@ struct LockScreenView: View {
 
     @ViewBuilder
     private func stage(_ m: LockMetrics) -> some View {
-        if s.lyricStyle == 5 {
-            WaterLyricStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
-                .frame(width: m.size.width, height: m.size.height)
-        } else if s.lyricStyle == 4 || s.lyricStyle == 1 {
+        if s.lyricStyle == 4 || s.lyricStyle == 1 {
             ZStack {
                 if s.constellationBehind {
                     ConstellationGraph(lyrics: lyrics, track: track, audio: audio, colourFor: wordColour, dim: true)
@@ -196,12 +193,10 @@ struct LockScreenView: View {
     private func backdrop(_ m: LockMetrics, _ mode: LockMode, _ full: Bool) -> some View {
         if full {
             Group {
-                if s.lyricStyle == 5 {
-                    WaterBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
-                } else if s.lyricStyle == 4 {
+                if s.lyricStyle == 4 {
                     AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
                 } else if s.lyricStyle == 1 {
-                    BigWordsBackdrop(url: track?.artworkURL)
+                    BigWordsBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
                 } else {
                     SmokyBackdrop(url: track?.artworkURL, audio: audio, tint: tint)
                 }
@@ -587,7 +582,7 @@ struct LockScreenLyrics: View {
             } else {
                 switch style {
                 case 1: bigWords
-                case 2, 5: lens
+                case 2: lens
                 case 3: terminal
                 case 4: aura
                 default: stars

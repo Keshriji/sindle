@@ -57,6 +57,7 @@ final class SettingsStore: ObservableObject {
     @Published var constellationBehind: Bool { didSet { put("constellationBehind", constellationBehind) } }
     @Published var lockControlsOn: Bool { didSet { put("lockControlsOn", lockControlsOn) } }
     @Published var lockSoundsOn: Bool   { didSet { put("lockSoundsOn", lockSoundsOn) } }
+    @Published var lockCardOnWords: Bool { didSet { put("lockCardOnWords", lockCardOnWords) } }   // card over Big Words
     @Published var lockGlass: Int       { didSet { put("lockGlass", lockGlass) } }           // 0 liquid, 1 clear, 2 off
     @Published var lensBend: Double     { didSet { put("lensBend", lensBend) } }             // how much the lens bends the lines beside it
     @Published var lyricBackground: Int { didSet { put("lyricBackground", lyricBackground) } } // 0 dark, 1 album blur
@@ -102,7 +103,7 @@ final class SettingsStore: ObservableObject {
         floatingIsland = Self.flag("floatingIsland", false); openOnClick = Self.flag("openOnClickV2", false)
         hideWhenIdle = Self.flag("hideWhenIdle", false); glassStyle = Self.flag("glassStyle", true)
         islandScale = Self.num("islandScale", 1); animSpeed = Self.num("animSpeed", 1)
-        lyricStyle = Self.int("lyricStyle", 5)
+        lyricStyle = Self.int("lyricStyle", 1)
         starsOn = Self.flag("starsOn", true); lockRecordOn = Self.flag("lockRecordOn", true)
         widgetStyle = Self.int("widgetStyle", 0)
         bigIsland = Self.flag("bigIsland", false); turntable = Self.flag("turntable", true)
@@ -121,6 +122,7 @@ final class SettingsStore: ObservableObject {
         lockStage = Self.int("lockStage", 2); lockDim = Self.num("lockDim", 0.6); lockRecordSize = Self.num("lockRecordSize", 160)
         lockTitleOn = Self.flag("lockTitleOn", true); lockNextLineOn = Self.flag("lockNextLineOn", true); constellationBehind = Self.flag("constellationBehind", false)
         lockControlsOn = Self.flag("lockControlsOn", true); lockSoundsOn = Self.flag("lockSoundsOn", true)
+        lockCardOnWords = Self.flag("lockCardOnWords", false)
         lockGlass = Self.int("lockGlass", 0); lensBend = Self.num("lensBend", 0.5)
         lyricBackground = Self.int("lyricBackground", 1)
         lyricOffset = Self.num("lyricOffset", 0.35); lyricScatter = Self.num("lyricScatter", 0.3)

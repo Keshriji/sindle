@@ -87,7 +87,7 @@ struct LockHitView: View {
             Color.clear
             region(m.cover(mode).insetBy(dx: -8, dy: -8)) { onAdvance() }
             region(CGRect(x: card.minX, y: card.minY, width: card.width, height: m.paddings(mode).top + m.slot(mode))) { onAdvance() }
-            if s.lockControlsOn {
+            if s.lockControlsOn && !s.bigWordsClear {
                 let names = ["previous track", "playpause", "next track"]
                 ForEach(0..<3, id: \.self) { i in
                     let c = m.controlCenters(mode)[i]
@@ -97,10 +97,12 @@ struct LockHitView: View {
             // The bar goes on top of everything, including the buttons: their 3.5u boxes reach up over the
             // progress row (the card is only about 7u tall), and while they were drawn last they swallowed the
             // whole bar, so a drag on it pressed previous/play/next instead of seeking.
-            let bar = m.progressRect(mode)
-            region(bar.insetBy(dx: 0, dy: -0.4 * m.u), drag: { f in
-                if let t = player.track, t.duration > 0 { player.seek(to: Double(f) * t.duration) }
-            })
+            if !s.bigWordsClear {
+                let bar = m.progressRect(mode)
+                region(bar.insetBy(dx: 0, dy: -0.4 * m.u), drag: { f in
+                    if let t = player.track, t.duration > 0 { player.seek(to: Double(f) * t.duration) }
+                })
+            }
         }
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
         .offset(x: -origin.x, y: -origin.y)
@@ -284,7 +286,7 @@ final class LockLyrics {
         let local = CGPoint(x: mouse.x - panel.frame.minX, y: panel.frame.maxY - mouse.y)
         let m = LockMetrics(size: panel.frame.size)
         let mode = LockMode(rawValue: SettingsStore.shared.lockStage) ?? .lyrics
-        switch lockHit(local, m, mode, controls: SettingsStore.shared.lockControlsOn) {
+        switch lockHit(local, m, mode, controls: SettingsStore.shared.lockControlsOn && !SettingsStore.shared.bigWordsClear) {
         case .advance: advance(mode)
         case .previous: player.send("previous track")
         case .playpause: player.send("playpause")
