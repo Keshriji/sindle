@@ -5,13 +5,12 @@ import AppKit
 // in a warm, foggy room, the line just sung small above it, the cover ghosted behind in sliced bands, a cream
 // bloom low in the frame, dust and grain in the air.
 //
-// The motion is what the reference is really doing, and it is drawn the way Needle draws it: the word's pose
-// over the last shutter is turned into `grow`, `twist` and `shift`, and the shader's plan for the copies —
-// n = clamp(ceil(travel), 1, 24) of them, weighted 1 - 0.85 * back, each softened by the lens's disc — is
-// replayed here (see BloomShutter, a port of the fx_zoom fragment in Needle's LyricsShaders/words.metal).
-// A word comes out of the back of the room, falls into the frame's left edge and sharpens; when its time is
-// up it shrinks back the way it came. Each new word also wipes the room: a sheet of warm fog climbs the frame
-// while the cover smears, so the background never cuts.
+// The motion is what the reference is really doing, and it is drawn by the shader itself: this file only says
+// where the word is (BloomPose) and what it did over the last shutter; WordMetal.swift runs Needle 1.6's
+// fx_zoom fragment over it, all twenty-four copies and the lens's disc included. A word comes out of the back
+// of the room, falls onto the frame's left edge and sharpens; when its time is up it shrinks back the way it
+// came. Each new word also wipes the room: a sheet of warm fog climbs the frame while the cover smears, so the
+// background never cuts.
 //
 // The file takes plain lines, a position closure and an AudioLevel so the whole look can be rendered
 // offscreen and compared with the reference frame by frame.
@@ -94,76 +93,6 @@ struct BloomPose {
     var alpha: Double = 1
 }
 
-/// What the word did over one shutter — the quantities Needle's shader reads as `grow`, `twist` and `shift`.
-struct BloomZoom {
-    var grow: Double              // fractional size change over the shutter (below 0 while it grows)
-    var twist: Double             // radians turned over the shutter
-    var shiftX: Double
-    var shiftY: Double
-    var defocus: Double
-    var reach: Double             // half the word's width in px: where the shader measures its travel
-}
-
-/// One copy of the word the shutter caught: `back` is how far into the shutter it lies (0 now, 1 a full
-/// shutter ago), and `weight` is the shader's `1 - 0.85 * back`.
-struct BloomTap: Identifiable {
-    let id: Int
-    let back: Double
-    var weight: Double
-    let scale: Double
-    let turn: Double
-    let dx: Double
-    let dy: Double
-    let blur: Double               // the lens's disc over this copy, px
-}
-
-enum BloomShutter {
-    /// Needle's plan for the copies: `n = clamp(ceil(travel), 1, 24)` of them, jittered when the word is moving
-    /// fast or the lens is out of focus, each weighted less the further back it lies and each carrying the size
-    /// and turn it had then. Copies that land within a couple of pixels of the one before are merged here — no
-    /// screen can show them apart — so the same trail is drawn with a handful of layers instead of twenty-four.
-    static func taps(_ zoom: BloomZoom, phase: Double) -> [BloomTap] {
-        let travel: Double = abs(zoom.grow) * zoom.reach
-            + (zoom.shiftX * zoom.shiftX + zoom.shiftY * zoom.shiftY).squareRoot()
-        if travel < 0.75 && zoom.defocus < 0.75 {
-            return [BloomTap(id: 0, back: 0, weight: 1, scale: 1, turn: 0, dx: 0, dy: 0, blur: 0)]
-        }
-        let lens: Bool = zoom.defocus >= 0.75
-        let n: Int = max(1, min(24, Int(travel.rounded(.up))))
-        // the shader jitters every pixel by a hash of its own; one jitter for the whole word is enough here
-        let grain: Double = phase * 7.31
-        let jitter: Double = (travel / Double(n) > 1.25 || lens) ? grain - grain.rounded(.down) : 0.5
-
-        func away(_ scale: Double, _ dx: Double, _ dy: Double) -> Double {
-            abs(scale - 1) * zoom.reach + (dx * dx + dy * dy).squareRoot()
-        }
-
-        // the lens's disc, spread over each copy: the newest is nearly sharp, the oldest at full defocus
-        func disc(_ k: Int) -> Double { zoom.defocus * ((Double(k) + 0.5) / Double(n)).squareRoot() }
-
-        // copies closer together than a fiftieth of the word are merged: no screen shows them apart
-        let apart: Double = max(2.5, zoom.reach * 0.022)
-        var taps: [BloomTap] = []
-        for k in 0..<n {                            // newest first, so `away` only grows
-            let back: Double = (Double(k) + jitter) / Double(n)
-            let scale: Double = 1 + back * zoom.grow
-            let dx: Double = back * zoom.shiftX
-            let dy: Double = back * zoom.shiftY
-            if let last = taps.last, away(scale, dx, dy) - away(last.scale, last.dx, last.dy) < apart {
-                taps[taps.count - 1].weight += 1 - 0.85 * back
-                continue
-            }
-            taps.append(BloomTap(id: k, back: back, weight: 1 - 0.85 * back, scale: scale,
-                                 turn: back * zoom.twist, dx: dx, dy: dy, blur: disc(k)))
-        }
-        if taps.count > 8 { taps = Array(taps.prefix(8)) }    // the oldest copies carry the least
-        // the newest copy is solid, the ones behind it fade into the room
-        let solid: Double = max(taps.map(\.weight).max() ?? 1, 0.001)
-        for i in taps.indices { taps[i].weight = min(1, taps[i].weight / solid) }
-        return taps
-    }
-}
-
 /// The two journeys a word makes, as positions over time: it arrives from the back of the room, and when its
 /// time is up it slips back into it. Everything the trail needs is a difference of this over one shutter.
 enum BloomMotion {
@@ -222,10 +151,9 @@ struct BloomStage: View {
     }
 
     var body: some View {
-        LockTimeline(every: 1.0 / 30.0) { tl in
+        LockTimeline(every: 1.0 / 30.0) { _ in
             let pos: Double = livePosition()
             let cur: Int = BloomWords.current(words, at: pos)
-            let t: Double = tl.date.timeIntervalSinceReferenceDate
 
             ZStack {
                 if words.isEmpty {
@@ -233,18 +161,25 @@ struct BloomStage: View {
                         .font(.system(size: size.height * 0.032, weight: .medium))
                         .foregroundStyle(.white.opacity(0.7))
                 } else if cur >= 0 {
-                    let since: Double = max(0, pos - words[cur].start)
+                    let w = words[cur]
+                    let font = bigSize(w.text)
+                    let since: Double = max(0, pos - w.start)
                     ZStack {
-                        if cur > 0, since < 0.20 {
-                            back(words[cur - 1], since: since, t: t)
+                        // the word itself, through Needle's zoom shader
+                        MetalWords(size: size, colourFor: colourFor, words: onScreen)
+                            .allowsHitTesting(false)
+                        if let above = lead(w), !above.isEmpty {
+                            Text(above)
+                                .font(.system(size: size.height * 0.027, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.36 + 0.14 * (1 - BloomMotion.arriving(
+                                    since: since, height: size.height, drift: 0).lean)))
+                                .multilineTextAlignment(.center)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.7)
+                                .frame(width: size.width * 0.72, alignment: .leading)
+                                .offset(x: -size.width * 0.14, y: -(font * 0.62 + size.height * 0.017))
                         }
-                        front(words[cur], since: since, t: t)
                     }
-                    // the whole word plane rides a slow camera: it leans and slides a hair, separate from the
-                    // cover behind it, which is what makes the words feel like they sit in the room
-                    .rotation3DEffect(.degrees(1.3 * sin(t * 0.23)), axis: (x: 0.35, y: 1, z: 0),
-                                      anchor: .center, perspective: 0.18)
-                    .offset(x: CGFloat(sin(t * 0.17)) * size.width * 0.006)
                 }
             }
             .frame(width: size.width, height: size.height)
@@ -253,93 +188,38 @@ struct BloomStage: View {
         .onChange(of: lines) { _, new in words = BloomWords.build(new) }
     }
 
+    /// What the shader draws this frame: the word being sung, and the one leaving while it goes. Each carries
+    /// the pose now and one shutter ago, which is all `grow`, `twist` and `shift` need.
+    private func onScreen() -> [WordOnScreen] {
+        let pos: Double = livePosition()
+        let cur: Int = BloomWords.current(words, at: pos)
+        guard cur >= 0 else { return [] }
+        let since: Double = max(0, pos - words[cur].start)
+        let t: Double = Date().timeIntervalSinceReferenceDate
+        var out: [WordOnScreen] = []
+        if cur > 0, since < 0.20 {
+            let w = words[cur - 1]
+            let drift: Double = Double(CGFloat(sin(t * 0.19 + Double(w.id) * 1.7)) * size.width * 0.004)
+            out.append(WordOnScreen(w, font: bigSize(w.text),
+                                    now: BloomMotion.leaving(since: since, height: size.height, drift: drift),
+                                    past: BloomMotion.leaving(since: since - BloomMotion.shutter,
+                                                              height: size.height, drift: drift)))
+        }
+        let w = words[cur]
+        let drift: Double = Double(CGFloat(sin(t * 0.19 + Double(w.id) * 1.7)) * size.width * 0.007)
+        out.append(WordOnScreen(w, font: bigSize(w.text),
+                                now: BloomMotion.arriving(since: since, height: size.height, drift: drift),
+                                past: BloomMotion.arriving(since: since - BloomMotion.shutter,
+                                                          height: size.height, drift: drift)))
+        return out
+    }
+
     /// The line so far: the words of this line that have already been sung, which sit small above the giant one.
     /// (The reference shows "'Cause" over "yeah", "but you," over "nobody," — never the line after this one.)
-    private func lead(_ w: BloomWord) -> String {
-        guard w.line >= 0, w.line < lines.count else { return "" }
+    private func lead(_ w: BloomWord) -> String? {
+        guard w.line >= 0, w.line < lines.count else { return nil }
         let words: [String] = lines[w.line].s.split(separator: " ").map(String.init)
         return words.prefix(max(0, min(w.inLine, words.count))).joined(separator: " ")
-    }
-
-    /// The word being sung, over the line sung so far.
-    private func front(_ w: BloomWord, since: Double, t: Double) -> some View {
-        let font: CGFloat = bigSize(w.text)
-        let above: String = lead(w)
-        let drift: Double = Double(CGFloat(sin(t * 0.19 + Double(w.id) * 1.7)) * size.width * 0.007)
-        let now: BloomPose = BloomMotion.arriving(since: since, height: size.height, drift: drift)
-        let past: BloomPose = BloomMotion.arriving(since: since - BloomMotion.shutter,
-                                                   height: size.height, drift: drift)
-
-        return VStack(spacing: size.height * 0.017) {
-            if !above.isEmpty {
-                Text(above)
-                    .font(.system(size: size.height * 0.027, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.36 + 0.14 * (1 - now.lean)))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
-                    .frame(width: size.width * 0.72, alignment: .leading)
-                    .offset(x: CGFloat(-drift * 1.5), y: size.height * 0.016 * CGFloat(now.lean))
-                    .blur(radius: CGFloat(5 * now.lean))
-                    .opacity(now.alpha)
-            }
-            shutter(w, pose: now, past: past, font: font, phase: t)
-        }
-        .offset(y: size.height * 0.005)          // a hair below the middle, as the reference sits it
-    }
-
-    /// The word just left behind: it slips off the screen into the room behind the next one.
-    private func back(_ w: BloomWord, since: Double, t: Double) -> some View {
-        let font: CGFloat = bigSize(w.text)
-        let drift: Double = Double(CGFloat(sin(t * 0.19 + Double(w.id) * 1.7)) * size.width * 0.004)
-        let now: BloomPose = BloomMotion.leaving(since: since, height: size.height, drift: drift)
-        let past: BloomPose = BloomMotion.leaving(since: since - BloomMotion.shutter,
-                                                  height: size.height, drift: drift)
-
-        return shutter(w, pose: now, past: past, font: font, phase: t)
-            .offset(y: size.height * 0.005)
-    }
-
-    /// The effect itself, as words.metal draws it: the glyph at its pose now, then the copies of it the
-    /// shutter caught on the way there — each one placed by `grow`, `twist` and `shift` over that shutter,
-    /// each lighter the further back it lies, all of them together blurred by the lens's disc.
-    private func shutter(_ w: BloomWord, pose: BloomPose, past: BloomPose, font: CGFloat, phase: Double) -> some View {
-        let zoom = BloomZoom(grow: past.scale / max(pose.scale, 0.02) - 1,
-                             twist: past.turn - pose.turn,
-                             shiftX: past.dx - pose.dx,
-                             shiftY: past.dy - pose.dy,
-                             defocus: pose.defocus,
-                             reach: Double(font) * 0.5)
-        let leanDelta: Double = past.lean - pose.lean
-        let taps: [BloomTap] = BloomShutter.taps(zoom, phase: phase)
-
-        return ZStack {
-            ForEach(taps) { tap in
-                let lean: Double = min(1, max(0, pose.lean + tap.back * leanDelta))
-                Text(w.text)
-                    .font(.system(size: font, weight: .bold))
-                    .tracking(font * CGFloat(0.055 * lean - 0.024))
-                    .foregroundStyle(colourFor(w.id))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                    // the words hang off the left edge of the screen and run off the right, as in the clip:
-                    // they shrink back toward that edge, not toward the middle of the frame
-                    .frame(width: size.width, alignment: .leading)
-                    .scaleEffect(CGFloat(pose.scale * tap.scale), anchor: .leading)
-                    .rotation3DEffect(.degrees(38 * lean), axis: (x: 1, y: 0, z: 0),
-                                      anchor: .center, perspective: 0.6)
-                    .rotation3DEffect(.degrees(-12 * lean), axis: (x: 0, y: 1, z: 0),
-                                      anchor: .center, perspective: 0.6)
-                    .rotationEffect(.radians(tap.turn))
-                    .blur(radius: CGFloat(tap.blur))
-                    .offset(x: CGFloat(pose.dx + tap.dx), y: CGFloat(pose.dy + tap.dy))
-                    .opacity(tap.weight)
-            }
-        }
-        // one shadow for the whole trail, and only once the word has landed: while it is moving it is
-        // already soft, and a shadow under every copy would be another pass a frame
-        .modifier(BloomLanded(font: font, on: taps.count == 1))
-        .opacity(pose.alpha)
     }
 
     /// As wide as the room allows, so "nobody," nearly runs edge to edge (as the reference sits it) without
@@ -347,20 +227,6 @@ struct BloomStage: View {
     private func bigSize(_ text: String) -> CGFloat {
         let chars: CGFloat = CGFloat(max(text.count, 2))
         return min(size.height * 0.225, size.width * 0.96 / (chars * 0.52))
-    }
-}
-
-/// The word's drop shadow, switched on only for the copy that has landed.
-private struct BloomLanded: ViewModifier {
-    let font: CGFloat
-    let on: Bool
-
-    func body(content: Content) -> some View {
-        if on {
-            content.shadow(color: .black.opacity(0.30), radius: font * 0.09, y: font * 0.03)
-        } else {
-            content
-        }
     }
 }
 
