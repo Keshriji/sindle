@@ -81,6 +81,8 @@ enum WordShader {
 
         float3 rgb = U.ink.rgb * shapeA;
         float a = shapeA;
+        // the halo's soft shadow, as the shader's base pass adds it (its `bar` is 0 for a bare word)
+        a += (1.0 - a) * halo * U.misc.x;
         float shine = (1.0 - shapeA) * halo * U.misc.z;
         rgb += U.ink.rgb * shine;
         a = saturate(a + shine);
