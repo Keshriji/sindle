@@ -16,20 +16,20 @@ enum LockVideoResource {
 }
 
 final class VideoBackdropPlayer: ObservableObject {
-    let player: AVPlayer
+    let player: AVQueuePlayer
+    private var looper: AVPlayerLooper?
+
     init() {
         if let url = LockVideoResource.url() {
             let item = AVPlayerItem(url: url)
-            player = AVPlayer(playerItem: item)
-            player.isMuted = true
-            player.actionAtItemEnd = .none
-            NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak player] _ in
-                player?.seek(to: .zero)
-                player?.play()
-            }
+            let queue = AVQueuePlayer(playerItem: item)
+            queue.isMuted = true
+            queue.automaticallyWaitsToMinimizeStalling = false
+            looper = AVPlayerLooper(player: queue, templateItem: item)
+            player = queue
             player.play()
         } else {
-            player = AVPlayer()
+            player = AVQueuePlayer()
         }
     }
 }
@@ -41,23 +41,48 @@ struct VideoBackdrop: View {
     var body: some View {
         ZStack {
             Color.black
-            VideoLayerView(player: holder.player)
+            if LockVideoResource.url() != nil {
+                VideoLayerView(player: holder.player)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .ignoresSafeArea()
+        .onAppear { holder.player.play() }
+    }
+}
+
+final class VideoLayerNSView: NSView {
+    let playerLayer = AVPlayerLayer()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer = playerLayer
+        playerLayer.videoGravity = .resizeAspectFill
+        autoresizingMask = [.width, .height]
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        playerLayer.frame = bounds
     }
 }
 
 struct VideoLayerView: NSViewRepresentable {
     let player: AVPlayer
+
     func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        let layer = AVPlayerLayer(player: player)
-        layer.videoGravity = .resizeAspectFill
-        view.wantsLayer = true
-        view.layer = layer
+        let view = VideoLayerNSView()
+        view.playerLayer.player = player
         return view
     }
+
     func updateNSView(_ nsView: NSView, context: Context) {
-        (nsView.layer as? AVPlayerLayer)?.player = player
+        if let v = nsView as? VideoLayerNSView {
+            v.playerLayer.player = player
+            v.playerLayer.frame = v.bounds
+        }
     }
 }
