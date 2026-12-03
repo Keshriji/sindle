@@ -546,8 +546,6 @@ struct SettingsView: View {
                 divider
                 toggleRow("Song title and artist", nil, $s.lockTitleOn)
                 divider
-                toggleRow("Show the card over Big Words", "Off hides it, so only the cover and the words show", $s.lockCardOnWords)
-                divider
                 toggleRow("Next line", nil, $s.lockNextLineOn)
                 divider
                 divider
@@ -588,7 +586,8 @@ struct SettingsView: View {
             Tile(title: "Big Words", caption: "One huge word at a time", preview: AnyView(LyricStylePreview(style: 1))),
             Tile(title: "Lens", caption: "The line in focus", preview: AnyView(LyricStylePreview(style: 2))),
             Tile(title: "Terminal", caption: "Typed out in green", preview: AnyView(LyricStylePreview(style: 3))),
-            Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4)))
+            Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4))),
+            Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5)))
         ]
     }
 
@@ -649,17 +648,17 @@ struct SettingsView: View {
         .padding(.horizontal, 14).padding(.vertical, 12)
     }
 
-    /// On picks Big Words (the effect from the reference video) and remembers the style you had; off goes back to it.
-    private var bigWordsOn: Binding<Bool> {
+    /// On picks Mist (the effect from the reference video) and remembers the style you had; off goes back to it.
+    private var mistOn: Binding<Bool> {
         Binding(
-            get: { s.lyricStyle == 1 },
+            get: { s.lyricStyle == 5 },
             set: { on in
                 if on {
-                    if s.lyricStyle != 1 { UserDefaults.standard.set(s.lyricStyle, forKey: "s.lyricStylePrev") }
-                    s.lyricStyle = 1
-                } else if s.lyricStyle == 1 {
+                    if s.lyricStyle != 5 { UserDefaults.standard.set(s.lyricStyle, forKey: "s.lyricStylePrev") }
+                    s.lyricStyle = 5
+                } else if s.lyricStyle == 5 {
                     let prev: Int = UserDefaults.standard.object(forKey: "s.lyricStylePrev") as? Int ?? 0
-                    s.lyricStyle = prev == 1 ? 0 : prev
+                    s.lyricStyle = prev == 5 ? 0 : prev
                 }
             }
         )
@@ -667,8 +666,12 @@ struct SettingsView: View {
 
     private var lyricsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            card("Big Words effect", footer: "The cover fills the lock screen under a drifting fog, with one huge word at a time flying in and smearing away. Turn it off to go back to the style you had before.") {
-                toggleRow("Big Words effect", "On the lock screen", bigWordsOn)
+            card("Mist effect", footer: "The cover stays sharp and a grey fog drifts over it when the music builds. Turn it off to go back to the style you had before. Fog: 0 is none, 1 is a lot.") {
+                toggleRow("Mist effect", "On the lock screen", mistOn)
+                divider
+                sliderRow("Fog", $s.mistFog, 0...1)
+                divider
+                toggleRow("Show the card over Mist", "Off hides it, so only the cover and the words show", $s.lockCardOnMist)
             }
             card("Style", footer: styleNote(s.lyricStyle)) {
                 tiles(lyricStyleTiles, $s.lyricStyle)
@@ -705,7 +708,8 @@ struct SettingsView: View {
     private func styleNote(_ style: Int) -> String {
         switch style {
         case 0:  return "Constellation: every word of the song becomes a point; thin lines join them into a growing network, with a ring on the word being sung. Fills the lock screen."
-        case 1:  return "Big Words: the cover fills the screen, sharp, under a grey fog that swells with the music. One huge word at a time flies in from its small spot and smears away as the next arrives, while the next two wait small above it. A little picture rides beside words like \"see\" or \"down\". Hides the card unless you turn it back on below. Fills the lock screen."
+        case 5:  return "Mist: the cover fills the screen, sharp, with a grey fog that drifts across it when the music builds. One huge word at a time flies in from its small spot and smears away as the next arrives, while the next two wait small above it. Hides the card unless you turn it back on. Fills the lock screen."
+        case 1:  return "Big Words: the word being sung is huge, the one before it small above, the next one small and italic below, with a little picture beside words like \"lights\" or \"down\". Fills the lock screen."
         case 2:  return "Lens: the current line is sharp, the lines around it blur away."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
         default: return "Aura: one huge word at a time on a turning 3D drum, over a dark heart ringed with the cover's colours. Fills the lock screen."
@@ -985,6 +989,15 @@ struct LyricStylePreview: View {
                 }
             case 3:
                 Text("> let the needle_").font(.system(size: 9, design: .monospaced)).foregroundStyle(.green)
+            case 5:
+                ZStack {
+                    LinearGradient(colors: [Color(white: 0.12), Color(white: 0.42)], startPoint: .leading, endPoint: .trailing)
+                    Ellipse().fill(Color.white.opacity(0.25)).frame(width: 70, height: 40).blur(radius: 8).offset(x: 14)
+                    HStack(spacing: 3) {
+                        Text("fly").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
+                        Text("in").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.5)).offset(y: -9)
+                    }
+                }
             default:
                 ZStack {
                     RadialGradient(colors: [.black, .black, Color.accentColor.opacity(0.55)], center: .center, startRadius: 4, endRadius: 60)
