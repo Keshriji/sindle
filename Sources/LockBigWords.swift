@@ -5,8 +5,8 @@ import AppKit
 //
 // What the video shows, and what each part below does about it:
 //  - The album cover fills the screen, sharp and high contrast (HiResCover + BigWordsBackdrop).
-//  - When the lyrics start, a soft grey fog swells over the cover, then thins out and pulses with the music
-//    (BigWordsBackdrop: the fog layer, driven by MistState).
+//  - When the lyrics start, a flat grey frosted layer covers the cover, pulls back, then drifts across it in soft
+//    patches that grow with the loud parts of the music and vanish in the quiet ones (BigWordsBackdrop, MistState).
 //  - One huge white word at a time. The next two words wait small, up and to one side. Every word has its own
 //    place on the screen, so the words wander instead of sitting in one spot (BigWordLayout).
 //  - When a word's turn comes it flies from its small spot to its big one; when the next word starts, it smears
@@ -100,18 +100,26 @@ final class HiResCover: ObservableObject {
 
 // MARK: - the fog
 
-/// Follows the music's loudness: rises at once, falls slowly.
+/// Turns the music into "how much fog": none while it is quiet, full during the loudest stretches.
+/// It averages the loudness over about a second, then compares that with the loudest it has recently heard, so it works
+/// for a quiet track as well as a loud one. To make fog rarer, raise `quiet`; to make it thicker, lower it.
 final class MistState {
-    private var level: Double = 0
+    private var avg: Double = 0
+    private var peak: Double = 0.3
+    private let quiet: Double = 0.78
+    private let span: Double = 0.2
 
     func step(energy: Double) -> Double {
-        level = energy > level ? energy : level * 0.93 + energy * 0.07
-        return level
+        avg = avg * 0.965 + energy * 0.035
+        peak = max(peak * 0.9995, avg, 0.2)
+        let rel: Double = avg / peak
+        return min(1.0, max(0.0, (rel - quiet) / span))
     }
 }
 
-/// The cover, sharp and full screen, under a grey fog. The fog is thick when the lyrics begin (which also hides the
-/// switch from the cover view), thins out over a few seconds and then swells and falls with the music.
+/// The cover, sharp and full screen. Over it drifts a flat grey "frosted" copy of the same cover, shown only through
+/// big soft patches that wander sideways. When the lyrics begin the patches cover everything (which also hides the
+/// switch from the cover view) and then pull back; after that they grow with the music and shrink when it is quiet.
 struct BigWordsBackdrop: View {
     let url: URL?
     let tint: Color
@@ -127,20 +135,21 @@ struct BigWordsBackdrop: View {
                 let t: Double = tl.date.timeIntervalSinceReferenceDate
                 let since: Double = tl.date.timeIntervalSince(born)
                 let live: Bool = tl.date.timeIntervalSince(audio.lastSample) < 1.5
-                let raw: Double = live ? max(audio.level, audio.bands[0]) : 0.3 + 0.3 * max(0.0, sin(t * 1.4))
-                let level: Double = mist.step(energy: raw)
-                let intro: Double = 0.95 * exp(-max(0.0, since - 0.5) / 1.6)
-                let m: Double = min(1.0, max(intro, 0.08 + 0.5 * level))
+                let raw: Double = live ? max(audio.level, audio.bands[0]) : 0.55 + 0.45 * sin(t * 0.5)
+                let music: Double = mist.step(energy: raw)
+                let intro: Double = exp(-max(0.0, since - 0.6) / 1.4)
+                let cover: Double = min(1.0, max(intro, music))
                 let w: CGFloat = g.size.width
                 let h: CGFloat = g.size.height
                 ZStack {
                     Color.black
-                    art(w, h, m)
-                    Color.black.opacity(0.14)
-                    fog(w, h, t, m)
-                    LinearGradient(colors: [.black.opacity(0.35), .clear, .black.opacity(0.4)], startPoint: .top, endPoint: .bottom)
-                    RadialGradient(colors: [.clear, .black.opacity(0.5)], center: .center, startRadius: w * 0.3, endRadius: w * 0.85)
-                    Specks(t: t).opacity(0.35)
+                    art(w, h)
+                    Color.black.opacity(0.10)
+                    frosted(w, h, intro)
+                        .mask(patches(w, h, t, cover))
+                    LinearGradient(colors: [.black.opacity(0.30), .clear, .black.opacity(0.35)], startPoint: .top, endPoint: .bottom)
+                    RadialGradient(colors: [.clear, .black.opacity(0.55)], center: .center, startRadius: w * 0.3, endRadius: w * 0.85)
+                    Specks(t: t).opacity(0.25)
                 }
                 .frame(width: w, height: h)
                 .clipped()
@@ -152,8 +161,9 @@ struct BigWordsBackdrop: View {
         }
     }
 
+    /// The sharp cover.
     @ViewBuilder
-    private func art(_ w: CGFloat, _ h: CGFloat, _ m: Double) -> some View {
+    private func art(_ w: CGFloat, _ h: CGFloat) -> some View {
         if let img = hi.image {
             Image(nsImage: img)
                 .resizable()
@@ -161,39 +171,51 @@ struct BigWordsBackdrop: View {
                 .scaledToFill()
                 .frame(width: w, height: h)
                 .clipped()
-                .brightness(-0.10 - 0.08 * m)
+                .brightness(-0.06)
+                .contrast(1.06)
         } else {
             tint.opacity(0.3)
         }
     }
 
+    /// The frosted layer: the cover, melted, drained of colour and pulled towards a flat mid grey, so it reads as fog.
+    /// At the very start it is bright, a flash of light, and settles to a dim grey.
     @ViewBuilder
-    private func fog(_ w: CGFloat, _ h: CGFloat, _ t: Double, _ m: Double) -> some View {
-        let reach: CGFloat = max(w, h) * 0.62
+    private func frosted(_ w: CGFloat, _ h: CGFloat, _ intro: Double) -> some View {
         ZStack {
-            RadialGradient(colors: [Color(white: 0.93).opacity(0.80 * m),
-                                    Color(white: 0.78).opacity(0.50 * m),
-                                    Color(white: 0.5).opacity(0.10 * m)],
-                           center: UnitPoint(x: 0.5, y: 0.55), startRadius: 0, endRadius: reach)
+            Color(white: 0.30)
             if let far = soft.far {
                 Image(nsImage: far)
                     .resizable()
                     .interpolation(.high)
                     .scaledToFill()
-                    .frame(width: w * 1.1, height: h * 1.1)
+                    .frame(width: w * 1.15, height: h * 1.15)
                     .saturation(0)
-                    .brightness(0.25)
-                    .opacity(0.5 * m)
-                    .blendMode(.screen)
+                    .contrast(0.7)
+                    .brightness(0.12)
+                    .opacity(0.8)
             }
-            ForEach(0..<4, id: \.self) { i in
-                let a: Double = Double(i)
-                let cx: CGFloat = CGFloat(0.5 + 0.28 * sin(t * 0.13 + a * 1.9))
-                let cy: CGFloat = CGFloat(0.5 + 0.22 * cos(t * 0.11 + a * 2.3))
-                RadialGradient(colors: [Color.white.opacity(0.20 * m), Color.clear],
-                               center: UnitPoint(x: cx, y: cy), startRadius: 0, endRadius: w * 0.26)
-                    .blendMode(.screen)
-            }
+            Color(white: 0.62).opacity(0.38)
+            Color.white.opacity(0.32 * intro)
+        }
+        .frame(width: w, height: h)
+    }
+
+    /// Where the frosted layer shows: two big soft blobs drifting sideways at different speeds.
+    /// `cover` (0 to 1) sets how large and how solid they are; at 0 nothing shows and the cover is sharp everywhere.
+    @ViewBuilder
+    private func patches(_ w: CGFloat, _ h: CGFloat, _ t: Double, _ cover: Double) -> some View {
+        let reach: CGFloat = w * CGFloat(0.22 + 0.62 * cover)
+        let solid: Double = min(1.0, cover * 1.6)
+        let x1: CGFloat = CGFloat(0.5 + 0.38 * sin(t * 0.19))
+        let y1: CGFloat = CGFloat(0.5 + 0.10 * cos(t * 0.13))
+        let x2: CGFloat = CGFloat(0.5 + 0.38 * sin(t * 0.27 + 2.1))
+        let y2: CGFloat = CGFloat(0.5 + 0.12 * cos(t * 0.17 + 1.0))
+        ZStack {
+            RadialGradient(colors: [Color.white.opacity(solid), Color.white.opacity(solid * 0.55), Color.clear],
+                           center: UnitPoint(x: x1, y: y1), startRadius: 0, endRadius: reach)
+            RadialGradient(colors: [Color.white.opacity(solid), Color.white.opacity(solid * 0.55), Color.clear],
+                           center: UnitPoint(x: x2, y: y2), startRadius: 0, endRadius: reach)
         }
         .frame(width: w, height: h)
     }

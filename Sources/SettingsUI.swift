@@ -649,8 +649,27 @@ struct SettingsView: View {
         .padding(.horizontal, 14).padding(.vertical, 12)
     }
 
+    /// On picks Big Words (the effect from the reference video) and remembers the style you had; off goes back to it.
+    private var bigWordsOn: Binding<Bool> {
+        Binding(
+            get: { s.lyricStyle == 1 },
+            set: { on in
+                if on {
+                    if s.lyricStyle != 1 { UserDefaults.standard.set(s.lyricStyle, forKey: "s.lyricStylePrev") }
+                    s.lyricStyle = 1
+                } else if s.lyricStyle == 1 {
+                    let prev: Int = UserDefaults.standard.object(forKey: "s.lyricStylePrev") as? Int ?? 0
+                    s.lyricStyle = prev == 1 ? 0 : prev
+                }
+            }
+        )
+    }
+
     private var lyricsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
+            card("Big Words effect", footer: "The cover fills the lock screen under a drifting fog, with one huge word at a time flying in and smearing away. Turn it off to go back to the style you had before.") {
+                toggleRow("Big Words effect", "On the lock screen", bigWordsOn)
+            }
             card("Style", footer: styleNote(s.lyricStyle)) {
                 tiles(lyricStyleTiles, $s.lyricStyle)
             }
