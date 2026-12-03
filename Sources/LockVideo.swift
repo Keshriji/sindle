@@ -7,12 +7,26 @@ import AppKit
 // backdrop, with the chosen lyric stage drawn over it.
 
 enum LockVideoResource {
-    static func url() -> URL? {
-        if let u = Bundle.main.url(forResource: "LockVideo", withExtension: "mp4") { return u }
-        if let u = Bundle.module.url(forResource: "LockVideo", withExtension: "mp4", subdirectory: "Resources") { return u }
-        if let u = Bundle.module.url(forResource: "LockVideo", withExtension: "mp4") { return u }
+    /// The bundled loop, looked up by hand on purpose: SwiftPM's generated `Bundle.module` calls
+    /// `fatalError` when the resource bundle is not next to the binary, and inside Spindle.app the
+    /// bundle lives in Contents/Resources — so touching `Bundle.module` there quit the whole app the
+    /// moment the Video lock style was drawn. Here a missing file is just a missing file.
+    static let resolved: URL? = {
+        let file = "LockVideo", ext = "mp4"
+        var roots: [URL] = []
+        if let r = Bundle.main.resourceURL { roots.append(r) }        // Spindle.app/Contents/Resources
+        roots.append(Bundle.main.bundleURL)                           // bare `swift build` output
+        if let exe = Bundle.main.executableURL?.deletingLastPathComponent() { roots.append(exe) }
+        for root in roots {
+            if let u = Bundle(url: root.appendingPathComponent("Spindle_Spindle.bundle"))?
+                .url(forResource: file, withExtension: ext, subdirectory: "Resources") { return u }
+            let flat = root.appendingPathComponent("\(file).\(ext)")
+            if FileManager.default.fileExists(atPath: flat.path) { return flat }
+        }
         return nil
-    }
+    }()
+
+    static func url() -> URL? { resolved }
 }
 
 final class VideoBackdropPlayer: ObservableObject {
