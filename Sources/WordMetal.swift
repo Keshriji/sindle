@@ -4,19 +4,13 @@ import AppKit
 
 // The lyric word, drawn by a Metal pass instead of a stack of SwiftUI layers.
 //
-// The fragment below is Needle 1.6's word shader (Resources/LyricsShaders/words.metal) for the zoom effect,
-// transcribed with its maths intact: the word's pose over the last shutter becomes `grow`, `twist` and
-// `shift`; the pass walks the shutter in n = clamp(ceil(travel), 1, 24) copies, each placed where the word
-// was, each weighted 1 - 0.85 * back, each read from a mip and spread over the lens's disc by a golden-angle
-// spiral. That is the difference from the layer stack: a fragment can afford all twenty-four copies, so
-// nothing is merged or dropped here.
-//
-// One word is one quad over one texture: red is the glyph's coverage, green its halo, as the shader expects.
+// The shader is Needle 1.6's Resources/LyricsShaders/words.metal (see WordShaderSource.swift), and this file is
+// the buffer it reads and the pipeline around it. One word is one quad over one texture: red is the glyph's
+// coverage, green its halo, blue its height (what the chrome effect mirrors) — the channels the shader expects.
 
 // MARK: - uniforms
 
-/// The struct words.metal reads, in the same order and alignment. Everything is in drawable pixels, with y
-/// down from the top of the screen (the vertex shader flips it into clip space).
+/// The shader's struct, in its order and alignment: 176 bytes, four-float aligned throughout.
 struct WordUniforms {
     var center: SIMD2<Float> = .zero
     var halfSize: SIMD2<Float> = .zero
@@ -26,121 +20,11 @@ struct WordUniforms {
     var barInk: SIMD4<Float> = .zero
     var textRect: SIMD4<Float> = SIMD4(0, 0, 1, 1)
     var barText: SIMD4<Float> = .zero
-    var misc: SIMD4<Float> = SIMD4(0.55, 1, 0.10, 0)   // shadow, alpha, glow, bar
+    var misc: SIMD4<Float> = SIMD4(0.55, 1, 0, 0)      // shadow, alpha, bar, corner
+    var stroke: SIMD4<Float> = SIMD4(0, 0.10, 0, 0)    // angle, glow, shape, stroke
     var uvRect: SIMD4<Float> = SIMD4(0, 0, 1, 1)
-    var fx: SIMD4<Float> = .zero                       // grow.x, grow.y (the twist), shift.x, shift.y
-    var misc2: SIMD4<Float> = SIMD4(15, 0, 0, 0)       // effect, time, defocus (px), angle
-}
-
-/// The shader, and the pipeline around it.
-enum WordShader {
-    static let source: String = """
-    #include <metal_stdlib>
-    using namespace metal;
-
-    struct WordU {
-        float2 center, halfSize, viewport, barPad;
-        float4 ink, barInk, textRect, barText;
-        float4 misc;      // shadow, alpha, glow, bar
-        float4 uvRect;
-        float4 fx;        // grow.x, grow.y (the twist), shift.x, shift.y
-        float4 misc2;     // effect, time, defocus, angle
-    };
-
-    struct VOut { float4 pos [[position]]; float2 uv; };
-
-    vertex VOut word_v(uint id [[vertex_id]], constant WordU &U [[buffer(0)]]) {
-        float2 c = float2(id & 1, (id >> 1) & 1);
-        float2 cornerAt = (c * 2 - 1) * U.halfSize;
-        float ca = cos(U.misc2.w), sa = sin(U.misc2.w);
-        float2 p = U.center + float2(ca * cornerAt.x - sa * cornerAt.y, sa * cornerAt.x + ca * cornerAt.y);
-        VOut o;
-        o.uv = mix(U.uvRect.xy, U.uvRect.zw, c);
-        o.pos = float4(p.x / U.viewport.x * 2 - 1, 1 - p.y / U.viewport.y * 2, 0, 1);
-        return o;
-    }
-
-    // white noise per pixel of the word's own frame (an integer hash, as the shader has it)
-    float zoom_noise(float2 p) {
-        uint2 q = (uint2)(int2)floor(p + 65536.0);
-        uint h = q.x * 1664525u + q.y * 1013904223u;
-        h ^= h >> 16;
-        h *= 0x7feb352du;
-        h ^= h >> 15;
-        h *= 0x846ca68bu;
-        h ^= h >> 16;
-        return (h & 0xFFFFFFu) / 16777216.0;
-    }
-
-    fragment float4 word_f(VOut i [[stage_in]],
-                           constant WordU &U [[buffer(0)]],
-                           texture2d<float> t [[texture(0)]],
-                           sampler s [[sampler(0)]]) {
-        float4 x = t.sample(s, i.uv);
-        float shapeA = x.r, halo = x.g;
-
-        float3 rgb = U.ink.rgb * shapeA;
-        float a = shapeA;
-        // the halo's soft shadow, as the shader's base pass adds it (its `bar` is 0 for a bare word)
-        a += (1.0 - a) * halo * U.misc.x;
-        float shine = (1.0 - shapeA) * halo * U.misc.z;
-        rgb += U.ink.rgb * shine;
-        a = saturate(a + shine);
-
-        // MARK: fx_zoom
-        if (U.misc2.x > 14.5 && U.misc2.x < 15.5) {
-            float defocus = U.misc2.z;
-            float2 span = U.uvRect.zw - U.uvRect.xy;
-            float2 p = ((i.uv - U.uvRect.xy) / span * 2 - 1) * U.halfSize;
-            float2 grow = U.fx.xy;
-            float2 shift = U.fx.zw;
-            float2 was = p + float2(grow.x * p.x - grow.y * p.y, grow.x * p.y + grow.y * p.x) + shift;
-            float travel = length(was - p);
-            if (travel >= 0.75 || defocus >= 0.75) {
-                float tw = t.get_width(), th = t.get_height();
-                float2 perPixel = span / max(2 * U.halfSize, float2(1, 1));
-                float texels = max(perPixel.x * tw, perPixel.y * th);
-                bool lens = defocus >= 0.75;
-                // nothing of the word anywhere the smear and the blur reach from here
-                float reach = (travel * 1.5 + defocus + 2) * texels;
-                float2 around = t.sample(s, i.uv, level(log2(max(reach * 3, 1.0)))).rg;
-                if (max(around.x, around.y) >= 0.002) {
-                    float mipLevel = log2(max(texels * max(defocus * 0.3, 1.0), 1.0));
-                    int n = (int)clamp(ceil(travel), lens ? 12.0 : 1.0, 24.0);
-                    float noise = zoom_noise(p);
-                    float jitter = travel / n > 1.25 || lens ? noise : 0.5;
-                    float2 sum = float2(0, 0);
-                    float weight = 0;
-                    for (int k = 0; k < n; k++) {
-                        float back = (k + jitter) / n;
-                        // the point of the word that lay here `back` of the shutter ago
-                        float2 num = p - back * shift;
-                        float2 den = float2(1 + back * grow.x, back * grow.y);
-                        float2 q = float2(num.x * den.x + num.y * den.y, num.y * den.x - num.x * den.y)
-                                 / max(dot(den, den), 1e-6);
-                        if (lens) {
-                            float turn = k * 2.39996323 + noise * 6.2831853;
-                            q += float2(cos(turn), sin(turn)) * defocus * sqrt((k + 0.5) / n);
-                        }
-                        float2 at = U.uvRect.xy + (q / max(U.halfSize, float2(1e-3, 1e-3)) * 0.5 + 0.5) * span;
-                        // the shutter opens at once and closes slowly
-                        float w = 1 - 0.85 * back;
-                        sum += t.sample(s, at, level(mipLevel)).rg * w;
-                        weight += w;
-                    }
-                    sum /= weight;
-                    float c2 = sum.x, g2 = sum.y;
-                    float cover = c2 + (1 - c2) * g2 * U.misc.x;
-                    rgb = U.ink.rgb * c2;
-                    float shine2 = (1 - c2) * g2 * U.misc.z;
-                    rgb += U.ink.rgb * shine2;
-                    a = saturate(cover + shine2);
-                }
-            }
-        }
-        return float4(rgb, a) * U.misc.y;
-    }
-    """
+    var effect: SIMD4<Float> = SIMD4(0, 0, 0, 0)       // effect, fxTime, pad, pad
+    var fx: SIMD4<Float> = .zero
 }
 
 // MARK: - the renderer
@@ -157,10 +41,15 @@ final class WordRenderer {
 
     let device: MTLDevice
     private let queue: MTLCommandQueue
-    private let pipeline: MTLRenderPipelineState
+    let pipeline: MTLRenderPipelineState
     private let sampler: MTLSamplerState
-    private var cache: [String: MTLTexture] = [:]
-    private var metrics: [String: CGSize] = [:]
+    private var cache: [String: Entry] = [:]
+
+    struct Entry {
+        let texture: MTLTexture
+        let glyph: CGSize
+        let rect: SIMD4<Float>
+    }
 
     init?() {
         guard let device = MTLCreateSystemDefaultDevice(),
@@ -197,29 +86,28 @@ final class WordRenderer {
         }
     }
 
-    /// The word as a texture: red is its coverage, green its halo (the shader's `.rg`).
-    func texture(_ text: String, font: CGFloat) -> MTLTexture? {
+    /// The word as a texture, and the box the glyph occupies inside it.
+    @discardableResult
+    func load(_ text: String, font: CGFloat) -> Entry? {
         let key = "\(font)|\(text)"
         if let hit = cache[key] { return hit }
         guard let made = Self.raster(text, font: font, device: device) else { return nil }
-        cache[key] = made.texture
-        metrics[key] = made.glyph
-        if cache.count > 24 { cache.removeAll(); cache[key] = made.texture; metrics[key] = made.glyph }
-        return made.texture
+        if cache.count > 10 { cache.removeAll() }
+        cache[key] = made
+        return made
     }
 
-    /// The glyph's size in pixels, without the bleeding room around it.
-    func glyphSize(_ text: String, font: CGFloat) -> CGSize {
-        metrics["\(font)|\(text)"] ?? .zero
-    }
+    func texture(_ text: String, font: CGFloat) -> MTLTexture? { load(text, font: font)?.texture }
+    func glyphSize(_ text: String, font: CGFloat) -> CGSize { load(text, font: font)?.glyph ?? .zero }
+    func textRect(_ text: String, font: CGFloat) -> SIMD4<Float> { load(text, font: font)?.rect ?? SIMD4(0, 0, 1, 1) }
 
     func render(_ quads: [WordQuad], into pass: MTLRenderPassDescriptor, drawable: CAMetalDrawable? = nil,
                 wait: Bool = false) {
         guard let command = queue.makeCommandBuffer(),
               let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
+        encoder.setRenderPipelineState(pipeline)
         for quad in quads {
             var u = quad.uniforms
-            encoder.setRenderPipelineState(pipeline)
             encoder.setVertexBytes(&u, length: MemoryLayout<WordUniforms>.stride, index: 0)
             encoder.setFragmentBytes(&u, length: MemoryLayout<WordUniforms>.stride, index: 0)
             encoder.setFragmentTexture(quad.texture, index: 0)
@@ -235,7 +123,7 @@ final class WordRenderer {
     // MARK: rasterising a word
 
     private static func raster(_ text: String, font: CGFloat,
-                               device: MTLDevice) -> (texture: MTLTexture, glyph: CGSize)? {
+                               device: MTLDevice) -> Entry? {
         let scale: CGFloat = 2
         let face = NSFont.systemFont(ofSize: font, weight: .bold)
         let line = NSAttributedString(string: text, attributes: [.font: face, .foregroundColor: NSColor.white])
@@ -257,34 +145,37 @@ final class WordRenderer {
         line.draw(at: NSPoint(x: pad, y: pad))
         NSGraphicsContext.restoreGraphicsState()
 
-        // the alpha plane is the coverage; the halo is that plane softened
+        // red is the coverage, green the halo, blue the height the chrome effect mirrors
         var cover = [UInt8](repeating: 0, count: w * h)
         for i in 0..<(w * h) { cover[i] = data[i * 4 + 3] }
         let halo = Self.soften(cover, w, h, radius: max(2, pad / 3))
+        let height = Self.soften(cover, w, h, radius: max(2, pad * 2 / 3))
 
         let desc = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm,
                                                             width: w, height: h, mipmapped: true)
         desc.usage = .shaderRead
         guard let tex = device.makeTexture(descriptor: desc) else { return nil }
-        var pixels = [UInt8](repeating: 255, count: w * h * 4)
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
         for i in 0..<(w * h) {
             pixels[i * 4] = cover[i]
             pixels[i * 4 + 1] = halo[i]
-            pixels[i * 4 + 2] = 0
-            pixels[i * 4 + 3] = 255
+            pixels[i * 4 + 2] = height[i]
+            pixels[i * 4 + 3] = 0
         }
         pixels.withUnsafeBytes { raw in
             tex.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0,
                         withBytes: raw.baseAddress!, bytesPerRow: w * 4)
         }
-        if let command = (MTLCreateSystemDefaultDevice()?.makeCommandQueue())?.makeCommandBuffer(),
+        if let command = device.makeCommandQueue()?.makeCommandBuffer(),
            let blit = command.makeBlitCommandEncoder() {
             blit.generateMipmaps(for: tex)
             blit.endEncoding()
             command.commit()
             command.waitUntilCompleted()
         }
-        return (tex, glyph)
+        let rect = SIMD4<Float>(Float(pad) / Float(w), Float(pad) / Float(h),
+                                Float(glyph.width) / Float(w), Float(glyph.height) / Float(h))
+        return Entry(texture: tex, glyph: glyph, rect: rect)
     }
 
     /// A two-pass box blur, close enough to the halo Needle's atlas carries.
@@ -378,22 +269,9 @@ struct MetalWords: NSViewRepresentable {
             var quads: [WordQuad] = []
 
             for word in words() {
-                guard let tex = renderer.texture(word.text, font: word.font) else { continue }
-                let glyph = renderer.glyphSize(word.text, font: word.font)
-                let tint = Self.rgba(colourFor(word.id))
-                let half = SIMD2<Float>(Float(glyph.width) / 2, Float(glyph.height) / 2) * Float(word.pose.scale)
-                var u = WordUniforms()
-                u.viewport = px
-                u.halfSize = half
-                // the words hang off the left edge and run off the right, as the clip does
-                u.center = SIMD2<Float>(half.x + Float(word.pose.dx) * scale,
-                                        px.y * 0.505 + Float(word.pose.dy) * scale)
-                u.ink = tint
-                u.misc = SIMD4<Float>(0.55, Float(word.pose.alpha), 0.10, 0)
-                // grow is a fraction of the word; the shift is a distance, so it goes into drawable pixels
-                u.fx = SIMD4<Float>(word.grow.x, word.grow.y, word.shift.x * scale, word.shift.y * scale)
-                u.misc2 = SIMD4<Float>(15, 0, Float(word.pose.defocus) * scale, 0)
-                quads.append(WordQuad(texture: tex, uniforms: u))
+                guard let art = renderer.load(word.text, font: word.font) else { continue }
+                quads += word.quads(art: art, viewport: px, scale: scale,
+                                    colour: Self.rgba(colourFor(word.id)))
             }
 
             renderer.render(quads, into: pass, drawable: drawable)
@@ -407,6 +285,53 @@ struct MetalWords: NSViewRepresentable {
     }
 }
 
+// MARK: - the word in the frame
+
+/// One word on screen this frame: where it is, what it did over the shutter, and how its effect wants it drawn.
+struct WordOnScreen {
+    let id: Int
+    let text: String
+    let font: CGFloat
+    let pose: BloomPose
+    let grow: SIMD2<Float>
+    let shift: SIMD2<Float>
+    let effect: WordEffect
+
+    /// `grow` and `shift` are the zoom's uniforms, read straight off the pose now and one shutter ago.
+    init(_ w: BloomWord, font: CGFloat, now: BloomPose, past: BloomPose, effect: WordEffect = .zoom) {
+        self.id = w.id
+        self.text = w.text
+        self.font = font
+        self.pose = now
+        self.grow = SIMD2<Float>(Float(past.scale / max(now.scale, 0.02) - 1),
+                                 Float(past.turn - now.turn))
+        self.shift = SIMD2<Float>(Float(past.dx - now.dx), Float(past.dy - now.dy))
+        self.effect = effect
+    }
+
+    /// The quads this word draws: its own, plus whatever the effect wants behind it.
+    func quads(art: WordRenderer.Entry, viewport: SIMD2<Float>, scale: Float,
+               colour: SIMD4<Float>) -> [WordQuad] {
+        var base = WordUniforms()
+        base.viewport = viewport
+        let glyph = SIMD2<Float>(Float(art.glyph.width) / 2, Float(art.glyph.height) / 2) * Float(pose.scale)
+        base.halfSize = glyph
+        // the words hang off the left edge and run off the right, as the clip does
+        base.center = SIMD2<Float>(glyph.x + Float(pose.dx) * scale,
+                                   viewport.y * 0.505 + Float(pose.dy) * scale)
+        base.ink = colour
+        base.textRect = art.rect
+        base.uvRect = SIMD4<Float>(0, 0, 1, 1)
+        base.misc = SIMD4<Float>(0.55, Float(pose.alpha), 0, 0)
+        base.stroke = SIMD4<Float>(0, 0.10, 0, 0)
+        base.effect = SIMD4<Float>(Float(effect.rawValue), 0, 0, 0)
+        base.barInk = SIMD4<Float>(Float(pose.defocus) * scale, 0, 0, 0)   // the zoom's defocus
+        base.fx = SIMD4<Float>(grow.x, grow.y, shift.x * scale, shift.y * scale)
+
+        return effect.quads(base: base, art: art, pose: pose, scale: scale)
+    }
+}
+
 private extension NSView {
     var isHiddenInHierarchy: Bool {
         var view: NSView? = self
@@ -415,28 +340,5 @@ private extension NSView {
             view = now.superview
         }
         return false
-    }
-}
-
-// MARK: - the word in the frame
-
-/// One word on screen this frame: where it is, and what it did over the shutter.
-struct WordOnScreen {
-    let id: Int
-    let text: String
-    let font: CGFloat
-    let pose: BloomPose
-    let grow: SIMD2<Float>
-    let shift: SIMD2<Float>
-
-    /// `grow` and `shift` are the shader's uniforms, read straight off the pose now and one shutter ago.
-    init(_ w: BloomWord, font: CGFloat, now: BloomPose, past: BloomPose) {
-        self.id = w.id
-        self.text = w.text
-        self.font = font
-        self.pose = now
-        self.grow = SIMD2<Float>(Float(past.scale / max(now.scale, 0.02) - 1),
-                                 Float(past.turn - now.turn))
-        self.shift = SIMD2<Float>(Float(past.dx - now.dx), Float(past.dy - now.dy))
     }
 }

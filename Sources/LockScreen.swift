@@ -153,7 +153,8 @@ struct LockScreenView: View {
 
     /// Aura and Stars take over the whole screen while the lyrics are showing.
     private func fullStage(_ mode: LockMode) -> Bool {
-        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5 || s.lyricStyle == 6)
+        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5
+                            || s.lyricStyle == 6 || (s.lyricStyle >= 7 && s.lyricStyle <= 13))
     }
 
     /// The network wants a lighter, creamier tone than the huge words do: the cover colour mixed with white.
@@ -169,6 +170,20 @@ struct LockScreenView: View {
         lyricColour(s.lyricColorMode, tint: tint, custom: Color(red: s.lyricR, green: s.lyricG, blue: s.lyricB), index: i)
     }
 
+    /// The shader effects behind styles 7 to 13.
+    private static func effect(for style: Int) -> WordEffect? {
+        switch style {
+        case 7:  return .chrome
+        case 8:  return .flythrough
+        case 9:  return .tunnel
+        case 10: return .spiral
+        case 11: return .globe
+        case 12: return .waveform
+        case 13: return .collage
+        default: return nil
+        }
+    }
+
     @ViewBuilder
     private func stage(_ m: LockMetrics) -> some View {
         if s.lyricStyle == 5 {
@@ -176,6 +191,10 @@ struct LockScreenView: View {
                 .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle == 6 {
             BloomStage(lines: lyrics.lines, livePosition: { lockLivePos(track) }, size: m.size, colourFor: wordColour)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle >= 7 {
+            EffectWordStage(effect: Self.effect(for: s.lyricStyle) ?? .chrome, lines: lyrics.lines,
+                            livePosition: { lockLivePos(track) }, size: m.size, colourFor: wordColour)
                 .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle == 4 || s.lyricStyle == 1 {
             ZStack {
