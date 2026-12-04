@@ -1,12 +1,11 @@
 import SwiftUI
 import MetalKit
 
-// The eight effects in Needle's word shader, each with the numbers its fragment reads.
+// The eight effects in Needle's word shader.
 //
-// The maths is the shader's (WordShaderSource.swift); what is set here is only what a lyric style has to decide:
-// which effect, and the handful of uniforms that make it move — the same job Needle's Swift does when it fills
-// `fx`, `barInk` and `barText` before a draw. Those drivers are not in the shipped binary I could read, so these
-// curves are mine: chosen to show each effect off, not copied.
+// The fragment maths lives in WordShaderSource.swift. This file only decides, per effect, which uniforms to fill
+// (`fx`, `barInk`, `barText`, `stroke`, ...) — the same job Needle's Swift does before a draw. The shader is an
+// exact transcription; the driver curves here are approximations (Needle's per-effect builders are not yet recovered).
 
 enum WordEffect: Int, CaseIterable, Identifiable {
     case chrome = 2
@@ -51,10 +50,14 @@ enum WordEffect: Int, CaseIterable, Identifiable {
         let t = Date().timeIntervalSinceReferenceDate
         let w = base.halfSize.x * 2, h = base.halfSize.y * 2
         var u = base
-        u.effect = SIMD4<Float>(Float(rawValue), 0, 0, 0)
+        u.effect = SIMD4<Float>(Float(rawValue), Float(t), 0, 0)
 
         switch self {
         case .zoom:
+            // fx.xy = grow (zoom amount), fx.zw = offset; barInk.x = defocus (blur radius).
+            // Without these the shader's travel test fails and it returns the original (no effect).
+            u.fx = SIMD4<Float>(0.5, 0.3, 0.2, 0.1)
+            u.barInk = SIMD4<Float>(0.8, u.barInk.y, u.barInk.z, u.barInk.w)
             return [WordQuad(texture: art.texture, uniforms: u)]
 
         case .chrome:
@@ -99,9 +102,8 @@ enum WordEffect: Int, CaseIterable, Identifiable {
             u.uvRect = SIMD4<Float>(0, 1, 1, 0)
             let spin = Float(t * 0.23)
             u.barInk = SIMD4<Float>(0, 1, 0, 0)
-            u.barText = SIMD4<Float>(0.159, 0.318, 2.6, 0)   // a turn of longitude, of latitude, the eye
-            u.fx = SIMD4<Float>(0, 0, 1, 0)                  // place (the camera), map the word
-            u.stroke = SIMD4<Float>(0, 0.35, 0, 0)
+            u.barText = SIMD4<Float>(0.159, 0.318, 2.6, 0)   // longitude step, latitude step, eye
+            u.fx = SIMD4<Float>(0, 0, 1, 0)                  // place (camera), map the word
             u.stroke = SIMD4<Float>(0, 0.10, 0, Float(spin) * 0.15)
             return [WordQuad(texture: art.texture, uniforms: u)]
 
