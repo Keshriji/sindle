@@ -94,15 +94,14 @@ enum WordEffect: Int, CaseIterable, Identifiable {
                     WordQuad(texture: art.texture, uniforms: word)]
 
         case .globe:
-            // the sphere is drawn from the quad's own corner, so the quad starts at the globe's centre
-            let side = min(base.viewport.x, base.viewport.y) * 0.85
+            // full sphere visible: uv runs -1..1 centred on the front pole
+            let side = min(base.viewport.x, base.viewport.y) * 0.45
             u.halfSize = SIMD2<Float>(side, side)
-            // the quad's uv = 0 corner sits on the globe's centre, and its uv runs up from there
-            u.center = SIMD2<Float>(base.viewport.x * 0.5 + side, base.viewport.y * 0.5 - side)
-            u.uvRect = SIMD4<Float>(0, 1, 1, 0)
+            u.center = SIMD2<Float>(base.viewport.x * 0.5, base.viewport.y * 0.5)
+            u.uvRect = SIMD4<Float>(-1, -1, 1, 1)
             let spin = Float(t * 0.23)
             u.barInk = SIMD4<Float>(0, 1, 0, 0)
-            u.barText = SIMD4<Float>(0.159, 0.318, 2.6, 0)   // longitude step, latitude step, eye
+            u.barText = SIMD4<Float>(0.159, 0.318, 1.3, 0)   // longitude step, latitude step, eye
             u.fx = SIMD4<Float>(0, 0, 1, 0)                  // place (camera), map the word
             u.stroke = SIMD4<Float>(0, 0.10, 0, Float(spin) * 0.15)
             return [WordQuad(texture: art.texture, uniforms: u)]
