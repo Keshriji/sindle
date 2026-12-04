@@ -1,9 +1,12 @@
 import Foundation
 
-// The word shader: Needle 1.6's Resources/LyricsShaders/words.metal, transcribed — the same uniforms in the same
-// order, the same helpers and the same eight effects (chrome, flythrough, tunnel, spiral, globe, zoom, waveform,
-// collage). The uniform struct is deliberately the shader's own, so a port of any of its fragments can be checked
-// against the shipped file with the same buffer: the A/B run in Tools/ renders both and compares them.
+// The word shader: Needle 1.6's Resources/LyricsShaders/words.metal, copied over byte for byte from the shipped
+// file, with two edits and nothing else:
+//   * the fullscreen vertex (used by Needle's other passes) is dropped, since Spindle draws with word_v alone;
+//   * Needle compiles one variant per style with -DWORD_FX=n, while Spindle compiles one shader and picks the
+//     same function at runtime from the effect id (values unchanged: 2 chrome, 6 flythrough, 11 tunnel,
+//     12 spiral, 13 globe, 15 zoom, 19 waveform, 20 collage).
+// Every helper, every constant and every effect body is Needle's own, including the shape/line branch of word_f.
 //
 // Layout, 176 bytes, four-float alignment throughout:
 //   center, halfSize, viewport, barPad            (float2 x4)
@@ -17,7 +20,6 @@ enum WordShader {
     static let source: String = """
     #include <metal_stdlib>
     using namespace metal;
-
     struct WordU {
         float2 center, halfSize, viewport, barPad;
         float4 ink, barInk, textRect, barText;
@@ -51,7 +53,13 @@ enum WordShader {
     #define fx U.fx
     #define EFFECT effect
 
+    // MARK: words
+
+
     struct WordOut { float4 pos [[position]]; float2 uv; };
+
+
+
 
     vertex WordOut word_v(uint id [[vertex_id]], constant WordU &U [[buffer(0)]]) {
         float2 c = float2(id & 1, (id >> 1) & 1);
@@ -64,13 +72,11 @@ enum WordShader {
         return o;
     }
 
-    // MARK: - chrome
-
     // a soft bump, 1 at 0 (pow's base must not be negative in HLSL, so not exp(-pow(x, 2)))
     float chrome_bump(float x) { return exp(-x * x); }
 
     // the studio the metal mirrors, by elevation e (1 straight up, 0 the horizon, -1 the floor)
-    float3 chrome_room(float e, float aa, float3 skyTop, float3 skyLow, float3 floorNear, float3 floorFar) {
+    float3 chrome_room(sampler s, float e, float aa, float3 skyTop, float3 skyLow, float3 floorNear, float3 floorFar) {
         float3 sky = mix(skyLow, skyTop, smoothstep(0.0, 0.75, e));
         // the studio's far wall, a darker band high up: the tops of the curves carry a second line
         sky *= 1 - 0.5 * chrome_bump((e - 0.52) / 0.1);
@@ -80,7 +86,9 @@ enum WordShader {
         return mix(below, sky, smoothstep(-aa, aa, e));
     }
 
-    // the height, always from the full-size texture: its mips keep 8 bits (each byte averaged on its own)
+    // the height, always from the full-size texture: its mips keep 8 bits (each byte averaged on its own), and their
+    // steps fray the horizon again; the height is a blur of ChromeRound (≥ 4 texels), so skipping the mips doesn't
+    // shimmer at the at most 2× (3× on the smallest bucket) a word is drawn below its glyph's size
     float chrome_height(texture2d<float> t, sampler s, float2 uv) {
         float2 x = t.sample(s, uv, level(0)).ba;
         return sqrt(saturate(x.x + x.y / 255));
@@ -88,10 +96,11 @@ enum WordShader {
 
     float4 fx_chrome(constant WordU &U, texture2d<float> t, sampler s, float4 o, float2 uv, float shapeA, float halo) {
         const float TAU = 6.2831853;
-        float tw = t.get_width(), th = t.get_height();
+        float tw, th, levels;
+        tw = t.get_width(); th = t.get_height(); levels = t.get_num_mip_levels();
         float2 texSize = float2(tw, th);
 
-        // the tube's slope, over a screen pixel (at least two texels); the height is blue + alpha / 255
+        // the tube's slope, over a screen pixel (at least two texels); the height is blue + alpha / 255 (16 bits)
         float2 e = max(fwidth(uv), 2.0 / texSize);
         float hR = chrome_height(t, s, uv + float2(e.x, 0)), hL = chrome_height(t, s, uv - float2(e.x, 0));
         float hD = chrome_height(t, s, uv + float2(0, e.y)), hU = chrome_height(t, s, uv - float2(0, e.y));
@@ -111,14 +120,17 @@ enum WordShader {
         float lineH = max(textRect.w * halfSize.y * 2, 1.0);
         float2 q = onScreen / lineH;
 
-        // what the surface mirrors: the view reflected off it, and a little perspective across the word
+        // what the surface mirrors: the view reflected off it, and a little perspective across the word, so a flat
+        // face shows the sky above the horizon and the floor below it
         float3 r = float3(2 * n.z * n.x, 2 * n.z * n.y, 2 * n.z * n.z - 1);
         float clock = fx.y;
         float roll = TAU * fract(clock * 5);
         float elevation = -r.y - (q.y + 0.05) * 1.5;
-        // liquid: the horizon rolls slowly along the word
+        // liquid: the horizon rolls slowly along the word (by place on the screen, not by the surface's lean: that
+        // changes fast across a rim, and a wave of it there frayed the horizon into spikes)
         elevation += 0.05 * sin(q.x * 2.2 + roll) + 0.025 * sin(q.x * 5.1 - roll * 2);
 
+        // the studio's colours: tinted by the word's ink when it has a colour, a cool sky and a neutral floor when not
         float3 inkC = ink.rgb;
         float top = max(inkC.r, max(inkC.g, inkC.b)), bottom = min(inkC.r, min(inkC.g, inkC.b));
         float tinted = smoothstep(0.08, 0.3, top - bottom);
@@ -137,7 +149,7 @@ enum WordShader {
             floorFar = mix(float3(0.3, 0.3, 0.32), hue * 0.34, tinted);
         }
         float aa = max(fwidth(elevation) * 1.5, 0.012);
-        float3 c = chrome_room(elevation, aa, skyTop, skyLow, floorNear, floorFar);
+        float3 c = chrome_room(s, elevation, aa, skyTop, skyLow, floorNear, floorFar);
         // a bright seam of haze just over the horizon
         c += chrome_bump((elevation - 0.03) / 0.025) * (dark ? 0.3 : 0.45);
 
@@ -170,9 +182,6 @@ enum WordShader {
         float3 rgb = saturate(c) * shapeA + skyLow * shine;
         return float4(rgb, saturate(shapeA + shadowA + shine)) * alpha;
     }
-
-    // MARK: - fly through
-
     float4 fx_flythrough(constant WordU &U, texture2d<float> t, sampler s, float4 o, float2 uv, float shapeA, float halo) {
         if (fx.z > 0.5) {
             float2 q = (uv - 0.5) * 2;
@@ -185,7 +194,8 @@ enum WordShader {
         }
         float amount = fx.x;
         if (amount < 0.01) return o;
-        float tw = t.get_width(), th = t.get_height();
+        float tw, th;
+        tw = t.get_width(); th = t.get_height();
         float2 pixel = (uvRect.zw - uvRect.xy) / max(2 * halfSize, float2(1, 1));
         float radius = max(fx.y, 0.5);
         float texels = radius * max(pixel.x * tw, pixel.y * th);
@@ -201,9 +211,6 @@ enum WordShader {
         rgb += ink.rgb * shine;
         return float4(rgb, saturate(cover + shine)) * alpha;
     }
-
-    // MARK: - tunnel
-
     float4 fx_tunnel(constant WordU &U, texture2d<float> t, sampler s, float4 o, float2 uv, float shapeA, float halo) {
         if (fx.w > 1.5) {
             float2 p = (uv - 0.5) * 2 * halfSize;
@@ -228,14 +235,17 @@ enum WordShader {
         float2 size = 2 * halfSize / max(uvRect.zw - uvRect.xy, float2(0.0001, 0.0001));
         float2 p = (uv - 0.5) * size;
         float r = max(fx.x, 1.0);
-        float tw = t.get_width(), th = t.get_height();
+        float tw, th;
+        tw = t.get_width(); th = t.get_height();
         float mipLevel = log2(max(tw / max(size.x, 1.0), 1.0));
         float zoom = fx.y, turn = fx.z;
         float2 from = float2(p.x, p.y + r);
-        // how far this pixel's word moved over the shutter (pixels): as many taps as keep them 3.5 px apart
+        // how far this pixel's word moved over the shutter (pixels): as many taps as keep them some 3.5 px apart (20 at most), each
+        // read from a softer mip so the taps run together into a streak instead of showing as copies
         float smear = length(from) * (zoom + abs(turn));
         int taps = (int)clamp(ceil(smear / 3.5), 1.0, 20.0);
         float lvl = max(mipLevel, log2(max(smear / taps * tw / max(size.x, 1.0), 1.0)));
+        // the taps weigh less the further back they are: a streak that trails off behind the word, not a box
         float2 x = float2(0, 0);
         float weights = 0;
         for (int i = 0; i < taps; i++) {
@@ -245,6 +255,8 @@ enum WordShader {
             float ca = cos(a), sa = sin(a);
             float2 q = float2(ca * from.x - sa * from.y, sa * from.x + ca * from.y) / max(1 - zoom * k, 0.05);
             float2 at = float2(atan2(q.x, q.y) * r, length(q) - r) / size + 0.5;
+            // nothing from past the glyph's edge: a soft mip's edge texel holds some of the word, and clamped it
+            // would streak out across the box
             float2 inside = step(0, at) * step(at, 1);
             x += t.sample(s, at, level(lvl)).rg * (wk * inside.x * inside.y);
             weights += wk;
@@ -257,9 +269,6 @@ enum WordShader {
         rgb += ink.rgb * shine;
         return float4(rgb, saturate(cover + shine)) * alpha;
     }
-
-    // MARK: - spiral
-
     // (the names t and s are the word shader's texture and sampler: here the turns are `turn`)
     float2 spiral_at(constant WordU &U, float turn) {
         float th = barInk.z + 6.2831853 * turn;
@@ -271,7 +280,9 @@ enum WordShader {
             float2 X = (uv - 0.5) * 2 * halfSize;
             float ax = barInk.x, ay = barInk.y, th0 = barInk.z, gx = barText.x, gy = barText.y, turns = barText.z;
             float best = 1e9, bestT = 0;
-            // where round a turn the pixel is, in the inner turn's proportions
+            // where round a turn the pixel is, in the inner turn's proportions; each turn's own guess is wrapped next
+            // to it, so that by the inner end's angle (where a turn's t runs on into the next's) no two guesses fall
+            // on either side of it and both miss the ring the pixel is on
             float f0 = fract((atan2(X.y / ay, X.x / ax) - th0) / 6.2831853);
             for (int n = 0; n <= 4; n++) {
                 if (n > turns + 0.5) break;
@@ -302,9 +313,6 @@ enum WordShader {
         }
         return o;
     }
-
-    // MARK: - globe
-
     float4 fx_globe(constant WordU &U, texture2d<float> t, sampler s, float4 o, float2 uv, float shapeA, float halo) {
         float eye = barText.z;
         float3 ray = normalize(float3(uv.x, -uv.y, -1.0));
@@ -323,6 +331,7 @@ enum WordShader {
             float outside = max(rr - 1.0, 0.0);
             float spill = exp(-outside * outside / (fx.z > 0.5 ? 0.0004 : 0.0018)) * (1.0 - inside);
             float light = (edge * (fx.z > 0.5 ? 0.3 : 0.36) + spill * (fx.z > 0.5 ? 0.1 : 0.15)) * side;
+            // the pixel, counted from the globe's middle (interleaved gradient noise)
             float2 pix = uv * sqrt(eye * eye - 1.0) / px;
             float n = fract(52.9829189 * fract(dot(pix, float2(0.06711056, 0.00583715)))) - 0.5;
             float lit = saturate(light * alpha + n * (1.5 / 255.0) * smoothstep(0.0, 0.02, light));
@@ -346,8 +355,8 @@ enum WordShader {
         a = saturate(a + shine);
         return float4(rgb, a) * alpha * seen;
     }
-
-    // white noise per pixel of the word's own frame (an integer hash)
+    // white noise per pixel of the word's own frame (an integer hash: interleaved gradient noise's diagonal grain
+    // showed as hatching in a long smear)
     float zoom_noise(float2 p) {
         uint2 q = (uint2)(int2)floor(p + 65536.0);
         uint h = q.x * 1664525u + q.y * 1013904223u;
@@ -359,8 +368,6 @@ enum WordShader {
         return (h & 0xFFFFFFu) / 16777216.0;
     }
 
-    // MARK: - zoom
-
     float4 fx_zoom(constant WordU &U, texture2d<float> t, sampler s, float4 o, float2 uv, float shapeA, float halo) {
         float defocus = barInk.x;
         float2 span = uvRect.zw - uvRect.xy;
@@ -369,18 +376,23 @@ enum WordShader {
         float2 was = p + float2(grow.x * p.x - grow.y * p.y, grow.x * p.y + grow.y * p.x) + fx.zw;
         float travel = length(was - p);
         if (travel < 0.75 && defocus < 0.75) return o;
-        float tw = t.get_width(), th = t.get_height();
+        float tw, th;
+        tw = t.get_width(); th = t.get_height();
         float2 perPixel = span / max(2 * halfSize, float2(1, 1));
         float texels = max(perPixel.x * tw, perPixel.y * th);
-        // the lens's blur: the samples spread over a disc of the blur's radius (a golden-angle spiral, turned
-        // per pixel), each from a mip a little softer than a pixel
+        // the lens's blur: the samples spread over a disc of the blur's radius (a golden-angle spiral, turned per
+        // pixel), each from a mip a little softer than a pixel — a single read of the mip as wide as the blur showed
+        // that mip's texels, magnified, as facets along a big letter's curve
         bool lens = defocus >= 0.75;
-        // nothing of the word anywhere the smear and the blur reach from here: clear at once
+        // nothing of the word anywhere the smear and the blur reach from here (one read of a mip whose texels span
+        // three times that): clear at once. A word blowing out covers the screen for a few frames, most of it the
+        // space between its huge letters, and every sample there would read nothing
         float reach = (travel * 1.5 + defocus + 2) * texels;
         float2 around = t.sample(s, uv, level(log2(max(reach * 3, 1.0)))).rg;
         if (max(around.x, around.y) < 0.002) return float4(0, 0, 0, 0);
         float mipLevel = log2(max(texels * max(defocus * 0.3, 1.0), 1.0));
-        // a step of a pixel or less between samples is smooth as it is; only longer steps are jittered
+        // a step of a pixel or less between samples is smooth as it is; only longer steps (a word rushing past) are
+        // jittered, which turns their ghosts into a fine grain (on a slow word it frayed the edges)
         int n = (int)clamp(ceil(travel), lens ? 12.0 : 1.0, 24.0);
         float noise = zoom_noise(p);
         float jitter = travel / n > 1.25 || lens ? noise : 0.5;
@@ -388,7 +400,8 @@ enum WordShader {
         float weight = 0;
         for (int k = 0; k < n; k++) {
             float back = (k + jitter) / n;
-            // the point of the word that lay here `back` of the shutter ago
+            // the point of the word that lay here `back` of the shutter ago: p = q + back·((S − 1)q + shift), so
+            // q = (p − back·shift) / (1 + back·(S − 1)), a division of complex numbers
             float2 num = p - back * fx.zw;
             float2 den = float2(1 + back * grow.x, back * grow.y);
             float2 q = float2(num.x * den.x + num.y * den.y, num.y * den.x - num.x * den.y) / max(dot(den, den), 1e-6);
@@ -397,7 +410,8 @@ enum WordShader {
                 q += float2(cos(turn), sin(turn)) * defocus * sqrt((k + 0.5) / n);
             }
             float2 at = uvRect.xy + (q / max(halfSize, float2(1e-3, 1e-3)) * 0.5 + 0.5) * span;
-            // the trail fades toward the past: a shutter that opens at once and closes slowly
+            // the trail fades toward the past: a shutter that opens at once and closes slowly (26.11.2026: an even
+            // one drew a fast zoom's trail as hard-edged copies of the word, one at each end)
             float w = 1 - 0.85 * back;
             sum += t.sample(s, at, level(mipLevel)).rg * w;
             weight += w;
@@ -410,9 +424,6 @@ enum WordShader {
         rgb += ink.rgb * shine;
         return float4(rgb, saturate(cover + shine)) * alpha;
     }
-
-    // MARK: - waveform
-
     constant float3 WFORM_K = float3(1.31, 2.63, 6.1);
     constant float3 WFORM_MAIN = float3(1, 1, 0.35);
     constant float3 WFORM_M[3] = { float3(0.72, 1.3, 1.6), float3(1.22, 0.62, 0.9), float3(-0.58, 0.95, 2.1) };
@@ -476,9 +487,6 @@ enum WordShader {
         rgb += ink.rgb * shine;
         return float4(rgb, saturate(cover + shine)) * alpha;
     }
-
-    // MARK: - collage
-
     float collage_hash(float n) { return fract(sin(n) * 43758.5453); }
     // how far p is outside the edge from a to b (the corners run clockwise on the screen)
     float collage_edge(float2 p, float2 a, float2 b) {
@@ -495,7 +503,6 @@ enum WordShader {
         float2 c3 = float2(-h.x, h.y) + (float2(collage_hash(k + 6.2), collage_hash(k + 1.8)) - 0.5) * 2 * j;
         return max(max(collage_edge(p, c0, c1), collage_edge(p, c1, c2)), max(collage_edge(p, c2, c3), collage_edge(p, c3, c0)));
     }
-
     float4 fx_collage(constant WordU &U, texture2d<float> t, sampler s, float4 o, float2 uv, float shapeA, float halo) {
         float2 span = uvRect.zw - uvRect.xy;
         float2 p = ((uv - uvRect.xy) / span - 0.5) * 2 * halfSize;
@@ -519,11 +526,8 @@ enum WordShader {
         float a = text + (1 - text) * saturate(cast * shadow + halo * inG.x * inG.y * barText.x);
         return float4(ink.rgb * text, a) * alpha;
     }
-
-    // MARK: - the word
-
     float4 word_fx(constant WordU &U, texture2d<float> t, sampler s, float4 o, float2 uv, float shapeA, float halo) {
-        float e = EFFECT;
+    float e = EFFECT;
         if (e > 1.5 && e < 2.5) return fx_chrome(U, t, s, o, uv, shapeA, halo);
         if (e > 5.5 && e < 6.5) return fx_flythrough(U, t, s, o, uv, shapeA, halo);
         if (e > 10.5 && e < 11.5) return fx_tunnel(U, t, s, o, uv, shapeA, halo);
@@ -535,8 +539,23 @@ enum WordShader {
         return o;
     }
 
-    fragment float4 word_f(WordOut i [[stage_in]], constant WordU &U [[buffer(0)]],
-                           texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]]) {
+
+    fragment float4 word_f(WordOut i [[stage_in]], constant WordU &U [[buffer(0)]], texture2d<float> t [[texture(0)]], sampler s [[sampler(0)]]) {
+        if (shape > 0.5) {
+            // lines and rings are worked out exactly for every pixel, so they stay smooth at any angle
+            float along = 1;
+            float d;
+            if (shape < 1.5) {
+                d = abs(i.uv.y - 0.5) * 2 * halfSize.y;
+                if (barPad.x > 0.5) { along = pow(abs(1 - abs(i.uv.x - 0.5) * 2), 1.6); }
+            } else {
+                d = abs(length((i.uv - 0.5) * 2 * halfSize) - textRect.x);
+            }
+            float core = 1 - smoothstep(stroke - 0.8, stroke + 0.8, d);
+            float light = exp(-d * d / max(glow * glow, 0.01)) * 0.42;
+            float a = saturate(core + light) * along;
+            return float4(ink.rgb * a, a) * alpha;
+        }
         float4 x = t.sample(s, i.uv);
         float shapeA = x.r, halo = x.g;
 
@@ -557,8 +576,11 @@ enum WordShader {
         rgb += ink.rgb * shine;
         a = saturate(a + shine);
         float4 o = float4(rgb, a) * alpha;
-        if (EFFECT > 0.5) o = word_fx(U, t, s, o, i.uv, shapeA, halo);
+        // a style's own touch (LyricsFx, 26.11.2026)
+        if (effect > 0.5) o = word_fx(U, t, s, o, i.uv, shapeA, halo);
         return o;
     }
+
+
     """
 }

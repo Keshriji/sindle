@@ -227,6 +227,9 @@ struct LockScreenView: View {
                     AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
                 } else if s.lyricStyle == 1 {
                     BigWordsBackdrop(url: track?.artworkURL)
+                } else if s.lyricStyle >= 7 && s.lyricStyle <= 13 {
+                    // Needle's backdrop for its word styles: a slow, smeared drift with ripples widening across it.
+                    WordBackdrop(url: track?.artworkURL, audio: audio, tint: tint)
                 } else {
                     SmokyBackdrop(url: track?.artworkURL, audio: audio, tint: tint)
                 }

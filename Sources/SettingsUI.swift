@@ -698,6 +698,13 @@ struct SettingsView: View {
                     colourPicker("Custom colour", $s.lyricR, $s.lyricG, $s.lyricB)
                 }
             }
+            card("Backdrop", footer: "What the word styles (Chrome, Flythrough, Tunnel, Spiral, Globe, Waveform, Collage) sit on: the cover drifting in slow motion with a smear behind it, and ripples widening out across it.") {
+                sliderRow("Blur", $s.backdropBlur, 0...1)
+                divider
+                sliderRow("Motion blur", $s.backdropMotion, 0...1)
+                divider
+                sliderRow("Ripple", $s.backdropRipple, 0...1)
+            }
             card("Background") {
                 chipsRow("Behind the words", ["Dark", "Album cover"], $s.lyricBackground)
                 divider
