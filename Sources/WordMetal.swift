@@ -317,7 +317,10 @@ struct WordOnScreen {
         let glyph = SIMD2<Float>(Float(art.glyph.width) / 2, Float(art.glyph.height) / 2) * Float(pose.scale)
         base.halfSize = glyph
         // the words hang off the left edge and run off the right, as the clip does
-        base.center = SIMD2<Float>(glyph.x + Float(pose.dx) * scale,
+        let centerX: Float = (effect == .zoom)
+            ? (glyph.x + Float(pose.dx) * scale)
+            : (viewport.x * 0.5 + Float(pose.dx) * scale)
+        base.center = SIMD2<Float>(centerX,
                                    viewport.y * 0.505 + Float(pose.dy) * scale)
         base.ink = colour
         base.textRect = art.rect
