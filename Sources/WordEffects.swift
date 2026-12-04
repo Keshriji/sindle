@@ -101,7 +101,7 @@ enum WordEffect: Int, CaseIterable, Identifiable {
             u.uvRect = SIMD4<Float>(-1, -1, 1, 1)
             let spin = Float(t * 0.23)
             u.barInk = SIMD4<Float>(0, 1, 0, 0)
-            u.barText = SIMD4<Float>(0.159, 0.318, 1.3, 0)   // longitude step, latitude step, eye
+            u.barText = SIMD4<Float>(0.3, 0.6, 2.0, 0)   // longitude step, latitude step, eye
             u.fx = SIMD4<Float>(0, 0, 1, 0)                  // place (camera), map the word
             u.stroke = SIMD4<Float>(0, 0.10, 0, Float(spin) * 0.15)
             return [WordQuad(texture: art.texture, uniforms: u)]
