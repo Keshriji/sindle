@@ -210,24 +210,16 @@ final class WordRenderer {
 /// The words on the lock screen, drawn by the shader. One quad per word: the one being sung, and the one
 /// leaving while it goes.
 struct MetalWords: NSViewRepresentable {
-    let size: CGSize                 // in points
+    let size: CGSize
     let colourFor: (Int) -> Color
     let words: () -> [WordOnScreen]
 
     func makeCoordinator() -> Surface { Surface() }
 
-    func makeNSView(context: Context) -> MTKView {
-        let view = MTKView(frame: CGRect(origin: .zero,
-                                         size: CGSize(width: size.width, height: size.height)))
-        view.device = WordRenderer.shared?.device
-        view.colorPixelFormat = .bgra8Unorm
-        view.framebufferOnly = true
-        view.layer?.isOpaque = false
-        view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        view.preferredFramesPerSecond = 30
-        view.enableSetNeedsDisplay = false
-        view.isPaused = false
-        view.delegate = context.coordinator
+    func makeNSView(context: Context) -> NSView {
+        let view = MetalContainerView(frame: CGRect(origin: .zero,
+                                                    size: CGSize(width: size.width, height: size.height)))
+        view.coordinator = context.coordinator
         context.coordinator.view = view
         context.coordinator.words = words
         context.coordinator.colourFor = colourFor
@@ -235,36 +227,45 @@ struct MetalWords: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ view: MTKView, context: Context) {
+    func updateNSView(_ view: NSView, context: Context) {
         context.coordinator.words = words
         context.coordinator.colourFor = colourFor
         context.coordinator.size = size
     }
 
-    static func dismantleNSView(_ view: MTKView, coordinator: Surface) {
-        view.delegate = nil
-        view.isPaused = true
+    static func dismantleNSView(_ view: NSView, coordinator: Surface) {
+        coordinator.stop()
     }
 
-    final class Surface: NSObject, MTKViewDelegate {
-        weak var view: MTKView?
+    final class Surface: NSObject {
+        weak var view: MetalContainerView?
         var words: () -> [WordOnScreen] = { [] }
         var colourFor: (Int) -> Color = { _ in .white }
         var size: CGSize = .zero
+        var timer: Timer?
 
-        func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+        func start() {
+            timer = Timer.scheduledTimer(withTimeInterval: 1.0/30.0, repeats: true) { [weak self] _ in
+                self?.render()
+            }
+        }
 
-        func draw(in view: MTKView) {
-            // a view that has not been put in a window yet has no size to draw into
-            guard view.window != nil, !view.isHiddenInHierarchy else { return }
-            guard let renderer = WordRenderer.shared,
-                  let drawable = view.currentDrawable,
-                  let pass = view.currentRenderPassDescriptor else { return }
+        func stop() {
+            timer?.invalidate()
+            timer = nil
+        }
+
+        func render() {
+            guard let view = view, let layer = view.metalLayer,
+                  let drawable = layer.nextDrawable() else { return }
+            guard let renderer = WordRenderer.shared else { return }
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = drawable.texture
             pass.colorAttachments[0].loadAction = .clear
             pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
             pass.colorAttachments[0].storeAction = .store
 
-            let scale = Float(view.drawableSize.width / max(size.width, 1))
+            let scale = Float(layer.drawableSize.width / max(size.width, 1))
             let px = SIMD2<Float>(Float(size.width) * scale, Float(size.height) * scale)
             var quads: [WordQuad] = []
 
@@ -281,6 +282,44 @@ struct MetalWords: NSViewRepresentable {
             let ns = NSColor(colour).usingColorSpace(.sRGB) ?? .white
             return SIMD4<Float>(Float(ns.redComponent), Float(ns.greenComponent),
                                 Float(ns.blueComponent), Float(ns.alphaComponent))
+        }
+    }
+}
+
+class MetalContainerView: NSView {
+    var metalLayer: CAMetalLayer?
+    var coordinator: MetalWords.Surface?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        let layer = CAMetalLayer()
+        layer.device = WordRenderer.shared?.device
+        layer.pixelFormat = .bgra8Unorm
+        layer.framebufferOnly = true
+        layer.isOpaque = false
+        self.layer = layer
+        self.metalLayer = layer
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil {
+            coordinator?.start()
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        if let layer = metalLayer {
+            layer.frame = bounds
+            let scale = window?.backingScaleFactor ?? 2.0
+            layer.contentsScale = scale
+            layer.drawableSize = CGSize(width: bounds.width * scale, height: bounds.height * scale)
         }
     }
 }
