@@ -50,7 +50,7 @@ To develop in Xcode: `xed .` on the package, or open it with File > Open > Packa
   It pulses at a steady tempo; true audio reaction needs ScreenCaptureKit (a future step). Toggle from the menu bar icon.
 - Desktop widget now has three styles: turntable, record sleeve (record slides out), and aura.
 
-- Lock screen "Mist" lyric style (Settings > Lyrics > Style, or the Mist effect switch): sharp full-screen cover, grey fog that drifts over it when the music builds, huge words that fly in and smear out. Code in `Sources/LockMist.swift`. Big Words is unchanged.
+- Lock screen "Mist" lyric style (Settings > Lyrics): sharp cover under a Metal-shader mist that drifts and breathes, a wipe of fog on loud build-ups, huge words in a 3D scene that fly in from any side while a camera follows the word in front and the old word passes under it. Settings: Mist effect on/off, Fog, Camera, Font weight, Show the card. Code in `Sources/LockMist.swift`; the numbers match the test page `mist-test.html`. Big Words is unchanged.
 
 ## Not built
 - Lock screen record and lyrics: needs private window-server APIs and breaks between macOS releases.

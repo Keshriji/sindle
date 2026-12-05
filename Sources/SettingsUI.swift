@@ -587,15 +587,7 @@ struct SettingsView: View {
             Tile(title: "Lens", caption: "The line in focus", preview: AnyView(LyricStylePreview(style: 2))),
             Tile(title: "Terminal", caption: "Typed out in green", preview: AnyView(LyricStylePreview(style: 3))),
             Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4))),
-            Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5))),
-            Tile(title: "Bloom", caption: "One huge word over a glowing cover", preview: AnyView(LyricStylePreview(style: 6))),
-            Tile(title: "Chrome", caption: "Liquid metal that mirrors the room", preview: AnyView(LyricStylePreview(style: 7))),
-            Tile(title: "Flythrough", caption: "The word, soft and flying past", preview: AnyView(LyricStylePreview(style: 8))),
-            Tile(title: "Tunnel", caption: "Words wound round a tunnel", preview: AnyView(LyricStylePreview(style: 9))),
-            Tile(title: "Spiral", caption: "A ribbon of words turning out", preview: AnyView(LyricStylePreview(style: 10))),
-            Tile(title: "Globe", caption: "The word painted on a turning globe", preview: AnyView(LyricStylePreview(style: 11))),
-            Tile(title: "Waveform", caption: "The word riding a wave", preview: AnyView(LyricStylePreview(style: 12))),
-            Tile(title: "Collage", caption: "Torn paper with the word on it", preview: AnyView(LyricStylePreview(style: 13)))
+            Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5)))
         ]
     }
 
@@ -674,10 +666,14 @@ struct SettingsView: View {
 
     private var lyricsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            card("Mist effect", footer: "The cover stays sharp and a grey fog drifts over it when the music builds. Turn it off to go back to the style you had before. Fog: 0 is none, 1 is a lot.") {
+            card("Mist effect", footer: "The cover stays sharp under a drifting mist, with a wipe of fog when the music builds. Words fly in from far away on any side and the camera follows the one in front. Turn it off to go back to the style you had before. Fog: 0 is none, 1 is a lot. Camera: 0 is still, 2 is strong. Font weight: 0.56 is heavy, 0.62 is black.") {
                 toggleRow("Mist effect", "On the lock screen", mistOn)
                 divider
                 sliderRow("Fog", $s.mistFog, 0...1)
+                divider
+                sliderRow("Camera", $s.mistCamera, 0...2)
+                divider
+                sliderRow("Font weight", $s.mistWeight, 0.4...0.62)
                 divider
                 toggleRow("Show the card over Mist", "Off hides it, so only the cover and the words show", $s.lockCardOnMist)
             }
@@ -697,13 +693,6 @@ struct SettingsView: View {
                     divider
                     colourPicker("Custom colour", $s.lyricR, $s.lyricG, $s.lyricB)
                 }
-            }
-            card("Backdrop", footer: "What the word styles (Chrome, Flythrough, Tunnel, Spiral, Globe, Waveform, Collage) sit on: the cover drifting in slow motion with a smear behind it, and ripples widening out across it.") {
-                sliderRow("Blur", $s.backdropBlur, 0...1)
-                divider
-                sliderRow("Motion blur", $s.backdropMotion, 0...1)
-                divider
-                sliderRow("Ripple", $s.backdropRipple, 0...1)
             }
             card("Background") {
                 chipsRow("Behind the words", ["Dark", "Album cover"], $s.lyricBackground)
@@ -727,13 +716,6 @@ struct SettingsView: View {
         case 1:  return "Big Words: the word being sung is huge, the one before it small above, the next one small and italic below, with a little picture beside words like \"lights\" or \"down\". Fills the lock screen."
         case 2:  return "Lens: the current line is sharp, the lines around it blur away."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
-        case 7:  return "Chrome: the word in liquid metal, mirroring a studio that turns slowly behind it."
-        case 8:  return "Flythrough: the word goes soft and flies past, its edges smearing as it moves."
-        case 9:  return "Tunnel: the word is wound around the inside of a tunnel that turns as it plays."
-        case 10: return "Spiral: the word on a ribbon that spirals out of the middle of the screen."
-        case 11: return "Globe: the word is painted onto a spinning globe, and turns away at the edges."
-        case 12: return "Waveform: the word rides a wave that bends its letters as the line plays."
-        case 13: return "Collage: the word is cut into a torn scrap of paper, hovering with a shadow under it."
         default: return "Aura: one huge word at a time on a turning 3D drum, over a dark heart ringed with the cover's colours. Fills the lock screen."
         }
     }
@@ -1018,79 +1000,6 @@ struct LyricStylePreview: View {
                     HStack(spacing: 3) {
                         Text("fly").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
                         Text("in").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.5)).offset(y: -9)
-                    }
-                }
-            case 7:
-                ZStack {
-                    Color(red: 0.14, green: 0.14, blue: 0.16)
-                    Text("chrome").font(.system(size: 14, weight: .black))
-                        .foregroundStyle(LinearGradient(colors: [.white, Color(white: 0.45), .white],
-                                                       startPoint: .top, endPoint: .bottom))
-                }
-            case 8:
-                ZStack {
-                    Color(red: 0.10, green: 0.10, blue: 0.12)
-                    Text("fly").font(.system(size: 16, weight: .bold)).foregroundStyle(.white).blur(radius: 1.8)
-                }
-            case 9:
-                ZStack {
-                    Color.black
-                    ForEach(0..<3, id: \.self) { i in
-                        Circle().strokeBorder(Color.white.opacity(0.38 - 0.10 * Double(i)), lineWidth: 1)
-                            .frame(width: 20 + 15 * CGFloat(i), height: 20 + 15 * CGFloat(i))
-                    }
-                    Text("in").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                }
-            case 10:
-                ZStack {
-                    Color.black
-                    ForEach(0..<3, id: \.self) { i in
-                        Circle().trim(from: 0.04, to: 0.44)
-                            .stroke(Color.white.opacity(0.55), style: StrokeStyle(lineWidth: 1, lineCap: .round))
-                            .rotationEffect(.degrees(Double(i) * 120))
-                            .frame(width: 38, height: 38)
-                    }
-                    Text("out").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.9))
-                }
-            case 11:
-                ZStack {
-                    Color.black
-                    Circle()
-                        .fill(RadialGradient(colors: [Color.white.opacity(0.42), Color.white.opacity(0.04)],
-                                             center: UnitPoint(x: 0.35, y: 0.3), startRadius: 1, endRadius: 26))
-                        .frame(width: 44, height: 44)
-                    Text("world").font(.system(size: 6, weight: .bold)).foregroundStyle(.white.opacity(0.9))
-                }
-            case 12:
-                ZStack {
-                    Color.black
-                    HStack(spacing: 2) {
-                        ForEach(0..<11, id: \.self) { i in
-                            Capsule().fill(Color.white.opacity(0.55))
-                                .frame(width: 2, height: CGFloat(4 + 12 * abs(sin(Double(i) * 0.9))))
-                        }
-                    }
-                    Text("ride").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
-                }
-            case 13:
-                ZStack {
-                    Color(red: 0.07, green: 0.07, blue: 0.07)
-                    Rectangle().fill(Color(red: 0.13, green: 0.12, blue: 0.11))
-                        .frame(width: 58, height: 36).rotationEffect(.degrees(-4))
-                        .shadow(color: .black.opacity(0.6), radius: 3, x: 3, y: 3)
-                    Text("cut").font(.system(size: 13, weight: .heavy)).foregroundStyle(.white)
-                        .rotationEffect(.degrees(-4))
-                }
-            case 6:
-                ZStack {
-                    Color(red: 0.11, green: 0.10, blue: 0.09)
-                    RadialGradient(colors: [Color(red: 0.95, green: 0.90, blue: 0.79).opacity(0.55), .clear],
-                                   center: UnitPoint(x: 0.32, y: 0.86), startRadius: 2, endRadius: 74)
-                    Ellipse().fill(Color(red: 0.62, green: 0.58, blue: 0.50).opacity(0.35))
-                        .frame(width: 80, height: 60).blur(radius: 10).offset(x: 16, y: 6)
-                    VStack(spacing: 2) {
-                        Text("hey").font(.system(size: 7, weight: .semibold)).foregroundStyle(.white.opacity(0.5))
-                        Text("confused").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
                     }
                 }
             default:

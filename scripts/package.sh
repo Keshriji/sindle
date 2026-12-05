@@ -38,6 +38,7 @@ cp Info.plist "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 # The browser extension travels inside the app so Settings can open it in Finder.
 cp -R Extension "$APP/Contents/Resources/Extension"
+
 echo "==> Signing"
 SIGN_ID="${SPINDLE_SIGN_IDENTITY:--}"
 SIGN_KIND="adhoc"

@@ -153,8 +153,7 @@ struct LockScreenView: View {
 
     /// Aura and Stars take over the whole screen while the lyrics are showing.
     private func fullStage(_ mode: LockMode) -> Bool {
-        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5
-                            || s.lyricStyle == 6 || (s.lyricStyle >= 7 && s.lyricStyle <= 13))
+        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5)
     }
 
     /// The network wants a lighter, creamier tone than the huge words do: the cover colour mixed with white.
@@ -170,31 +169,10 @@ struct LockScreenView: View {
         lyricColour(s.lyricColorMode, tint: tint, custom: Color(red: s.lyricR, green: s.lyricG, blue: s.lyricB), index: i)
     }
 
-    /// The shader effects behind styles 7 to 13.
-    private static func effect(for style: Int) -> WordEffect? {
-        switch style {
-        case 7:  return .chrome
-        case 8:  return .flythrough
-        case 9:  return .tunnel
-        case 10: return .spiral
-        case 11: return .globe
-        case 12: return .waveform
-        case 13: return .collage
-        default: return nil
-        }
-    }
-
     @ViewBuilder
     private func stage(_ m: LockMetrics) -> some View {
         if s.lyricStyle == 5 {
             MistStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
-                .frame(width: m.size.width, height: m.size.height)
-        } else if s.lyricStyle == 6 {
-            BloomStage(lines: lyrics.lines, livePosition: { lockLivePos(track) }, size: m.size, colourFor: wordColour)
-                .frame(width: m.size.width, height: m.size.height)
-        } else if s.lyricStyle >= 7 {
-            EffectWordStage(effect: Self.effect(for: s.lyricStyle) ?? .chrome, lines: lyrics.lines,
-                            livePosition: { lockLivePos(track) }, size: m.size, colourFor: wordColour)
                 .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle == 4 || s.lyricStyle == 1 {
             ZStack {
@@ -219,17 +197,11 @@ struct LockScreenView: View {
         if full {
             Group {
                 if s.lyricStyle == 5 {
-                    MistBackdrop(url: track?.artworkURL, tint: tint, audio: audio, amount: s.mistFog)
-                } else if s.lyricStyle == 6 {
-                    BloomBackdrop(url: track?.artworkURL, tint: tint, audio: audio,
-                                  lines: lyrics.lines, livePosition: { lockLivePos(track) })
+                    MistBackdrop(url: track?.artworkURL, tint: tint, audio: audio, amount: s.mistFog, lyrics: lyrics, track: track)
                 } else if s.lyricStyle == 4 {
                     AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
                 } else if s.lyricStyle == 1 {
                     BigWordsBackdrop(url: track?.artworkURL)
-                } else if s.lyricStyle >= 7 && s.lyricStyle <= 13 {
-                    // Needle's backdrop for its word styles: a slow, smeared drift with ripples widening across it.
-                    WordBackdrop(url: track?.artworkURL, audio: audio, tint: tint)
                 } else {
                     SmokyBackdrop(url: track?.artworkURL, audio: audio, tint: tint)
                 }
