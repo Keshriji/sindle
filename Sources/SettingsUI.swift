@@ -590,7 +590,10 @@ struct SettingsView: View {
             Tile(title: "Terminal", caption: "Typed out in green", preview: AnyView(LyricStylePreview(style: 3))),
             Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4))),
             Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5)))
-        ]
+        ] + WordEffect.allCases.map { effect in
+            Tile(title: effect.title, caption: effect.caption,
+                 preview: AnyView(LyricStylePreview(style: effect.lyricStyle)))
+        }
     }
 
     private struct Swatch: Identifiable {
@@ -703,6 +706,13 @@ struct SettingsView: View {
                 divider
                 toggleRow("Twinkling stars", nil, $s.starsOn)
             }
+            card("Word backdrop", footer: "Used by the shader lyric looks. The album cover drifts slowly, leaves a soft trail and carries wide, gentle ripples.") {
+                sliderRow("Motion", $s.backdropMotion, 0...2)
+                divider
+                sliderRow("Blur", $s.backdropBlur, 0...1)
+                divider
+                sliderRow("Ripples", $s.backdropRipple, 0...1)
+            }
             card("Timing", footer: "Lyrics come from LRCLIB when a synced version exists.") {
                 sliderRow("Seconds early", $s.lyricOffset, -2...2)
                 divider
@@ -712,6 +722,9 @@ struct SettingsView: View {
     }
 
     private func styleNote(_ style: Int) -> String {
+        if let effect = WordEffect.fromLyricStyle(style) {
+            return "\(effect.title): \(effect.caption). The shader-style word animation fills the lock screen over a moving, album-tinted backdrop."
+        }
         switch style {
         case 0:  return "Constellation: every word of the song becomes a point; thin lines join them into a growing network, with a ring on the word being sung. Fills the lock screen."
         case 5:  return "Mist: the cover fills the screen, sharp, with a grey fog that drifts across it when the music builds. One huge word at a time flies in from its small spot and smears away as the next arrives, while the next two wait small above it. Hides the card unless you turn it back on. Fills the lock screen."
@@ -1003,6 +1016,71 @@ struct LyricStylePreview: View {
                         Text("fly").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
                         Text("in").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.5)).offset(y: -9)
                     }
+                }
+            case 6:
+                ZStack {
+                    LinearGradient(colors: [Color(white: 0.12), Color(white: 0.72), Color(white: 0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Text("CHROME").font(.system(size: 15, weight: .black, design: .rounded))
+                        .foregroundStyle(LinearGradient(colors: [.white, .gray, .white], startPoint: .top, endPoint: .bottom))
+                        .shadow(color: .white.opacity(0.7), radius: 5)
+                }
+            case 7:
+                ZStack {
+                    ForEach(0..<3, id: \.self) { i in
+                        Text("PAST").font(.system(size: 14, weight: .heavy))
+                            .foregroundStyle(.cyan.opacity(0.16 + Double(i) * 0.08))
+                            .blur(radius: CGFloat(3 - i)).offset(x: CGFloat(i - 1) * 11)
+                    }
+                    Text("FLY").font(.system(size: 15, weight: .black)).foregroundStyle(.white)
+                }
+            case 8:
+                ZStack {
+                    ForEach(0..<5, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 30).stroke(Color.cyan.opacity(0.18 + Double(i) * 0.08), lineWidth: 2)
+                            .frame(width: CGFloat(25 + i * 25), height: CGFloat(25 + i * 16))
+                    }
+                    Text("IN").font(.system(size: 13, weight: .black)).foregroundStyle(.white)
+                }
+            case 9:
+                ZStack {
+                    ForEach(0..<4, id: \.self) { i in
+                        Circle().stroke(Color.pink.opacity(0.26), lineWidth: 3)
+                            .frame(width: CGFloat(25 + i * 20), height: CGFloat(25 + i * 20))
+                            .rotation3DEffect(.degrees(Double(i * 28)), axis: (x: 1, y: 0.3, z: 0))
+                    }
+                    Text("TURN").font(.system(size: 13, weight: .black)).foregroundStyle(.white)
+                }
+            case 10:
+                ZStack {
+                    Circle().fill(RadialGradient(colors: [.blue.opacity(0.9), .black], center: .topLeading, startRadius: 2, endRadius: 48))
+                        .frame(width: 52, height: 52)
+                    Circle().stroke(.white.opacity(0.55), lineWidth: 1).frame(width: 50, height: 50)
+                    Ellipse().stroke(.white.opacity(0.3), lineWidth: 1).frame(width: 48, height: 20)
+                    Text("EARTH").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                }
+            case 11:
+                ZStack {
+                    Text("ZOOM").font(.system(size: 22, weight: .black)).foregroundStyle(.white.opacity(0.16)).blur(radius: 3).offset(x: -17, y: 5)
+                    Text("ZOOM").font(.system(size: 17, weight: .black)).foregroundStyle(.white)
+                }
+            case 12:
+                ZStack {
+                    Canvas { ctx, size in
+                        var p = Path()
+                        for x in 0...80 {
+                            let px = CGFloat(x) / 80 * size.width
+                            let py = size.height / 2 + sin(CGFloat(x) * 0.22) * 12
+                            if x == 0 { p.move(to: CGPoint(x: px, y: py)) } else { p.addLine(to: CGPoint(x: px, y: py)) }
+                        }
+                        ctx.stroke(p, with: .color(.cyan.opacity(0.7)), lineWidth: 2)
+                    }
+                    Text("WAVE").font(.system(size: 13, weight: .black)).foregroundStyle(.white)
+                }
+            case 13:
+                ZStack {
+                    RoundedRectangle(cornerRadius: 5).fill(Color(red: 0.75, green: 0.62, blue: 0.37))
+                        .frame(width: 74, height: 40).rotationEffect(.degrees(-5)).shadow(radius: 5)
+                    Text("PAPER").font(.system(size: 12, weight: .black, design: .serif)).foregroundStyle(Color.black.opacity(0.8))
                 }
             default:
                 ZStack {
