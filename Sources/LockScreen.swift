@@ -153,7 +153,8 @@ struct LockScreenView: View {
 
     /// Aura and Stars take over the whole screen while the lyrics are showing.
     private func fullStage(_ mode: LockMode) -> Bool {
-        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5)
+        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5
+                            || WordEffect.fromLyricStyle(s.lyricStyle) != nil)
     }
 
     /// The network wants a lighter, creamier tone than the huge words do: the cover colour mixed with white.
@@ -171,7 +172,11 @@ struct LockScreenView: View {
 
     @ViewBuilder
     private func stage(_ m: LockMetrics) -> some View {
-        if s.lyricStyle == 5 {
+        if let effect = WordEffect.fromLyricStyle(s.lyricStyle) {
+            EffectWordStage(effect: effect, lines: lyrics.lines,
+                            livePosition: { lockLivePos(track) }, size: m.size, colourFor: wordColour)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 5 {
             MistStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
                 .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle == 4 || s.lyricStyle == 1 {
@@ -196,7 +201,9 @@ struct LockScreenView: View {
     private func backdrop(_ m: LockMetrics, _ mode: LockMode, _ full: Bool) -> some View {
         if full {
             Group {
-                if s.lyricStyle == 5 {
+                if WordEffect.fromLyricStyle(s.lyricStyle) != nil {
+                    WordBackdrop(url: track?.artworkURL, audio: audio, tint: tint)
+                } else if s.lyricStyle == 5 {
                     MistBackdrop(url: track?.artworkURL, tint: tint, audio: audio, amount: s.mistFog, lyrics: lyrics, track: track)
                 } else if s.lyricStyle == 4 {
                     AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
@@ -590,6 +597,14 @@ struct LockScreenLyrics: View {
                 case 2: lens
                 case 3: terminal
                 case 4: aura
+                case 6...13:
+                    if let effect = WordEffect.fromLyricStyle(style) {
+                        EffectWordStage(effect: effect, lines: lyrics.lines,
+                                        livePosition: { livePos }, size: size,
+                                        colourFor: { i in lyricColour(colorMode, tint: tint, custom: custom, index: i) })
+                    } else {
+                        stars
+                    }
                 default: stars
                 }
             }

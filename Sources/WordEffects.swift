@@ -7,7 +7,7 @@ import MetalKit
 // (`fx`, `barInk`, `barText`, `stroke`, ...) — the same job Needle's Swift does before a draw. The shader is an
 // exact transcription; the driver curves here are approximations (Needle's per-effect builders are not yet recovered).
 
-enum WordEffect: Int, CaseIterable, Identifiable {
+enum WordEffect: Int, CaseIterable, Identifiable, Equatable {
     case chrome = 2
     case flythrough = 6
     case tunnel = 11
@@ -18,6 +18,16 @@ enum WordEffect: Int, CaseIterable, Identifiable {
     case collage = 20
 
     var id: Int { rawValue }
+
+    /// Stable Settings/Lyrics selection, separate from the shader's internal effect identifier.
+    /// Styles 0–5 are the original SwiftUI looks; these shader styles occupy 6–13.
+    var lyricStyle: Int { 6 + (Self.allCases.firstIndex(of: self) ?? 0) }
+
+    static func fromLyricStyle(_ style: Int) -> Self? {
+        let index = style - 6
+        guard Self.allCases.indices.contains(index) else { return nil }
+        return Self.allCases[index]
+    }
 
     var title: String {
         switch self {
