@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let t { lyrics.load(title: t.title, artist: t.artist, duration: t.duration) }
         }.store(in: &bag)
         SettingsStore.shared.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.applySettings() }
+            DispatchQueue.main.async { self?.applySettings(); self?.audio.applyEQEnabled() }
         }.store(in: &bag)
 
         // Without Screen Recording the glow has nothing to listen to and falls back to a steady
