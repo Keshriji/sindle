@@ -536,8 +536,6 @@ struct SettingsView: View {
                 toggleRow("Play, pause and skip in the card", nil, $s.lockControlsOn)
                 divider
                 toggleRow("Click when the Mac locks and unlocks", nil, $s.lockSoundsOn)
-                divider
-                toggleRow("Keep the display on while locked", "So the lock screen lyrics do not go to sleep", $s.lockKeepAwake)
             }
             card("Look") {
                 toggleRow("Small record in cover and lyrics", nil, $s.lockRecordOn)
@@ -586,14 +584,12 @@ struct SettingsView: View {
         [
             Tile(title: "Constellation", caption: "Words join into a network", preview: AnyView(LyricStylePreview(style: 0))),
             Tile(title: "Big Words", caption: "One huge word at a time", preview: AnyView(LyricStylePreview(style: 1))),
-            Tile(title: "Lens", caption: "The line in focus", preview: AnyView(LyricStylePreview(style: 2))),
+            Tile(title: "Focus", caption: "The line in focus", preview: AnyView(LyricStylePreview(style: 2))),
             Tile(title: "Terminal", caption: "Typed out in green", preview: AnyView(LyricStylePreview(style: 3))),
             Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4))),
-            Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5)))
-        ] + WordEffect.allCases.map { effect in
-            Tile(title: effect.title, caption: effect.caption,
-                 preview: AnyView(LyricStylePreview(style: effect.lyricStyle)))
-        }
+            Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5))),
+            Tile(title: "Lens", caption: "Three words, glass-streak changes", preview: AnyView(LyricStylePreview(style: 6)))
+        ]
     }
 
     private struct Swatch: Identifiable {
@@ -669,9 +665,36 @@ struct SettingsView: View {
         )
     }
 
+    /// Same idea as `mistOn`: on picks Lens and remembers the style you had; off goes back to it.
+    private var lensOn: Binding<Bool> {
+        Binding(
+            get: { s.lyricStyle == 6 },
+            set: { on in
+                if on {
+                    if s.lyricStyle != 6 { UserDefaults.standard.set(s.lyricStyle, forKey: "s.lyricStylePrevLens") }
+                    s.lyricStyle = 6
+                } else if s.lyricStyle == 6 {
+                    let prev: Int = UserDefaults.standard.object(forKey: "s.lyricStylePrevLens") as? Int ?? 0
+                    s.lyricStyle = prev == 6 ? 0 : prev
+                }
+            }
+        )
+    }
+
     private var lyricsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            card("Mist effect", footer: "The cover stays sharp under a drifting mist, with a wipe of fog that comes and goes by itself, as in the reference. Words wait high up and far away, fly down toward you and drop out the bottom as the next one arrives, while the camera follows the one in front. Turn it off to go back to the style you had before. Fog: 0 is none, 1 is a lot. Camera: 0 is still, 2 is strong (0.5 is gentle). Font weight: 0.56 is heavy, 0.62 is black.") {
+            card("Lens effect", footer: "Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak, and the last word of a line cracks and shatters. The cover sits dim behind a soft round lens of fog. Fog: 0 shows the cover through the lens, 1 is thick. Font weight: 0.56 is heavy, 0.62 is black. Text shake: how hard each new word wobbles as it lands (1 is the reference, 0 is off).") {
+                toggleRow("Lens effect", "On the lock screen", lensOn)
+                divider
+                sliderRow("Fog", $s.lensFog, 0...1)
+                divider
+                sliderRow("Font weight", $s.lensWeight, 0.4...0.62)
+                divider
+                sliderRow("Text shake", $s.lensShake, 0...3)
+                divider
+                toggleRow("Show the card over Lens", "Off hides it, so only the cover and the words show", $s.lockCardOnLens)
+            }
+            card("Mist effect", footer: "The cover stays sharp under a drifting mist, with a wipe of fog when the music builds. Words fly in from far away on any side and the camera follows the one in front. Turn it off to go back to the style you had before. Fog: 0 is none, 1 is a lot. Camera: 0 is still, 2 is strong. Font weight: 0.56 is heavy, 0.62 is black.") {
                 toggleRow("Mist effect", "On the lock screen", mistOn)
                 divider
                 sliderRow("Fog", $s.mistFog, 0...1)
@@ -699,19 +722,19 @@ struct SettingsView: View {
                     colourPicker("Custom colour", $s.lyricR, $s.lyricG, $s.lyricB)
                 }
             }
+            card("Backdrop", footer: "What the word styles (Chrome, Flythrough, Tunnel, Spiral, Globe, Waveform, Collage) sit on: the cover drifting in slow motion with a smear behind it, and ripples widening out across it.") {
+                sliderRow("Blur", $s.backdropBlur, 0...1)
+                divider
+                sliderRow("Motion blur", $s.backdropMotion, 0...1)
+                divider
+                sliderRow("Ripple", $s.backdropRipple, 0...1)
+            }
             card("Background") {
                 chipsRow("Behind the words", ["Dark", "Album cover"], $s.lyricBackground)
                 divider
                 toggleRow("Constellation behind Aura and Big Words", nil, $s.constellationBehind)
                 divider
                 toggleRow("Twinkling stars", nil, $s.starsOn)
-            }
-            card("Word backdrop", footer: "Used by the shader lyric looks. The album cover drifts slowly, leaves a soft trail and carries wide, gentle ripples.") {
-                sliderRow("Motion", $s.backdropMotion, 0...2)
-                divider
-                sliderRow("Blur", $s.backdropBlur, 0...1)
-                divider
-                sliderRow("Ripples", $s.backdropRipple, 0...1)
             }
             card("Timing", footer: "Lyrics come from LRCLIB when a synced version exists.") {
                 sliderRow("Seconds early", $s.lyricOffset, -2...2)
@@ -722,14 +745,12 @@ struct SettingsView: View {
     }
 
     private func styleNote(_ style: Int) -> String {
-        if let effect = WordEffect.fromLyricStyle(style) {
-            return "\(effect.title): \(effect.caption). The shader-style word animation fills the lock screen over a moving, album-tinted backdrop."
-        }
         switch style {
         case 0:  return "Constellation: every word of the song becomes a point; thin lines join them into a growing network, with a ring on the word being sung. Fills the lock screen."
         case 5:  return "Mist: the cover fills the screen, sharp, with a grey fog that drifts across it when the music builds. One huge word at a time flies in from its small spot and smears away as the next arrives, while the next two wait small above it. Hides the card unless you turn it back on. Fills the lock screen."
         case 1:  return "Big Words: the word being sung is huge, the one before it small above, the next one small and italic below, with a little picture beside words like \"lights\" or \"down\". Fills the lock screen."
-        case 2:  return "Lens: the current line is sharp, the lines around it blur away."
+        case 2:  return "Focus: the current line is sharp, the lines around it blur away."
+        case 6:  return "Lens: the cover sits dim behind a big soft round lens of fog. Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak; the last word of a line cracks and shatters. Hides the card unless you turn it back on. Fills the lock screen."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
         default: return "Aura: one huge word at a time on a turning 3D drum, over a dark heart ringed with the cover's colours. Fills the lock screen."
         }
@@ -1019,68 +1040,13 @@ struct LyricStylePreview: View {
                 }
             case 6:
                 ZStack {
-                    LinearGradient(colors: [Color(white: 0.12), Color(white: 0.72), Color(white: 0.2)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                    Text("CHROME").font(.system(size: 15, weight: .black, design: .rounded))
-                        .foregroundStyle(LinearGradient(colors: [.white, .gray, .white], startPoint: .top, endPoint: .bottom))
-                        .shadow(color: .white.opacity(0.7), radius: 5)
-                }
-            case 7:
-                ZStack {
-                    ForEach(0..<3, id: \.self) { i in
-                        Text("PAST").font(.system(size: 14, weight: .heavy))
-                            .foregroundStyle(.cyan.opacity(0.16 + Double(i) * 0.08))
-                            .blur(radius: CGFloat(3 - i)).offset(x: CGFloat(i - 1) * 11)
+                    Color(white: 0.06)
+                    Circle().fill(Color(red: 0.62, green: 0.72, blue: 0.2).opacity(0.75)).frame(width: 64, height: 64).blur(radius: 9).offset(y: -4)
+                    VStack(spacing: 2) {
+                        Text("the").font(.system(size: 7, weight: .heavy)).foregroundStyle(.white.opacity(0.9))
+                        Text("lens").font(.system(size: 22, weight: .heavy)).foregroundStyle(.white)
+                        Text("glass").font(.system(size: 7, weight: .heavy)).foregroundStyle(.white.opacity(0.9))
                     }
-                    Text("FLY").font(.system(size: 15, weight: .black)).foregroundStyle(.white)
-                }
-            case 8:
-                ZStack {
-                    ForEach(0..<5, id: \.self) { i in
-                        RoundedRectangle(cornerRadius: 30).stroke(Color.cyan.opacity(0.18 + Double(i) * 0.08), lineWidth: 2)
-                            .frame(width: CGFloat(25 + i * 25), height: CGFloat(25 + i * 16))
-                    }
-                    Text("IN").font(.system(size: 13, weight: .black)).foregroundStyle(.white)
-                }
-            case 9:
-                ZStack {
-                    ForEach(0..<4, id: \.self) { i in
-                        Circle().stroke(Color.pink.opacity(0.26), lineWidth: 3)
-                            .frame(width: CGFloat(25 + i * 20), height: CGFloat(25 + i * 20))
-                            .rotation3DEffect(.degrees(Double(i * 28)), axis: (x: 1, y: 0.3, z: 0))
-                    }
-                    Text("TURN").font(.system(size: 13, weight: .black)).foregroundStyle(.white)
-                }
-            case 10:
-                ZStack {
-                    Circle().fill(RadialGradient(colors: [.blue.opacity(0.9), .black], center: .topLeading, startRadius: 2, endRadius: 48))
-                        .frame(width: 52, height: 52)
-                    Circle().stroke(.white.opacity(0.55), lineWidth: 1).frame(width: 50, height: 50)
-                    Ellipse().stroke(.white.opacity(0.3), lineWidth: 1).frame(width: 48, height: 20)
-                    Text("EARTH").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
-                }
-            case 11:
-                ZStack {
-                    Text("ZOOM").font(.system(size: 22, weight: .black)).foregroundStyle(.white.opacity(0.16)).blur(radius: 3).offset(x: -17, y: 5)
-                    Text("ZOOM").font(.system(size: 17, weight: .black)).foregroundStyle(.white)
-                }
-            case 12:
-                ZStack {
-                    Canvas { ctx, size in
-                        var p = Path()
-                        for x in 0...80 {
-                            let px = CGFloat(x) / 80 * size.width
-                            let py = size.height / 2 + sin(CGFloat(x) * 0.22) * 12
-                            if x == 0 { p.move(to: CGPoint(x: px, y: py)) } else { p.addLine(to: CGPoint(x: px, y: py)) }
-                        }
-                        ctx.stroke(p, with: .color(.cyan.opacity(0.7)), lineWidth: 2)
-                    }
-                    Text("WAVE").font(.system(size: 13, weight: .black)).foregroundStyle(.white)
-                }
-            case 13:
-                ZStack {
-                    RoundedRectangle(cornerRadius: 5).fill(Color(red: 0.75, green: 0.62, blue: 0.37))
-                        .frame(width: 74, height: 40).rotationEffect(.degrees(-5)).shadow(radius: 5)
-                    Text("PAPER").font(.system(size: 12, weight: .black, design: .serif)).foregroundStyle(Color.black.opacity(0.8))
                 }
             default:
                 ZStack {

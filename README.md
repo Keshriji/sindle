@@ -50,12 +50,10 @@ To develop in Xcode: `xed .` on the package, or open it with File > Open > Packa
   It pulses at a steady tempo; true audio reaction needs ScreenCaptureKit (a future step). Toggle from the menu bar icon.
 - Desktop widget now has three styles: turntable, record sleeve (record slides out), and aura.
 
-- Lock screen "Mist" lyric style (Settings > Lyrics): sharp cover under a Metal-shader mist; a wipe of fog that comes and goes by itself on the schedule measured in the reference (it does not follow the music); huge words that wait high up and far away, fly straight down to full size on a measured curve, creep closer while held, and drop out of the bottom as the next word arrives, with a gentle camera following the word in front. Settings: Mist effect on/off, Fog, Camera, Font weight, Show the card. Settings > Lock screen: "Keep the display on while locked". Code in `Sources/LockMist.swift`; the numbers match the test page `mist-test.html`. Big Words is unchanged.
+- Lock screen "Mist" lyric style (Settings > Lyrics): sharp cover under a Metal-shader mist that drifts and breathes, a wipe of fog on loud build-ups, huge words in a 3D scene that fly in from any side while a camera follows the word in front and the old word passes under it. Settings: Mist effect on/off, Fog, Camera, Font weight, Show the card. Code in `Sources/LockMist.swift`; the numbers match the test page `mist-test.html`. Big Words is unchanged.
 
-## Lock screen implementation notes
-- The lock overlay, record/cover/lyrics transitions, album-art backdrop and click-through player controls are implemented in `Sources/LockLyrics.swift` and `Sources/LockScreen.swift`. The overlay uses private SkyLight APIs to join the lock-screen space; Apple can change these APIs at any time, so this is experimental and is not a supported macOS integration. Test on the target Mac before relying on it.
-- The Settings window has dedicated Lock Screen, Desktop and Lyrics panes. The lock screen includes stage selection, record size, card appearance, title/next-line visibility, controls, dimming, and the keep-awake option. Lyrics offers 14 selectable looks: Constellation, Big Words, Lens, Terminal, Aura, Mist, plus eight shader-driven word looks (Chrome, Flythrough, Tunnel, Spiral, Globe, Zoom, Waveform and Collage). The video-referenced looks now use playhead-driven Flythrough stacks, a curved Tunnel word ring, a rotating Globe mapping, Constellation chord links, and an animated album-art backdrop with motion, blur and ripple controls.
-- Spindle is an independent SwiftUI implementation with similar user-facing concepts; it does not contain Needle's source code or proprietary assets.
+## Not built
+- Lock screen record and lyrics: needs private window-server APIs and breaks between macOS releases.
 
 ## Next steps
 - Set your real email in the weather User-Agent (Weather.swift).
@@ -83,3 +81,9 @@ next and previous buttons click inside the tab. The Settings > Now Playing page 
   Then, in Safari: Settings > Advanced > Show features for web developers; Develop > Allow Unsigned Extensions;
   Settings > Extensions > tick Spindle Bridge and choose Always Allow on Every Website. Unsigned extensions
   have to be allowed again each time Safari restarts, unless you sign the extension with your own developer ID.
+
+- Lens lock screen lyric style (Settings > Lyrics > Lens effect): the cover dim behind a soft round lens of fog, three words at a time (one before small above, the one being sung huge, the next small below). Each change smears into a vertical glass streak with a warm fringe; the last word of a line cracks and shatters. Settings: Lens effect on/off, Fog, Font weight, Show the card. Code in `Sources/LockLens.swift`; the numbers match `lens-preview.html`. The old "Lens" tile is now called "Focus".
+
+- Constellation lock screen style now follows the Needle reference video: every word joins the one before it with a single line (warm while it grows), and most also get one spoke back to one of the first five words, so each 16-word network reads as a hub with spokes. The first network uses the layout traced from the video; later ones scatter points the same way. Stars twinkle with the word just under them; the ring glides to each new word with a long thin flare and a big glowing label. Code in `ConstellationGraph` in `Sources/LockEffects.swift`; the numbers match `constellation-preview.html`.
+
+- Lens and Constellation were compared frame by frame against the reference videos and tightened: Lens has a clean muted round disc, a light wash and wavy line at the bottom, a barrel-shaped streak (the middle of a word stretches most), bigger brighter shatter pieces that stay near the word, and a measured text shake as each word lands (Settings > Lyrics > Lens effect > Text shake). Constellation has a flatter graph, fewer local spokes, bigger labels, the current word's label centred under the ring, and the previous label shrinking into its small one.

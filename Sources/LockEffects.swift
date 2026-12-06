@@ -355,8 +355,8 @@ struct Specks: View {
 
 // MARK: - Stars: the word network
 
-/// Every word of the song becomes a point. Sixteen at a time are drawn, each joined to the one before and to several
-/// earlier ones, so a dense mesh of thin lines grows as the song goes. Every point is a small sparkle with its word
+/// Every word of the song becomes a point. Sixteen at a time are drawn, each joined to the one before and, mostly, to one
+/// of the first few words, so a hub-and-spoke network grows as the song goes (layout and rules traced from the video). Every point is a small sparkle with its word
 /// beside it. The word being sung gets a ring that glides to it from the last word, and a big label. When the sixteen
 /// are used up, the old network fades out as a fresh one begins.
 struct ConstellationGraph: View {
@@ -388,18 +388,66 @@ struct ConstellationGraph: View {
         return abs(v) % m
     }
 
-    /// Where word `k` of network `seg` sits. The points sweep left to right but alternate between the upper and lower
-    /// half of the band, so lines between them cross like the web in the reference photo instead of forming a wave.
+    /// The first network's layout, traced from the reference video: 14 points in a 0...1 box. Later networks scatter
+    /// their points the same way (best of 14 random candidates, so they spread out and rarely touch).
+    private static let reference: [CGPoint] = [
+        CGPoint(x: 0.405, y: 0.44), CGPoint(x: 0.581, y: 0.074), CGPoint(x: 0.834, y: 0.44), CGPoint(x: 0.72, y: 0.745),
+        CGPoint(x: 0.291, y: 0.556), CGPoint(x: 0.131, y: 0.177), CGPoint(x: 0.0, y: 0.609), CGPoint(x: 0.183, y: 1.0),
+        CGPoint(x: 0.131, y: 0.457), CGPoint(x: 0.374, y: 0.835), CGPoint(x: 0.687, y: 0.412), CGPoint(x: 0.908, y: 0.815),
+        CGPoint(x: 1.0, y: 0.37), CGPoint(x: 0.931, y: 0.0)
+    ]
+    private static var layouts: [Int: [CGPoint]] = [:]
+
+    private func layout(_ seg: Int) -> [CGPoint] {
+        if let hit = Self.layouts[seg] { return hit }
+        var pts: [CGPoint] = seg == 0 ? Self.reference : []
+        while pts.count < 16 {
+            let i: Int = pts.count
+            var best = CGPoint(x: 0.5, y: 0.5)
+            var bestD: Double = -1
+            for j in 0..<14 {
+                let cx: Double = 0.02 + 0.96 * MistLayout.unit(seg * 97 + i, j * 2 + 1)
+                let cy: Double = 0.02 + 0.96 * MistLayout.unit(seg * 97 + i, j * 2 + 2)
+                var m: Double = 9
+                for q in pts {
+                    let dx: Double = (cx - Double(q.x)) * 2.4
+                    let dy: Double = cy - Double(q.y)
+                    m = min(m, (dx * dx + dy * dy).squareRoot())
+                }
+                if m > bestD {
+                    bestD = m
+                    best = CGPoint(x: cx, y: cy)
+                }
+            }
+            pts.append(best)
+        }
+        if Self.layouts.count > 40 { Self.layouts.removeAll() }
+        Self.layouts[seg] = pts
+        return pts
+    }
+
+    /// Where word `k` of network `seg` sits inside the band.
     private func point(_ k: Int, _ seg: Int, _ band: CGRect) -> CGPoint {
-        let n: Int = k - seg * 16
-        var rng = SeededRNG(s: UInt64(truncatingIfNeeded: seg &* 7919 &+ k &* 104729 &+ 17))
-        let fx: Double = Double(n) / 15.0 + Double.random(in: -0.025...0.025, using: &rng)
-        // A drifting zig-zag: the line rises and falls as it moves right, and every network is a new shape.
-        let wave: Double = sin(Double(n) * 1.1 + Double(seg) * 1.7) * 0.36
-        let fy: Double = 0.5 + wave + Double.random(in: -0.14...0.14, using: &rng)
-        let cx: Double = min(1, max(0, fx))
-        let cy: Double = min(1, max(0, fy))
-        return CGPoint(x: band.minX + band.width * CGFloat(cx), y: band.minY + band.height * CGFloat(cy))
+        let pts: [CGPoint] = layout(seg)
+        let p: CGPoint = pts[min(max(k - seg * 16, 0), pts.count - 1)]
+        return CGPoint(x: band.minX + band.width * p.x, y: band.minY + band.height * p.y)
+    }
+
+    /// Every word joins the one before it. About half also join ONE of the first five words of their network (mostly the
+    /// very first), as long as it is not far away, so the network reads as a hub with local spokes, as in the reference.
+    /// Never more than two lines per word.
+    private func links(_ n: Int, _ k: Int, _ seg: Int) -> [Int] {
+        var out: [Int] = [n - 1]
+        if n >= 2 && MistLayout.unit(k, 5) < 0.46 {
+            let m: Int = min(5, n - 1)
+            let pick: Int = min(m - 1, Int(MistLayout.unit(k, 7) * Double(m)))
+            let t: Int = MistLayout.unit(k, 6) < 0.4 ? 0 : pick
+            let pts: [CGPoint] = layout(seg)
+            let dx: Double = Double(pts[t].x - pts[n].x) * 2.4
+            let dy: Double = Double(pts[t].y - pts[n].y)
+            if t != n - 1 && t != n && (dx * dx + dy * dy).squareRoot() < 1.1 { out.append(t) }
+        }
+        return out
     }
 
     /// A four-point sparkle.
@@ -422,95 +470,130 @@ struct ConstellationGraph: View {
         guard cur >= 0 else { return }
         let seg: Int = cur / 16
         let first: Int = seg * 16
-        let band = CGRect(x: size.width * 0.08, y: size.height * 0.36, width: size.width * 0.84, height: size.height * 0.44)
+        let band = CGRect(x: size.width * 0.22, y: size.height * 0.55, width: size.width * 0.56, height: size.height * 0.3)
+        let clock: Double = date.timeIntervalSinceReferenceDate
         let live: Bool = date.timeIntervalSince(audio.lastSample) < 1.5
         let level: Double = live ? audio.level : 0.3
 
         // The network that just filled up fades away while the next one starts.
         let sinceSeg: Double = pos - words[first].start
         if seg > 0 && sinceSeg < 0.7 {
-            drawSegment(&ctx, size, band, seg - 1, (seg - 1) * 16, first - 1, pos, alpha: 1 - ease(sinceSeg / 0.7), ring: false, level: level)
+            drawSegment(&ctx, size, band, seg - 1, (seg - 1) * 16, first - 1, pos, alpha: 1 - ease(sinceSeg / 0.7), ring: false, level: level, clock: clock)
         }
-        drawSegment(&ctx, size, band, seg, first, cur, pos, alpha: 1, ring: true, level: level)
+        drawSegment(&ctx, size, band, seg, first, cur, pos, alpha: 1, ring: true, level: level, clock: clock)
     }
 
     private func drawSegment(_ ctx: inout GraphicsContext, _ size: CGSize, _ band: CGRect, _ seg: Int,
-                             _ first: Int, _ last: Int, _ pos: Double, alpha: Double, ring: Bool, level: Double) {
+                             _ first: Int, _ last: Int, _ pos: Double, alpha: Double, ring: Bool, level: Double, clock: Double) {
         guard last >= first, last < words.count else { return }
         ctx.opacity = alpha
+        let u: CGFloat = size.width / 960                      // every size below was tuned on a 960-wide preview
         var pts: [CGPoint] = []
         for k in first...last { pts.append(point(k, seg, band)) }
+        let warm = Color(red: 1.0, green: 0.69, blue: 0.47)
+        let glow = Color(red: 1.0, green: 0.75, blue: 0.35)
 
-        // the thin lines, each growing out of the earlier point
+        // The thin lines. A word's line to the one before it grows as the ring glides in, warm until it settles; its
+        // one spoke back to an early word follows a moment later.
         for n in 1..<max(pts.count, 1) {
             let k: Int = first + n
-            let grow: Double = ease((pos - words[k].start) / 0.35)
-            // Advance the lyric chain, then add a few faint long chords as each constellation fills in.
-            var links: [(index: Int, strength: Double)] = [(n - 1, 1.0)]
-            if n >= 3 && n.isMultiple(of: 2) { links.append((n - 3, 0.48)) }
-            if n >= 5 && n.isMultiple(of: 3) { links.append((n - 5, 0.28)) }
-            for link in links {
-                let from: CGPoint = pts[link.index]
+            for l in links(n, k, seg) {
+                let chain: Bool = l == n - 1
+                let age: Double = pos - words[k].start
+                let grow: Double = chain ? ease(age / 0.28) : ease((age - 0.04) / 0.2)
+                if grow <= 0.001 { continue }
+                let from: CGPoint = pts[l]
                 let to: CGPoint = pts[n]
                 let end = CGPoint(x: from.x + (to.x - from.x) * CGFloat(grow), y: from.y + (to.y - from.y) * CGFloat(grow))
                 var p = Path()
                 p.move(to: from)
                 p.addLine(to: end)
-                let baseOpacity = dim ? 0.3 : 0.85
-                ctx.stroke(p, with: .color(colourFor(k).opacity(baseOpacity * link.strength)),
-                           lineWidth: link.strength == 1 ? 1.6 : 0.9)
+                let settled: Double = dim ? 0.3 : (chain ? 0.8 : 0.62)
+                let col: Color = grow < 1 ? warm.opacity(0.95) : colourFor(k).opacity(settled)
+                ctx.stroke(p, with: .color(col), lineWidth: max(1, u))
             }
         }
 
-        // a sparkle and a small word at every point
-        let small: CGFloat = size.width * 0.0135
-        let spark: CGFloat = size.width * 0.0056
+        // A twinkling sparkle at every word, with the word just under it.
+        let small: CGFloat = 14 * u
         for n in 0..<pts.count {
             let k: Int = first + n
             if ring && k == last { continue }                   // the current word is drawn below, bigger
             let fade: Double = ease((pos - words[k].start) / 0.3)
             if fade <= 0.001 { continue }
             let pt: CGPoint = pts[n]
-            ctx.fill(sparkle(pt, spark * CGFloat(0.5 + 0.5 * fade)), with: .color(colourFor(k).opacity(0.95 * fade)))
-            let label = Text(words[k].text).font(.system(size: small, weight: .semibold)).foregroundColor(colourFor(k).opacity(0.9 * fade))
-            ctx.draw(label, at: CGPoint(x: pt.x + spark + 3, y: pt.y + small * 0.9), anchor: .leading)
-            // The first word of each network keeps a bold label, as in the reference.
-            if n == 0 && !dim {
-                let bold = Text(words[k].text).font(.system(size: size.width * 0.028, weight: .heavy)).foregroundColor(colourFor(k).opacity(fade))
-                ctx.draw(bold, at: CGPoint(x: pt.x - spark, y: pt.y + small * 2.3), anchor: .top)
+            let twinkle: CGFloat = CGFloat(0.9 * sin(clock * 3 + Double(k) * 1.9))
+            let r: CGFloat = (4.4 * u + twinkle * u) * CGFloat(0.5 + 0.5 * fade)
+            ctx.drawLayer { layer in
+                layer.addFilter(.shadow(color: glow.opacity(0.8), radius: 6 * u))
+                layer.fill(self.sparkle(pt, r), with: .color(self.colourFor(k).opacity(0.95 * fade)))
+            }
+            let label = Text(words[k].text).font(.system(size: small, weight: .semibold)).foregroundColor(colourFor(k).opacity(0.92 * fade))
+            ctx.draw(label, at: CGPoint(x: pt.x + 3 * u, y: pt.y + 18 * u), anchor: .center)
+            // From the second network on, the first word keeps a bold label, as in the reference.
+            if n == 0 && seg > 0 && !dim {
+                let bold = Text(words[k].text).font(.system(size: 15 * u, weight: .heavy)).foregroundColor(colourFor(k).opacity(fade))
+                ctx.drawLayer { layer in
+                    layer.addFilter(.shadow(color: glow.opacity(0.6), radius: 8 * u))
+                    layer.draw(bold, at: CGPoint(x: pt.x - 6 * u, y: pt.y + 24 * u), anchor: .leading)
+                }
             }
         }
 
         guard ring else { ctx.opacity = 1; return }
 
-        // the word being sung: a ring that glides in from the last word, a sparkle and a big label
+        // The word being sung: a ring that glides in from the last word, with a long thin flare as it lands, a bright
+        // sparkle, and a big glowing label low and to the right.
         let idx: Int = pts.count - 1
-        let arrive: Double = ease((pos - words[last].start) / 0.28)
+        let age: Double = pos - words[last].start
+        let arrive: Double = ease(age / 0.25)
         let from: CGPoint = idx > 0 ? pts[idx - 1] : pts[idx]
         let target: CGPoint = pts[idx]
         let c = CGPoint(x: from.x + (target.x - from.x) * CGFloat(arrive), y: from.y + (target.y - from.y) * CGFloat(arrive))
         let tone: Color = colourFor(last)
-        let radius: CGFloat = size.width * 0.026 * CGFloat(1.0 + 0.25 * level)
-        ctx.stroke(Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: radius * 2, height: radius * 2)),
-                   with: .color(tone), lineWidth: 1.4)
+        let R: CGFloat = 24 * u * CGFloat(1.0 + 0.12 * level)
+
+        let fl: Double = max(0.25, 1 - age / 0.6)
+        let gold = Color(red: 1.0, green: 0.9, blue: 0.63)
+        let lh: CGFloat = R * CGFloat(4 + 3 * fl)
+        let lv: CGFloat = lh * 0.85
+        let thick: CGFloat = max(1, u)
+        let flareH = Gradient(colors: [gold.opacity(0), gold.opacity(0.85 * fl), gold.opacity(0)])
+        ctx.fill(Path(CGRect(x: c.x - lh, y: c.y - thick / 2, width: lh * 2, height: thick)),
+                 with: .linearGradient(flareH, startPoint: CGPoint(x: c.x - lh, y: c.y), endPoint: CGPoint(x: c.x + lh, y: c.y)))
+        ctx.fill(Path(CGRect(x: c.x - thick / 2, y: c.y - lv, width: thick, height: lv * 2)),
+                 with: .linearGradient(flareH, startPoint: CGPoint(x: c.x, y: c.y - lv), endPoint: CGPoint(x: c.x, y: c.y + lv)))
+
+        let ringColour = Color(red: 0.94, green: 0.66, blue: 0.38)
+        ctx.stroke(Path(ellipseIn: CGRect(x: c.x - R, y: c.y - R, width: R * 2, height: R * 2)),
+                   with: .color(ringColour.opacity(0.95)), lineWidth: max(1, 1.2 * u))
         for q in 0..<4 {
             let a: Double = Double(q) * Double.pi / 2
             let dx: CGFloat = CGFloat(cos(a))
             let dy: CGFloat = CGFloat(sin(a))
             var tick = Path()
-            tick.move(to: CGPoint(x: c.x + dx * radius * 1.15, y: c.y + dy * radius * 1.15))
-            tick.addLine(to: CGPoint(x: c.x + dx * radius * 1.6, y: c.y + dy * radius * 1.6))
-            ctx.stroke(tick, with: .color(tone.opacity(0.9)), lineWidth: 1.2)
+            tick.move(to: CGPoint(x: c.x + dx * R * 1.15, y: c.y + dy * R * 1.15))
+            tick.addLine(to: CGPoint(x: c.x + dx * R * 1.6, y: c.y + dy * R * 1.6))
+            ctx.stroke(tick, with: .color(ringColour.opacity(0.9)), lineWidth: max(1, 1.2 * u))
         }
-        ctx.fill(sparkle(c, radius * 0.66), with: .color(tone))
+        ctx.drawLayer { layer in
+            layer.addFilter(.shadow(color: glow.opacity(0.9), radius: 14 * u))
+            layer.fill(self.sparkle(c, R * 0.7), with: .color(Color(red: 1.0, green: 0.965, blue: 0.84)))
+        }
 
+        if !dim && idx > 0 && age < 0.35 {
+            let q: Double = ease(age / 0.35)
+            let old = Text(words[last - 1].text).font(.system(size: (26 - 12 * CGFloat(q)) * u, weight: .heavy)).foregroundColor(colourFor(last - 1))
+            ctx.opacity = alpha * (1 - q) * 0.85
+            ctx.draw(old, at: CGPoint(x: from.x - R * 0.3, y: from.y + R * 2.1), anchor: .center)
+        }
         if !dim {
-            let big = Text(words[last].text).font(.system(size: size.width * 0.04, weight: .heavy)).foregroundColor(tone)
-            let rise: CGFloat = CGFloat(1 - arrive) * radius * 0.8
+            let big = Text(words[last].text).font(.system(size: 26 * u, weight: .heavy)).foregroundColor(tone)
+            let rise: CGFloat = CGFloat(1 - arrive) * 10 * u
             ctx.opacity = alpha * arrive
             ctx.drawLayer { layer in
-                layer.addFilter(.shadow(color: tone.opacity(0.7), radius: 8))
-                layer.draw(big, at: CGPoint(x: c.x, y: c.y + radius * 1.55 + rise), anchor: .top)
+                layer.addFilter(.shadow(color: Color(red: 1.0, green: 0.69, blue: 0.25).opacity(0.85), radius: 14 * u))
+                layer.draw(big, at: CGPoint(x: c.x - R * 0.3, y: c.y + R * 2.1 + rise), anchor: .center)
             }
         }
         ctx.opacity = 1

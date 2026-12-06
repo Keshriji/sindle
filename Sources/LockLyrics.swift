@@ -213,8 +213,6 @@ final class LockLyrics {
     private var previewWork: DispatchWorkItem?
     private var previewing = false
     private let audio: AudioLevel
-    private let keeper = ScreenKeeper()          // holds the display awake while the Mac is locked and music is loaded
-    private var trackWatch: AnyCancellable?
     init(player: NowPlaying, lyrics: LyricsStore, audio: AudioLevel) { self.player = player; self.lyrics = lyrics; self.audio = audio }
 
     func start() {
@@ -232,10 +230,6 @@ final class LockLyrics {
         if panel == nil { panel = LockLyricsPanel(player: player, lyrics: lyrics, audio: audio) }
         guard let panel else { return }
         previewing = preview
-        updateKeepAwake()
-        if !preview {
-            trackWatch = player.$track.sink { [weak self] _ in DispatchQueue.main.async { self?.updateKeepAwake() } }
-        }
         if activity == nil {
             activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep], reason: "Lock screen music")
         }
@@ -269,16 +263,7 @@ final class LockLyrics {
         hitPanel?.orderOut(nil)
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
         (stageWatch as? AnyCancellable)?.cancel(); stageWatch = nil
-        trackWatch?.cancel(); trackWatch = nil
-        keeper.setActive(false)
         panel?.dismiss()
-    }
-
-    /// While the lock screen is up (not a preview) and a song is loaded, the display may not go to sleep. Without this the lock
-    /// screen lyrics stop after the Mac's own display-off time. Off by turning "Keep the display on while locked" off.
-    private func updateKeepAwake() {
-        let on: Bool = !previewing && panel != nil && SettingsStore.shared.lockKeepAwake && player.track != nil
-        keeper.setActive(on)
     }
 
     private func click(_ name: String) {

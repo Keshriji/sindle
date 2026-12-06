@@ -57,22 +57,24 @@ final class SettingsStore: ObservableObject {
     @Published var constellationBehind: Bool { didSet { put("constellationBehind", constellationBehind) } }
     @Published var lockControlsOn: Bool { didSet { put("lockControlsOn", lockControlsOn) } }
     @Published var lockSoundsOn: Bool   { didSet { put("lockSoundsOn", lockSoundsOn) } }
-    @Published var lockKeepAwake: Bool  { didSet { put("lockKeepAwake", lockKeepAwake) } }              // hold the display awake while locked
     @Published var lockCardOnMist: Bool { didSet { put("lockCardOnMist", lockCardOnMist) } }   // card over the Mist style
     @Published var mistFog: Double      { didSet { put("mistFog", mistFog) } }                // how much fog the Mist style shows
     @Published var mistCamera: Double   { didSet { put("mistCamera", mistCamera) } }              // how strongly the Mist camera follows the words
     @Published var mistWeight: Double   { didSet { put("mistWeight", mistWeight) } }              // Mist word weight, AppKit scale (0.56 heavy, 0.62 black)
+    @Published var lockCardOnLens: Bool { didSet { put("lockCardOnLens", lockCardOnLens) } }      // card over the Lens style
+    @Published var lensFog: Double      { didSet { put("lensFog", lensFog) } }                    // how much fog the Lens style shows
+    @Published var lensWeight: Double   { didSet { put("lensWeight", lensWeight) } }              // Lens word weight, AppKit scale
+    @Published var lensShake: Double    { didSet { put("lensShake", lensShake) } }                // Lens text shake: how hard a new word wobbles as it lands (1 = measured)
     @Published var lockGlass: Int       { didSet { put("lockGlass", lockGlass) } }           // 0 liquid, 1 clear, 2 off
     @Published var lensBend: Double     { didSet { put("lensBend", lensBend) } }             // how much the lens bends the lines beside it
-    @Published var lensWeight: Double   { didSet { put("lensWeight", lensWeight) } }           // weight of the lens words
-    @Published var lensFog: Double      { didSet { put("lensFog", lensFog) } }                // fog density over the lens scene
-    @Published var backdropMotion: Double { didSet { put("backdropMotion", backdropMotion) } }   // how much the backdrop drifts
-    @Published var backdropBlur: Double { didSet { put("backdropBlur", backdropBlur) } }       // backdrop blur amount
-    @Published var backdropRipple: Double { didSet { put("backdropRipple", backdropRipple) } } // backdrop ripple strength
     @Published var lyricBackground: Int { didSet { put("lyricBackground", lyricBackground) } } // 0 dark, 1 album blur
     @Published var lyricScatter: Double { didSet { put("lyricScatter", lyricScatter) } }
     @Published var lyricOffset: Double  { didSet { put("lyricOffset", lyricOffset) } }       // seconds the lyrics run early
     @Published var lyricColorMode: Int  { didSet { put("lyricColorMode", lyricColorMode) } }   // 0 white, 1 album, 2 custom
+    // The word styles' backdrop: the cover behind Chrome, Flythrough, Tunnel, Spiral, Globe, Waveform and Collage
+    @Published var backdropBlur: Double   { didSet { put("backdropBlur", backdropBlur) } }     // how far the cover blurs
+    @Published var backdropMotion: Double { didSet { put("backdropMotion", backdropMotion) } } // how far its slow drift smears
+    @Published var backdropRipple: Double { didSet { put("backdropRipple", backdropRipple) } } // how strong the slow ripples are
     @Published var lyricR: Double       { didSet { put("lyricR", lyricR) } }
     @Published var lyricG: Double       { didSet { put("lyricG", lyricG) } }
     @Published var lyricB: Double       { didSet { put("lyricB", lyricB) } }
@@ -131,15 +133,16 @@ final class SettingsStore: ObservableObject {
         lockStage = Self.int("lockStage", 2); lockDim = Self.num("lockDim", 0.6); lockRecordSize = Self.num("lockRecordSize", 160)
         lockTitleOn = Self.flag("lockTitleOn", true); lockNextLineOn = Self.flag("lockNextLineOn", true); constellationBehind = Self.flag("constellationBehind", false)
         lockControlsOn = Self.flag("lockControlsOn", true); lockSoundsOn = Self.flag("lockSoundsOn", true)
-        lockKeepAwake = Self.flag("lockKeepAwake", true)
         lockCardOnMist = Self.flag("lockCardOnMist", false); mistFog = Self.num("mistFog", 0.5)
-        mistCamera = Self.num("mistCamera", 0.5); mistWeight = Self.num("mistWeight", 0.59)
+        mistCamera = Self.num("mistCamera", 1.0); mistWeight = Self.num("mistWeight", 0.59)
+        lockCardOnLens = Self.flag("lockCardOnLens", false); lensFog = Self.num("lensFog", 0.7); lensWeight = Self.num("lensWeight", 0.6); lensShake = Self.num("lensShake", 1.0)
         lockGlass = Self.int("lockGlass", 0); lensBend = Self.num("lensBend", 0.5)
-        lensWeight = Self.num("lensWeight", 0.5); lensFog = Self.num("lensFog", 0.5)
-        backdropMotion = Self.num("backdropMotion", 1.0); backdropBlur = Self.num("backdropBlur", 0.5); backdropRipple = Self.num("backdropRipple", 1.0)
         lyricBackground = Self.int("lyricBackground", 1)
         lyricOffset = Self.num("lyricOffset", 0.35); lyricScatter = Self.num("lyricScatter", 0.3)
         lyricColorMode = Self.int("lyricColorMode", 1)
+        backdropBlur = Self.num("backdropBlur", 0.55)
+        backdropMotion = Self.num("backdropMotion", 0.6)
+        backdropRipple = Self.num("backdropRipple", 0.7)
         lyricR = Self.num("lyricR", 1); lyricG = Self.num("lyricG", 1); lyricB = Self.num("lyricB", 1)
         faceLockOn = Self.flag("faceLockOn", false); fahrenheit = Self.flag("fahrenheit", false)
         showMenuIcon = Self.flag("showMenuIcon", true); browsersOn = Self.flag("browsersOn", true)
