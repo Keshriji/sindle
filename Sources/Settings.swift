@@ -64,6 +64,11 @@ final class SettingsStore: ObservableObject {
     @Published var mistWeight: Double   { didSet { put("mistWeight", mistWeight) } }              // Mist word weight, AppKit scale (0.56 heavy, 0.62 black)
     @Published var lockGlass: Int       { didSet { put("lockGlass", lockGlass) } }           // 0 liquid, 1 clear, 2 off
     @Published var lensBend: Double     { didSet { put("lensBend", lensBend) } }             // how much the lens bends the lines beside it
+    @Published var lensWeight: Double   { didSet { put("lensWeight", lensWeight) } }           // weight of the lens words
+    @Published var lensFog: Double      { didSet { put("lensFog", lensFog) } }                // fog density over the lens scene
+    @Published var backdropMotion: Double { didSet { put("backdropMotion", backdropMotion) } }   // how much the backdrop drifts
+    @Published var backdropBlur: Double { didSet { put("backdropBlur", backdropBlur) } }       // backdrop blur amount
+    @Published var backdropRipple: Double { didSet { put("backdropRipple", backdropRipple) } } // backdrop ripple strength
     @Published var lyricBackground: Int { didSet { put("lyricBackground", lyricBackground) } } // 0 dark, 1 album blur
     @Published var lyricScatter: Double { didSet { put("lyricScatter", lyricScatter) } }
     @Published var lyricOffset: Double  { didSet { put("lyricOffset", lyricOffset) } }       // seconds the lyrics run early
@@ -130,6 +135,8 @@ final class SettingsStore: ObservableObject {
         lockCardOnMist = Self.flag("lockCardOnMist", false); mistFog = Self.num("mistFog", 0.5)
         mistCamera = Self.num("mistCamera", 0.5); mistWeight = Self.num("mistWeight", 0.59)
         lockGlass = Self.int("lockGlass", 0); lensBend = Self.num("lensBend", 0.5)
+        lensWeight = Self.num("lensWeight", 0.5); lensFog = Self.num("lensFog", 0.5)
+        backdropMotion = Self.num("backdropMotion", 1.0); backdropBlur = Self.num("backdropBlur", 0.5); backdropRipple = Self.num("backdropRipple", 1.0)
         lyricBackground = Self.int("lyricBackground", 1)
         lyricOffset = Self.num("lyricOffset", 0.35); lyricScatter = Self.num("lyricScatter", 0.3)
         lyricColorMode = Self.int("lyricColorMode", 1)
