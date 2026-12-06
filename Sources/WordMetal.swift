@@ -370,7 +370,7 @@ struct WordOnScreen {
         base.barInk = SIMD4<Float>(Float(pose.defocus) * scale, 0, 0, 0)   // the zoom's defocus
         base.fx = SIMD4<Float>(grow.x, grow.y, shift.x * scale, shift.y * scale)
 
-        return effect.quads(base: base, art: art, pose: pose, scale: scale)
+        return effect.quads(base: base, art: art, scale: scale)
     }
 }
 

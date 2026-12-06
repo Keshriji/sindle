@@ -7,7 +7,7 @@ import MetalKit
 // (`fx`, `barInk`, `barText`, `stroke`, ...) — the same job Needle's Swift does before a draw. The shader is an
 // exact transcription; the driver curves here are approximations (Needle's per-effect builders are not yet recovered).
 
-enum WordEffect: Int, CaseIterable, Identifiable {
+enum WordEffect: Int {
     case chrome = 2
     case flythrough = 6
     case tunnel = 11
@@ -17,65 +17,32 @@ enum WordEffect: Int, CaseIterable, Identifiable {
     case waveform = 19
     case collage = 20
 
-    var id: Int { rawValue }
-
-    var title: String {
-        switch self {
-        case .chrome: return "Chrome"
-        case .flythrough: return "Flythrough"
-        case .tunnel: return "Tunnel"
-        case .spiral: return "Spiral"
-        case .globe: return "Globe"
-        case .zoom: return "Zoom"
-        case .waveform: return "Waveform"
-        case .collage: return "Collage"
-        }
-    }
-
-    var caption: String {
-        switch self {
-        case .chrome: return "Liquid metal that mirrors the room"
-        case .flythrough: return "The word, soft and flying past"
-        case .tunnel: return "Words wound round a tunnel"
-        case .spiral: return "A ribbon of words turning out"
-        case .globe: return "The word painted on a turning globe"
-        case .zoom: return "One huge word rushing in from the back"
-        case .waveform: return "The word riding a wave"
-        case .collage: return "Torn paper with the word on it"
-        }
-    }
-
-    /// The quads this effect wants for one word: the word itself, plus anything the fragment draws with it.
-    func quads(base: WordUniforms, art: WordRenderer.Entry, pose: BloomPose, scale: Float) -> [WordQuad] {
-        let t = Date().timeIntervalSinceReferenceDate
+    /// The quads this effect wants for one word: the word itself, plus anything the fragment draws behind it.
+    func quads(base: WordUniforms, art: WordRenderer.Entry, scale: Float) -> [WordQuad] {
+        let t = Date.timeIntervalSinceReferenceDate
         let w = base.halfSize.x * 2, h = base.halfSize.y * 2
         var u = base
         u.effect = SIMD4<Float>(Float(rawValue), Float(t), 0, 0)
+        var behind: [WordQuad] = []
 
         switch self {
         case .zoom:
-            // fx.xy = grow (zoom amount), fx.zw = offset; barInk.x = defocus (blur radius).
-            // Without these the shader's travel test fails and it returns the original (no effect).
+            // the word's own travel rides `fx`, its defocus `barInk.x`; without them the shader draws it plain
             u.fx = SIMD4<Float>(0.5, 0.3, 0.2, 0.1)
-            u.barInk = SIMD4<Float>(0.8, u.barInk.y, u.barInk.z, u.barInk.w)
-            return [WordQuad(texture: art.texture, uniforms: u)]
+            u.barInk.x = 0.8
 
         case .chrome:
             // tall: how deep the metal is, clock: the turning, lit: being sung, dark: the studio at night
             u.fx = SIMD4<Float>(1.0, Float(t * 0.12), 1, 0)
-            return [WordQuad(texture: art.texture, uniforms: u)]
 
         case .flythrough:
             // amount: how soft it flies, radius: how wide the five taps spread, in texels
-            let amount = 0.80 + 0.14 * Float(sin(t * 0.9))
-            let radius = 13 + 5 * Float(0.5 + 0.5 * sin(t * 0.7))
-            u.fx = SIMD4<Float>(amount, radius, 0, 0)
-            return [WordQuad(texture: art.texture, uniforms: u)]
+            u.fx = SIMD4<Float>(0.80 + 0.14 * Float(sin(t * 0.9)),
+                                13 + 5 * Float(0.5 + 0.5 * sin(t * 0.7)), 0, 0)
 
         case .tunnel:
-            // the wall's radius (about a sixth of the word, so half the tunnel shows), down it, round it
-            u.fx = SIMD4<Float>(max(w / 6, 24), 0.09, 0.03, 0)
-            return [WordQuad(texture: art.texture, uniforms: u)]
+            // the wall's radius (a third of the word, so half the tunnel shows), down it, round it
+            u.fx = SIMD4<Float>(max(w / 3, 60), 0.8, 0.5, 0)
 
         case .spiral:
             // the ribbon is drawn by the effect itself, on a quad over the whole screen; the word sits inside
@@ -87,32 +54,27 @@ enum WordEffect: Int, CaseIterable, Identifiable {
             ring.fx = SIMD4<Float>(2.5, 0, Float(t * 0.45), 2.4)
             ring.stroke = SIMD4<Float>(0, 2.5, 0, 6.0)
             ring.misc = SIMD4<Float>(0.55, base.misc.y * 0.85, 0, 0)
-            var word = u
-            word.effect = SIMD4<Float>(0, 0, 0, 0)
-            word.misc = SIMD4<Float>(base.misc.x, base.misc.y * 0.92, 0, 0)
-            return [WordQuad(texture: art.texture, uniforms: ring),
-                    WordQuad(texture: art.texture, uniforms: word)]
+            behind = [WordQuad(texture: art.texture, uniforms: ring)]
+            u.effect = .zero                                     // and the word itself, plain, on top of it
+            u.misc = SIMD4<Float>(base.misc.x, base.misc.y * 0.92, 0, 0)
 
         case .globe:
-            // full sphere visible: uv runs -1..1 centred on the front pole
+            // a full sphere, its front pole facing us: uv runs -1..1 from the middle
             let side = min(base.viewport.x, base.viewport.y) * 0.45
             u.halfSize = SIMD2<Float>(side, side)
             u.center = SIMD2<Float>(base.viewport.x * 0.5, base.viewport.y * 0.5)
             u.uvRect = SIMD4<Float>(-1, -1, 1, 1)
-            let spin = Float(t * 0.23)
-            u.barInk = SIMD4<Float>(0, 1, 0, 0)
-            u.barText = SIMD4<Float>(0.3, 0.6, 2.0, 0)   // longitude step, latitude step, eye
-            u.fx = SIMD4<Float>(0, 0, 1, 0)                  // place (camera), map the word
-            u.stroke = SIMD4<Float>(0, 0.10, 0, Float(spin) * 0.15)
-            return [WordQuad(texture: art.texture, uniforms: u)]
+            u.barInk = SIMD4<Float>(0, 1, 0, 0)                  // the axis, through the poles
+            u.barText = SIMD4<Float>(0.3, 0.6, 2.0, 0)           // longitude step, latitude step, eye
+            u.fx = SIMD4<Float>(0, 0, 1, 0)                      // place: the front pole
+            u.misc = SIMD4<Float>(0.55, base.misc.y, 0, 0)
+            u.stroke = SIMD4<Float>(0, 0.10, 0, Float(t * 0.23) * 0.15)   // stroke: the spin
 
         case .waveform:
             // the wave's three amplitudes ride `fx`, the bend its fourth; barText.y is where the bend is zero
-            let amp = 0.5 + 0.5 * sin(t * 0.5)
-            u.fx = SIMD4<Float>(5 + 3 * Float(amp), 4, 2, 6.0)
+            u.fx = SIMD4<Float>(Float(5 + 3 * (0.5 + 0.5 * sin(t * 0.5))), 4, 2, 6.0)
             u.barInk = SIMD4<Float>(Float(t * 0.6), Float(t * 0.9), Float(t * 1.3), 0)
             u.barText = SIMD4<Float>(0, base.center.x, 0, 0)
-            return [WordQuad(texture: art.texture, uniforms: u)]
 
         case .collage:
             // a torn scrap of paper the size of the word, a shadow under it, and the word cut into it
@@ -120,8 +82,9 @@ enum WordEffect: Int, CaseIterable, Identifiable {
             u.barInk = SIMD4<Float>(0.10, 0.095, 0.085, 0)          // the paper's colour
             u.fx = SIMD4<Float>(w * 0.49, h * 0.52, 9 * scale, 9 * scale)
             u.stroke = SIMD4<Float>(0, 6, 0, 3.7)                   // glow: the cast's blur, stroke: the seed
-            return [WordQuad(texture: art.texture, uniforms: u)]
         }
+
+        return behind + [WordQuad(texture: art.texture, uniforms: u)]
     }
 }
 
@@ -167,6 +130,7 @@ struct EffectWordStage: View {
         .onChange(of: lines) { _, new in words = BloomWords.build(new) }
     }
 
+    /// The word being sung, and the one leaving while it goes.
     private func onScreen() -> [WordOnScreen] {
         let pos: Double = livePosition()
         let cur: Int = BloomWords.current(words, at: pos)
@@ -176,11 +140,11 @@ struct EffectWordStage: View {
         if cur > 0, since < 0.28 {
             let w = words[cur - 1]
             out.append(WordOnScreen(w, font: font(w.text), now: calm(since: since, out: true),
-                                   past: calm(since: since, out: true), effect: effect))
+                                    past: calm(since: since, out: true), effect: effect))
         }
         let w = words[cur]
         out.append(WordOnScreen(w, font: font(w.text), now: calm(since: since, out: false),
-                               past: calm(since: since - 1.0 / 30, out: false), effect: effect))
+                                past: calm(since: since - 1.0 / 30, out: false), effect: effect))
         return out
     }
 
