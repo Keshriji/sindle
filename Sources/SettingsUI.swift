@@ -476,7 +476,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             card {
                 HStack(spacing: 14) {
-                    CachedCover(url: player.track?.artworkURL, cornerRadius: 10)
+                    CachedCover(url: player.track?.artworkURL)
                         .frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(player.track?.title ?? "Nothing playing").font(.system(size: 15, weight: .semibold)).lineLimit(1)

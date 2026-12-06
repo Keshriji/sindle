@@ -344,12 +344,12 @@ final class LockLyrics: ObservableObject {
             hitPanel?.present()
             let s = SettingsStore.shared
             layoutWatch = Publishers.MergeMany(
-                s.$lockStage.map { _ in () },
-                s.$lockPlayerScale.map { _ in () },
-                s.$lyricStyle.map { _ in () },
-                s.$lockHideCardOnFull.map { _ in () },
-                s.$lockCardOnFull.map { _ in () },
-                s.$lockCardOnMist.map { _ in () }
+                s.$lockStage.map { _ in () }.eraseToAnyPublisher(),
+                s.$lockPlayerScale.map { _ in () }.eraseToAnyPublisher(),
+                s.$lyricStyle.map { _ in () }.eraseToAnyPublisher(),
+                s.$lockHideCardOnFull.map { _ in () }.eraseToAnyPublisher(),
+                s.$lockCardOnFull.map { _ in () }.eraseToAnyPublisher(),
+                s.$lockCardOnMist.map { _ in () }.eraseToAnyPublisher()
             ).dropFirst().sink { [weak self] _ in
                 DispatchQueue.main.async { self?.hitPanel?.place(animated: false) }
             }
