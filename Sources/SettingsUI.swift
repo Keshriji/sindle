@@ -589,7 +589,17 @@ struct SettingsView: View {
             Tile(title: "Lens", caption: "The line in focus", preview: AnyView(LyricStylePreview(style: 2))),
             Tile(title: "Terminal", caption: "Typed out in green", preview: AnyView(LyricStylePreview(style: 3))),
             Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4))),
-            Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5)))
+            Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5))),
+            Tile(title: "Bloom", caption: "One enormous word in a warm room", preview: AnyView(LyricStylePreview(style: 6))),
+            Tile(title: "Chrome", caption: "Metallic word, mirrored", preview: AnyView(LyricStylePreview(style: 7))),
+            Tile(title: "Fly-through", caption: "Words fly in from the distance", preview: AnyView(LyricStylePreview(style: 8))),
+            Tile(title: "Tunnel", caption: "Words down a tunnel", preview: AnyView(LyricStylePreview(style: 9))),
+            Tile(title: "Spiral", caption: "A ribbon of words", preview: AnyView(LyricStylePreview(style: 10))),
+            Tile(title: "Globe", caption: "Words on a sphere", preview: AnyView(LyricStylePreview(style: 11))),
+            Tile(title: "Waveform", caption: "Words on a wave", preview: AnyView(LyricStylePreview(style: 12))),
+            Tile(title: "Collage", caption: "Torn paper scraps", preview: AnyView(LyricStylePreview(style: 13))),
+            Tile(title: "Lines", caption: "Plain karaoke lines", preview: AnyView(LyricStylePreview(style: 14))),
+            Tile(title: "Cover", caption: "The album cover is the stage", preview: AnyView(LyricStylePreview(style: 15)))
         ]
     }
 
@@ -718,6 +728,16 @@ struct SettingsView: View {
         case 1:  return "Big Words: the word being sung is huge, the one before it small above, the next one small and italic below, with a little picture beside words like \"lights\" or \"down\". Fills the lock screen."
         case 2:  return "Lens: the current line is sharp, the lines around it blur away."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
+        case 6:  return "Bloom: one enormous word in a warm, foggy room, the cover ghosted behind in sliced bands. Fills the lock screen."
+        case 7:  return "Chrome: the word as polished metal, mirrored below. Fills the lock screen."
+        case 8:  return "Fly-through: the word flies in from the distance. Fills the lock screen."
+        case 9:  return "Tunnel: words travel down a tunnel. Fills the lock screen."
+        case 10: return "Spiral: a ribbon of words. Fills the lock screen."
+        case 11: return "Globe: words on a spinning sphere. Fills the lock screen."
+        case 12: return "Waveform: words ride a wave. Fills the lock screen."
+        case 13: return "Collage: torn paper scraps. Fills the lock screen."
+        case 14: return "Lines: plain karaoke lines scrolling by. Fills the lock screen."
+        case 15: return "Cover: the album cover itself is the stage. Fills the lock screen."
         default: return "Aura: one huge word at a time on a turning 3D drum, over a dark heart ringed with the cover's colours. Fills the lock screen."
         }
     }

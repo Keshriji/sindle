@@ -153,7 +153,20 @@ struct LockScreenView: View {
 
     /// Aura and Stars take over the whole screen while the lyrics are showing.
     private func fullStage(_ mode: LockMode) -> Bool {
-        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5)
+        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5
+            || s.lyricStyle == 6 || (s.lyricStyle >= 7 && s.lyricStyle <= 13) || s.lyricStyle == 14 || s.lyricStyle == 15)
+    }
+
+    /// Live playback position in seconds, including the lyric offset.
+    private func livePos() -> Double {
+        guard let t = track else { return 0 }
+        return t.position + (t.isPlaying ? Date().timeIntervalSince(t.polledAt) : 0) + s.lyricOffset
+    }
+
+    private var currentLineText: String {
+        guard let i = lyrics.index(at: livePos()) else { return "" }
+        guard i >= 0, i < lyrics.lines.count else { return "" }
+        return lyrics.lines[i].s
     }
 
     /// The network wants a lighter, creamier tone than the huge words do: the cover colour mixed with white.
@@ -174,6 +187,27 @@ struct LockScreenView: View {
         if s.lyricStyle == 5 {
             MistStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
                 .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 6 {
+            BloomStage(lines: lyrics.lines, livePosition: livePos, size: m.size, colourFor: wordColour)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle >= 7 && s.lyricStyle <= 13 {
+            EffectWordStage(effect: wordEffect(for: s.lyricStyle), lines: lyrics.lines,
+                           livePosition: livePos, size: m.size, colourFor: wordColour)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 14 {
+            LockScreenLyrics(lyrics: lyrics, track: track, size: m.size, u: m.u, style: 0, tint: tint,
+                             colorMode: s.lyricColorMode,
+                             custom: Color(red: s.lyricR, green: s.lyricG, blue: s.lyricB),
+                             nextOn: s.lockNextLineOn, scatter: s.lyricScatter, burst: burst)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 15 {
+            ZStack {
+                AsyncImage(url: track?.artworkURL) { img in img.resizable().scaledToFill() } placeholder: { Color.black }
+                Text(currentLineText).font(.system(size: 3.6 * m.u, weight: .black, design: .rounded))
+                    .foregroundStyle(.white).shadow(radius: 1.2 * m.u)
+                    .multilineTextAlignment(.center).padding(2 * m.u)
+            }
+            .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle == 4 || s.lyricStyle == 1 {
             ZStack {
                 if s.constellationBehind {
@@ -192,12 +226,28 @@ struct LockScreenView: View {
         }
     }
 
+    private func wordEffect(for style: Int) -> WordEffect {
+        // map style index 7..13 to the word effects that exist
+        switch style {
+        case 7:  return .chrome
+        case 8:  return .flythrough
+        case 9:  return .tunnel
+        case 10: return .spiral
+        case 11: return .globe
+        case 12: return .waveform
+        case 13: return .collage
+        default: return .zoom
+        }
+    }
+
     @ViewBuilder
     private func backdrop(_ m: LockMetrics, _ mode: LockMode, _ full: Bool) -> some View {
         if full {
             Group {
                 if s.lyricStyle == 5 {
                     MistBackdrop(url: track?.artworkURL, tint: tint, audio: audio, amount: s.mistFog, lyrics: lyrics, track: track)
+                } else if s.lyricStyle == 6 {
+                    BloomBackdrop(url: track?.artworkURL, tint: tint, audio: audio, lines: lyrics.lines, livePosition: livePos)
                 } else if s.lyricStyle == 4 {
                     AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
                 } else if s.lyricStyle == 1 {
