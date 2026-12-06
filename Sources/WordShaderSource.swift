@@ -29,7 +29,7 @@ enum WordShader {
         WordOut out;
         out.position = float4(2.0 * p.x / max(u.viewport.x, 1.0) - 1.0,
                               1.0 - 2.0 * p.y / max(u.viewport.y, 1.0), 0, 1);
-        out.uv = mix(u.uvRect.xy, u.uvRect.zw, tex[id]);
+        out.uv = mix(u.uvRect.xy, u.uvRect.zw, tex);
         return out;
     }
 
