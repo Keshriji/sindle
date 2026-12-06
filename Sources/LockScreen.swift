@@ -257,6 +257,10 @@ struct LockScreenView: View {
                     RainBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
                 } else if s.lockScene == 3 {
                     TideBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                } else if s.lockScene == 4 {
+                    SilkBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                } else if s.lockScene == 5 {
+                    VeilBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
                 } else {
                     SmokyBackdrop(url: track?.artworkURL, audio: audio, tint: tint)
                 }

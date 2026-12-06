@@ -7,6 +7,8 @@ enum LiveScene: Int, CaseIterable {
     case aurora = 1
     case rain = 2
     case tide = 3
+    case silk = 4
+    case veil = 5
 
     var name: String {
         switch self {
@@ -14,6 +16,8 @@ enum LiveScene: Int, CaseIterable {
         case .aurora: return "Aurora"
         case .rain: return "Rain"
         case .tide: return "Tide"
+        case .silk: return "Silk"
+        case .veil: return "Veil"
         }
     }
 }
@@ -127,6 +131,75 @@ struct TideBackdrop: View {
                 }
                 .blendMode(.plusLighter)
                 Color.black.opacity(0.25)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+/// Silk: flowing ribbons that sway with the beat.
+struct SilkBackdrop: View {
+    let url: URL?
+    let tint: Color
+    let audio: AudioLevel
+
+    var body: some View {
+        TimelineView(.animation) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            let level = CGFloat(audio.level)
+            ZStack {
+                AsyncImage(url: url) { img in img.resizable().scaledToFill() }
+                    placeholder: { Color.black }
+                    .blur(radius: 22).brightness(-0.3)
+                Canvas { ctx, size in
+                    for r in 0..<7 {
+                        let fr = CGFloat(r)
+                        var path = Path()
+                        path.move(to: CGPoint(x: 0, y: size.height * 0.5))
+                        for x in stride(from: 0, through: size.width, by: 2) {
+                            let fx = CGFloat(x) / size.width
+                            let y = size.height * (0.25 + 0.12 * fr)
+                                + 40 * sin(fx * .pi * 2 + t * 0.4 + fr * 0.9) * (0.6 + 0.4 * level)
+                                + 18 * sin(fx * .pi * 5 + t * 0.9 + fr)
+                            path.addLine(to: CGPoint(x: x, y: y))
+                        }
+                        let hue = 0.05 + 0.12 * Double(r)
+                        ctx.stroke(path, with: .color(Color(hue: hue, saturation: 0.55, brightness: 0.8).opacity(0.45)), lineWidth: 22)
+                        ctx.stroke(path, with: .color(Color(hue: hue, saturation: 0.6, brightness: 0.95).opacity(0.8)), lineWidth: 3)
+                    }
+                }
+                .blendMode(.plusLighter)
+                Color.black.opacity(0.2)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// Veil: a soft fog that breathes with the music.
+struct VeilBackdrop: View {
+    let url: URL?
+    let tint: Color
+    let audio: AudioLevel
+
+    var body: some View {
+        TimelineView(.animation) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            let level = CGFloat(audio.level)
+            ZStack {
+                AsyncImage(url: url) { img in img.resizable().scaledToFill() }
+                    placeholder: { Color.black }
+                    .blur(radius: 30).brightness(-0.2)
+                ForEach(0..<3, id: \.self) { i in
+                    let fi = CGFloat(i)
+                    RadialGradient(colors: [Color.white.opacity(0.18 + 0.12 * level), .clear],
+                                   center: .center, startRadius: 0,
+                                   endRadius: 220 + 80 * level)
+                        .frame(width: 500, height: 500)
+                        .offset(x: 120 * sin(t * 0.2 + fi * 2.1),
+                                y: 80 * cos(t * 0.17 + fi * 1.7))
+                        .blendMode(.screen)
+                }
+                Color.black.opacity(0.35)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
