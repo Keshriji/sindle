@@ -133,22 +133,52 @@ struct EffectWordStage: View {
     }
 
     /// The word being sung, and the one leaving while it goes.
+    ///
+    /// The first quarter second of each line is drawn nine times, each sample a little further back in time and
+    /// faded, which is the short smear Needle's `LyricsEngine.render` puts on a line as it arrives: nine layout
+    /// passes 0.03 s apart (0.05 s on style 2), every one of them at 0.283 of full weight. After that window a
+    /// line is a single pass at full weight.
     private func onScreen() -> [WordOnScreen] {
         let pos: Double = livePosition()
         let cur: Int = BloomWords.current(words, at: pos)
         guard cur >= 0 else { return [] }
-        let since: Double = max(0, pos - words[cur].start)
+
+        // Needle runs the smear on a word as it starts: `render` asks for nine samples while the word is
+        // younger than 0.26 s, and `draws` builds each from `1 - since / 0.1`.
+        let sinceWord: Double = max(0, pos - words[cur].start)
+        let entering: Bool = sinceWord < 0.26
+        let samples: Int = entering ? 9 : 1
+        let lead: Double = 0.03
+        let driftStep: Double = lead / Double(samples)
+
         var out: [WordOnScreen] = []
-        if cur > 0, since < 0.28 {
-            let w = words[cur - 1]
-            out.append(WordOnScreen(w, font: font(w.text), now: calm(since: since, out: true),
-                                    past: calm(since: since, out: true), effect: effect))
+        for i in 0..<samples {
+            let when: Double = pos - driftStep * Double(i)
+            let at: Int = BloomWords.current(words, at: when)
+            guard at >= 0 else { continue }
+            let since: Double = max(0, when - words[at].start)
+            // the leaving word only once, on the newest sample
+            if i == 0, at > 0, since < 0.28 {
+                let gone = words[at - 1]
+                var pose = calm(since: since, out: true)
+                pose.alpha *= Double(Self.trailWeight)
+                out.append(WordOnScreen(gone, font: font(gone.text), now: pose, past: pose, effect: effect))
+            }
+            let w = words[at]
+            // how fully Needle says this word is on screen (`WordClock.shown`), and its 0.1 s arrival
+            let shown: Double = BloomWords.shown(words, at: when, at)
+            let arrival: Double = min(1, max(0, since / 0.1))
+            guard shown > 0.002, arrival > 0.002 else { continue }
+            var pose = calm(since: since, out: false)
+            pose.alpha *= Double(Self.trailWeight) * shown * arrival
+            out.append(WordOnScreen(w, font: font(w.text), now: pose,
+                                    past: calm(since: since - 1.0 / 30, out: false), effect: effect))
         }
-        let w = words[cur]
-        out.append(WordOnScreen(w, font: font(w.text), now: calm(since: since, out: false),
-                                past: calm(since: since - 1.0 / 30, out: false), effect: effect))
         return out
     }
+
+    /// What each of the entering samples is worth: 0.28315 in the binary (`0x3e90f644`), one full word otherwise.
+    private static let trailWeight: Float = 0x1.90f644p-2
 
     /// A plain fade in and out: these effects do their own moving, so the word only has to arrive.
     private func calm(since: Double, out: Bool) -> BloomPose {
@@ -158,9 +188,11 @@ struct EffectWordStage: View {
                          alpha: (0.92 * pow(k, out ? 1.4 : 1)) * (0.75 + 0.25 * level))
     }
 
-    /// As wide as the room allows without the last letter being cut off, and never enormous.
+    /// As big as Needle's `layoutZoom` allows: a quarter of the screen tall, and 0.78 of its width for the
+    /// word's own run, whichever is smaller. (The binary holds those two numbers: `height * 0.25`, and
+    /// `width * 0.78` over the word's width at size one.)
     private func font(_ text: String) -> CGFloat {
         let chars: CGFloat = CGFloat(max(text.count, 2))
-        return min(size.height * 0.18, size.width * 0.92 / (chars * 0.52))
+        return min(size.height * 0.25, size.width * 0.78 / (chars * 0.52))
     }
 }

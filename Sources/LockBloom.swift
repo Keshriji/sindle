@@ -65,6 +65,35 @@ enum BloomWords {
         return answer
     }
 
+    /// Where a word stops being sung: the moment the next one starts, or a beat later on the last word.
+    static func end(_ words: [BloomWord], _ i: Int) -> Double {
+        guard i >= 0, i < words.count else { return 0 }
+        return i + 1 < words.count ? words[i + 1].start : words[i].start + 0.9
+    }
+
+    /// Needle's `WordClock.shown`: how fully a word is on screen at `pos`, as the binary computes it.
+    ///
+    /// The word being sung is 1 for its whole life — and, when the next word is more than 1.8 s away, it
+    /// lingers 0.7 s past its end and then goes over 0.35 s. A word already sung is 1 as well, so a line
+    /// stacks up behind the one being sung, except when a long instrumental gap came before the current
+    /// word: then the word just before it has already left. Words still to come are 0.
+    static func shown(_ words: [BloomWord], at pos: Double, _ i: Int) -> Double {
+        guard i >= 0, i < words.count else { return 0 }
+        let cur: Int = current(words, at: pos)
+        guard cur >= 0 else { return 0 }
+        let e: Double = end(words, i)
+        if i == cur {
+            if i + 1 < words.count, words[i + 1].start - e <= 1.8 { return 1 }
+            let x: Double = ((pos - e) - 0.7) / 0.35
+            return x <= 0 ? 1 : 1 - min(x, 1)
+        }
+        if i < cur {
+            guard i == cur - 1, cur > 0 else { return 1 }
+            return words[cur].start - end(words, cur - 1) > 1.8 ? 0 : 1
+        }
+        return 0
+    }
+
     /// How fresh the last word change is, 1 right at the change falling to 0 over `window`. The room's fog
     /// wipe and the cover's smear are both driven by this.
     static func wipe(_ words: [BloomWord], at pos: Double, window: Double = 0.9) -> Double {
