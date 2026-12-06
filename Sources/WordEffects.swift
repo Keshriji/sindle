@@ -1,21 +1,20 @@
 import SwiftUI
 import MetalKit
 
-// The eight effects in Needle's word shader.
+// The eight independently implemented word treatments available in Spindle.
 //
-// The fragment maths lives in WordShaderSource.swift. This file only decides, per effect, which uniforms to fill
-// (`fx`, `barInk`, `barText`, `stroke`, ...) — the same job Needle's Swift does before a draw. The shader is an
-// exact transcription; the driver curves here are approximations (Needle's per-effect builders are not yet recovered).
+// WordShaderSource.swift contains the material and projection math; this view supplies each style's uniforms and
+// places surrounding words in the playhead-driven layouts.
 
 enum WordEffect: Int, CaseIterable, Identifiable, Equatable {
-    case chrome = 2
-    case flythrough = 6
-    case tunnel = 11
-    case spiral = 12
-    case globe = 13
-    case zoom = 15
-    case waveform = 19
-    case collage = 20
+    case chrome = 0
+    case flythrough = 1
+    case tunnel = 2
+    case spiral = 3
+    case globe = 4
+    case zoom = 5
+    case waveform = 6
+    case collage = 7
 
     var id: Int { rawValue }
 
@@ -108,16 +107,10 @@ enum WordEffect: Int, CaseIterable, Identifiable, Equatable {
                     WordQuad(texture: art.texture, uniforms: word)]
 
         case .globe:
-            // Project the lyric around a sphere and rotate its facing meridian over time.
-            let side = min(base.viewport.x, base.viewport.y) * 0.45
-            u.halfSize = SIMD2<Float>(side, side)
-            u.center = SIMD2<Float>(base.viewport.x * 0.5, base.viewport.y * 0.5)
-            u.uvRect = SIMD4<Float>(-1, -1, 1, 1)
+            // Rotate the shared longitude gently; Globe's neighboring tokens are laid out in bowed rows below.
             let spin = t * 0.42 + pose.turn * 0.35
-            u.barInk = SIMD4<Float>(0, 1, 0, 0)
-            u.barText = SIMD4<Float>(0.3, 0.6, 2.0, 0)   // longitude step, latitude step, eye
-            u.fx = SIMD4<Float>(Float(sin(spin)), 0, Float(cos(spin)), 0)
-            u.stroke = SIMD4<Float>(0, 0.10, 0, Float(0.015 * sin(t * 0.3)))
+            u.fx = SIMD4<Float>(Float(sin(spin)), Float(cos(spin)), 0, 0)
+            u.stroke = SIMD4<Float>(0, 0.10, 0, 0)
             return [WordQuad(texture: art.texture, uniforms: u)]
 
         case .waveform:
@@ -171,6 +164,23 @@ struct EffectWordStage: View {
                         .font(.system(size: size.height * 0.032, weight: .medium))
                         .foregroundStyle(.white.opacity(0.7))
                 } else if cur >= 0 {
+                    if effect == .globe {
+                        Circle()
+                            .fill(RadialGradient(colors: [.white.opacity(0.055), .clear],
+                                                 center: .center, startRadius: size.height * 0.08,
+                                                 endRadius: size.height * 0.24))
+                            .overlay {
+                                Circle().stroke(
+                                    AngularGradient(colors: [.white.opacity(0.12), .white.opacity(0.58),
+                                                             .white.opacity(0.18), .white.opacity(0.42),
+                                                             .white.opacity(0.12)], center: .center),
+                                    lineWidth: max(1, size.height * 0.0025))
+                            }
+                            .frame(width: min(size.width * 0.92, size.height * 0.48),
+                                   height: min(size.width * 0.92, size.height * 0.48))
+                            .blendMode(.screen)
+                            .allowsHitTesting(false)
+                    }
                     MetalWords(size: size, colourFor: colourFor, words: onScreen)
                         .allowsHitTesting(false)
                 }
@@ -187,6 +197,7 @@ struct EffectWordStage: View {
         guard cur >= 0 else { return [] }
         if effect == .flythrough { return flythroughStack(at: pos, current: cur) }
         if effect == .tunnel { return tunnelRing(current: cur) }
+        if effect == .globe { return globeRows(current: cur) }
 
         let since: Double = max(0, pos - words[cur].start)
         var out: [WordOnScreen] = []
@@ -200,6 +211,31 @@ struct EffectWordStage: View {
         let past = calm(since: since - 1.0 / 30, out: false)
         out.append(WordOnScreen(w, font: font(w.text), now: now, past: past, effect: effect))
         return out
+    }
+
+    /// Place nearby tokens in three bowed rows so their words read as one curved, rotating globe.
+    private func globeRows(current cur: Int) -> [WordOnScreen] {
+        let width = Double(size.width)
+        let height = Double(size.height)
+        return (-7...7).compactMap { offset in
+            let index = cur + offset
+            guard words.indices.contains(index) else { return nil }
+            let row = Int(floor(Double(offset + 2) / 5.0))
+            let column = offset - row * 5
+            let longitude = Double(column) / 2.6
+            let depth = sqrt(max(0, 1 - longitude * longitude))
+            let curve = -Double(row) * height * 0.075 * longitude * longitude
+            let pose = BloomPose(scale: 0.62 + 0.25 * depth,
+                                 turn: longitude * 0.12,
+                                 dx: longitude * width * 0.37,
+                                 dy: Double(row) * height * 0.09 + curve,
+                                 defocus: (1 - depth) * 0.12,
+                                 alpha: (row == 0 ? 0.96 : 0.68) * (0.68 + 0.32 * depth))
+            let word = words[index]
+            let pointSize = min(size.height * 0.064,
+                                size.width * 0.12 / (CGFloat(max(word.text.count, 2)) * 0.52))
+            return WordOnScreen(word, font: pointSize, now: pose, past: pose, effect: effect)
+        }
     }
 
     /// The reference Flythrough stacks two dim words above the playhead and brings the next word toward
