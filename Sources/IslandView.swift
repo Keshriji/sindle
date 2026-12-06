@@ -55,7 +55,8 @@ struct IslandView: View {
         if open { return expanded ? 720 : 420 }
         let n = IslandPanel.notchWidth                    // wings sit either side of the camera housing
         if let t = status.toast { return n + (t.battery != nil || t.level != nil ? 130 : 230) }
-        return player.track == nil ? n : n + 110
+        let heartExtra: CGFloat = settings.leftButton == 0 ? 18 : 0
+        return player.track == nil ? n : n + 110 + heartExtra
     }
     // Hovering never makes the island taller: it only stretches sideways, so nothing hangs below the menu bar.
     private var h: CGFloat { open ? (expanded ? 244 : 152) : 34 }
@@ -65,6 +66,7 @@ struct IslandView: View {
                                bottomTrailingRadius: radius, topTrailingRadius: settings.floatingIsland ? radius : 0)
     }
     private var spring: Animation { .spring(response: 0.42 / settings.animSpeed, dampingFraction: 0.74) }
+    private var floatDrop: CGFloat { settings.floatingIsland ? CGFloat(settings.floatingHeight) : 0 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -97,7 +99,7 @@ struct IslandView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .offset(y: settings.floatingIsland ? 10 : 0)
+            .offset(y: floatDrop)
             .scaleEffect(settings.islandScale, anchor: .top)
             .opacity(settings.hideWhenIdle && player.track == nil && status.toast == nil && !open ? 0.0 : 1.0)
             .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
@@ -133,7 +135,8 @@ struct IslandView: View {
                 scheduleHoverOpen()
             }
             .onTapGesture {
-                if settings.openOnClick && !open { openIsland() }
+                // Clicking the closed island always opens it, even when nothing is playing yet.
+                if !open { openIsland() }
             }
             .gesture(DragGesture(minimumDistance: 24).onEnded { v in
                 guard open else { return }
@@ -173,7 +176,7 @@ struct IslandView: View {
 
     /// How big the island is on screen right now; the window is resized to match.
     private var panelSize: CGSize {
-        CGSize(width: w * settings.islandScale, height: (h + (settings.floatingIsland ? 10 : 0)) * settings.islandScale)
+        CGSize(width: w * settings.islandScale, height: (h + floatDrop) * settings.islandScale)
     }
 
     // MARK: keep the island from hanging open
@@ -182,10 +185,11 @@ struct IslandView: View {
 
     /// Where the island currently is on screen, in the bottom-left coordinates NSEvent reports.
     private var islandOnScreen: CGRect? {
-        guard let f = NSScreen.main?.frame else { return nil }
+        guard let panel = IslandPanel.current else { return nil }
+        let f = panel.frame
         let width = w * settings.islandScale
         let height = h * settings.islandScale
-        let top = f.maxY - (settings.floatingIsland ? 10 : 0)
+        let top = f.maxY - floatDrop * settings.islandScale
         return CGRect(x: f.midX - width / 2, y: top - height, width: width, height: height)
     }
 
@@ -225,7 +229,7 @@ struct IslandView: View {
     private func openIsland() {
         let big = settings.bigIsland
         let k = settings.islandScale
-        IslandPanel.current?.fit(width: (big ? 720 : 420) * k, height: ((big ? 244 : 152) + (settings.floatingIsland ? 10 : 0)) * k)
+        IslandPanel.current?.fit(width: (big ? 720 : 420) * k, height: ((big ? 244 : 152) + floatDrop) * k)
         DispatchQueue.main.async { withAnimation(spring) { open = true } }
     }
 
@@ -298,8 +302,7 @@ struct IslandView: View {
             if settings.turntable {
                 TurntableView(url: t.artworkURL, size: size, playing: t.isPlaying)
             } else {
-                AsyncImage(url: t.artworkURL) { $0.resizable().scaledToFill() }
-                    placeholder: { Color.gray.opacity(0.3).overlay(reel(size * 0.5)) }
+                CachedCover(url: t.artworkURL, maxSide: 500)
                     .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.18))
             }
         }
@@ -416,12 +419,32 @@ struct IslandView: View {
             ZStack {
                 controls(t, spacing: 36)
                 HStack {
+                    leftButtonView(t)
                     Spacer()
                     Button { withAnimation(spring) { expanded = true } } label: {
                         Image(systemName: "laptopcomputer").font(.system(size: 15)).foregroundStyle(.white.opacity(0.75))
                     }.buttonStyle(PressScale())
                 }
             }
+        }
+    }
+
+    /// Island > Player > Left Button: Heart (like), Expand, Mirror, or None.
+    @ViewBuilder
+    private func leftButtonView(_ t: Track) -> some View {
+        switch settings.leftButton {
+        case 0:
+            if !t.source.isEmpty { LikeButton(diary: tools.diary, track: t, player: player) }
+        case 1:
+            Button { withAnimation(spring) { expanded = true } } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 12)).foregroundStyle(.white.opacity(0.75))
+            }.buttonStyle(PressScale())
+        case 2:
+            Button { withAnimation(spring) { cardPage = 2 } } label: {
+                Image(systemName: "web.camera").font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
+            }.buttonStyle(PressScale())
+        default:
+            EmptyView()
         }
     }
 
@@ -504,7 +527,7 @@ struct IslandView: View {
             }
             HStack(spacing: 22) {
                 controls(t, spacing: 24)
-                LikeButton(diary: tools.diary, track: t)
+                if settings.leftButton == 0 { LikeButton(diary: tools.diary, track: t, player: player) }
             }
             .padding(.leading, 80)
             progressRow(t)
@@ -625,7 +648,7 @@ struct IslandView: View {
     /// Album cover cut like a little record, so the left of the notch turns while the music plays.
     private func disc(_ t: Track, _ size: CGFloat) -> some View {
         ZStack {
-            AsyncImage(url: t.artworkURL) { $0.resizable().scaledToFill() } placeholder: { Color.gray.opacity(0.3) }
+            CachedCover(url: t.artworkURL, maxSide: 300)
                 .frame(width: size, height: size).clipShape(Circle())
             Circle().fill(.black).frame(width: size * 0.18)      // spindle hole
         }
@@ -664,6 +687,10 @@ struct IslandView: View {
         // used to show up as stray text beside the bars.
         HStack(spacing: 0) {
             CDDisc(url: t.artworkURL, size: 26, playing: t.isPlaying)
+            if settings.leftButton == 0 && !t.source.isEmpty {
+                LikeButton(diary: tools.diary, track: t, player: player)
+                    .padding(.leading, 8)
+            }
             Spacer(minLength: 8)
             if settings.eqOn {
                 EqualizerBars(audio: audio, playing: t.isPlaying, count: settings.eqBars, rainbow: settings.eqColorMode == 1, gain: settings.eqSensitivity)

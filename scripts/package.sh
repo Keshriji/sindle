@@ -39,6 +39,22 @@ printf 'APPL????' > "$APP/Contents/PkgInfo"
 # The browser extension travels inside the app so Settings can open it in Finder.
 cp -R Extension "$APP/Contents/Resources/Extension"
 
+# Build AppIcon.icns from the 1024x1024 master PNG with Apple's own tools (before signing).
+if [ -f Resources/AppIcon.png ]; then
+  echo "==> Building AppIcon.icns"
+  ICONSET="build/AppIcon.iconset"
+  rm -rf "$ICONSET"
+  mkdir -p "$ICONSET"
+  for spec in "16 icon_16x16.png" "32 icon_16x16@2x.png" "32 icon_32x32.png" "64 icon_32x32@2x.png" \
+              "128 icon_128x128.png" "256 icon_128x128@2x.png" "256 icon_256x256.png" "512 icon_256x256@2x.png" \
+              "512 icon_512x512.png" "1024 icon_512x512@2x.png"; do
+    px="${spec%% *}"
+    name="${spec#* }"
+    sips -z "$px" "$px" Resources/AppIcon.png --out "$ICONSET/$name" >/dev/null
+  done
+  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+fi
+
 echo "==> Signing"
 SIGN_ID="${SPINDLE_SIGN_IDENTITY:--}"
 SIGN_KIND="adhoc"

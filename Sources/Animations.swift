@@ -72,7 +72,7 @@ struct CDDisc: View {
             let angle = playing ? (tl.date.timeIntervalSinceReferenceDate * 150).truncatingRemainder(dividingBy: 360) : 0
             ZStack {
                 ZStack {
-                    AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.gray.opacity(0.4) }
+                    CachedCover(url: url, maxSide: 300)
                         .frame(width: size, height: size).clipShape(Circle())
                     Circle().fill(.black).frame(width: size * 0.22)
                     Circle().stroke(.white.opacity(0.45), lineWidth: 0.6).frame(width: size * 0.22)
@@ -114,8 +114,7 @@ struct TurntableView: View {
                 ForEach([0.82, 0.7, 0.58], id: \.self) { f in
                     Circle().stroke(.white.opacity(0.08), lineWidth: 1).frame(width: size * f, height: size * f)
                 }
-                AsyncImage(url: url) { $0.resizable().scaledToFill() }
-                    placeholder: { Color.gray.opacity(0.4) }
+                CachedCover(url: url, maxSide: 300)
                     .frame(width: size * 0.36, height: size * 0.36).clipShape(Circle())
                 Circle().fill(.black).frame(width: size * 0.05, height: size * 0.05)
             }

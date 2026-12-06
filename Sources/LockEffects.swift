@@ -16,15 +16,19 @@ final class SoftCover: ObservableObject {
     private var loaded: URL?
 
     func load(_ url: URL?) async {
-        guard let url else { return }
+        guard let url else {
+            await MainActor.run { self.loaded = nil; self.far = nil; self.near = nil }
+            return
+        }
         let already: Bool = await MainActor.run { self.loaded == url }
         if already { return }
-        guard let (data, _) = try? await URLSession.shared.data(from: url) else { return }
+        guard let img = await CoverLoader.image(for: url, maxSide: 600) else { return }
+        let far = Self.shrink(img, to: 24)
+        let near = Self.shrink(img, to: 96)
         await MainActor.run {
-            guard let img = NSImage(data: data) else { return }
             self.loaded = url
-            self.far = Self.shrink(img, to: 24)
-            self.near = Self.shrink(img, to: 96)
+            self.far = far
+            self.near = near
         }
     }
 
@@ -588,12 +592,15 @@ struct GlowRim: View {
     let power: Double
     let t: Double
     let thick: CGFloat
+    var notchWidth: CGFloat? = nil
+    var notchDepth: CGFloat? = nil
 
     private var notchW: CGFloat {
+        if let notchWidth { return notchWidth }
         guard let screen = NSScreen.main, screen.auxiliaryTopLeftArea != nil else { return 0 }
-        return IslandPanel.notchWidth
+        return ScreenResolver.notchWidth(on: screen)
     }
-    private var notchD: CGFloat { NSScreen.main?.safeAreaInsets.top ?? 0 }
+    private var notchD: CGFloat { notchDepth ?? (NSScreen.main?.safeAreaInsets.top ?? 0) }
 
     var body: some View {
         let shape = ScreenOutline(notchWidth: notchW, notchDepth: notchD, corner: 12)

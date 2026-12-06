@@ -66,7 +66,8 @@ enum WaterPainter {
         return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
     }
 
-    static func paint(_ ctx: inout GraphicsContext, size: CGSize, img: NSImage, t: Double, level: Double, rings: [RippleBook.Ring]) {
+    static func paint(_ ctx: inout GraphicsContext, size: CGSize, img: NSImage, t: Double, level: Double,
+                      rings: [RippleBook.Ring], rippleStrength: Double = 1.0, flow: Double = 1.0) {
         let art = ctx.resolve(Image(nsImage: img))
         let rect: CGRect = fillRect(img.size, size, zoom: 1.10 + 0.012 * CGFloat(level))
 
@@ -75,7 +76,7 @@ enum WaterPainter {
         // makes the picture shimmer the way a pool does.
         let strips: Int = 72
         let stripH: CGFloat = size.height / CGFloat(strips)
-        let amp: CGFloat = size.width * CGFloat(0.006 + 0.004 * level)
+        let amp: CGFloat = size.width * CGFloat((0.006 + 0.004 * level) * flow)
         for pass in 0..<2 {
             let dir: Double = pass == 0 ? 1.0 : -1.0
             for i in 0..<strips {
@@ -93,6 +94,7 @@ enum WaterPainter {
 
         // 2. Ripples: a ring-shaped window that shows the cover slightly magnified, like a lens of water, with a thin
         // bright rim. Each ring widens, thins and fades over six seconds. They are drawn flattened (a pool seen at an angle).
+        guard rippleStrength > 0.02 else { return }
         for r in rings {
             let age: Double = t - r.born
             let p: Double = min(max(age / 6.0, 0), 1)
@@ -104,10 +106,10 @@ enum WaterPainter {
             let oval = CGRect(x: cx - rad, y: cy - rad * 0.6, width: rad * 2, height: rad * 1.2)
             let thick: CGFloat = size.width * 0.03 * CGFloat(1.0 - 0.4 * p)
             let band: Path = Path(ellipseIn: oval).strokedPath(StrokeStyle(lineWidth: thick))
-            let zoom: CGFloat = 1.0 + 0.07 * CGFloat(a)
+            let zoom: CGFloat = 1.0 + 0.07 * CGFloat(a * rippleStrength)
             var lens = ctx
             lens.clip(to: band)
-            lens.opacity = a
+            lens.opacity = min(1.0, a * rippleStrength)
             lens.translateBy(x: cx, y: cy)
             lens.scaleBy(x: zoom, y: zoom)
             lens.translateBy(x: -cx, y: -cy)
@@ -115,7 +117,7 @@ enum WaterPainter {
 
             var shine = ctx
             shine.blendMode = .plusLighter
-            shine.stroke(Path(ellipseIn: oval), with: .color(.white.opacity(0.30 * a)), lineWidth: 1.4)
+            shine.stroke(Path(ellipseIn: oval), with: .color(.white.opacity(min(0.8, 0.30 * a * rippleStrength))), lineWidth: 1.4)
             shine.stroke(Path(ellipseIn: oval.insetBy(dx: thick * 0.5, dy: thick * 0.3)),
                          with: .color(.white.opacity(0.10 * a)), lineWidth: thick * 0.5)
         }
@@ -144,6 +146,7 @@ struct WaterBackdrop: View {
     let url: URL?
     let tint: Color
     let audio: AudioLevel
+    @ObservedObject private var s = SettingsStore.shared
     @StateObject private var cover = HiResCover()
     @State private var book = RippleBook()
 
@@ -160,7 +163,8 @@ struct WaterBackdrop: View {
                     Color.black
                     if let img = cover.image {
                         Canvas { ctx, size in
-                            WaterPainter.paint(&ctx, size: size, img: img, t: t, level: level, rings: book.rings)
+                            WaterPainter.paint(&ctx, size: size, img: img, t: t, level: level, rings: book.rings,
+                                               rippleStrength: s.waterRipple, flow: s.waterFlow)
                         }
                     } else {
                         tint.opacity(0.35)

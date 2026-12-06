@@ -47,7 +47,7 @@ struct BigWordsBackdrop: View {
         GeometryReader { g in
             ZStack {
                 Color.black
-                AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                CachedCover(url: url, maxSide: 1400, fade: 0.8, placeholderOpacity: 0.0)
                     .frame(width: g.size.width, height: g.size.height)
                     .clipped()
                     .blur(radius: 2)

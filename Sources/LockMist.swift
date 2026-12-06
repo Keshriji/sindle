@@ -133,18 +133,16 @@ final class HiResCover: ObservableObject {
     private var loaded: URL?
 
     func load(_ url: URL?) async {
-        guard let url else { return }
+        guard let url else {
+            await MainActor.run { self.loaded = nil; self.image = nil }
+            return
+        }
         let already: Bool = await MainActor.run { self.loaded == url }
         if already { return }
-        let better: URL = Self.upgraded(url)
-        var data: Data? = nil
-        if let got = try? await URLSession.shared.data(from: better) { data = got.0 }
-        if data == nil, better != url, let got = try? await URLSession.shared.data(from: url) { data = got.0 }
-        guard let bytes = data, let img = NSImage(data: bytes) else { return }
-        let out: NSImage = Self.limit(img, side: 1400)
+        guard let img = await CoverLoader.image(for: url, maxSide: 1400) else { return }
         await MainActor.run {
             self.loaded = url
-            self.image = out
+            self.image = img
         }
     }
 

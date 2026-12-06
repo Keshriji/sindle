@@ -8,13 +8,13 @@ struct WelcomeView: View {
 
     private let pages: [(icon: String, title: String, body: String)] = [
         ("capsule.portrait", "Your notch, alive",
-         "Now playing turns the cover into a spinning record, with a live equalizer on the right."),
-        ("text.quote", "Lyrics everywhere",
-         "Five lyric styles on the lock screen and the desktop, with the next line always ready."),
-        ("light.max", "Glow, mirror, tools",
-         "Beat Glow lights the screen edges. The mirror uses the camera. Tray, notes, tasks, calendar and mini apps live in the island."),
-        ("slider.horizontal.3", "Make it yours",
-         "Shape, glass, colours, motion, clock digits and key sounds are all in Settings.")
+         "Spotify and Apple Music turn your notch into a spinning record or liquid-glass player, with a live equalizer."),
+        ("lock.fill", "The lock screen, in your music",
+         "Play, pause and skip under seven clock faces, with the cover, its colours and Beat Glow around the screen."),
+        ("text.quote", "Every word, on time",
+         "Seventeen lyric styles — Stars, Mist, Lens, Bloom, Water, Chrome, Tunnel and more — on the lock screen and desktop."),
+        ("sparkles", "Make it yours",
+         "Live album wallpapers, desktop turntables, keyboard sounds, Face Unlock and every colour in Settings.")
     ]
 
     var body: some View {

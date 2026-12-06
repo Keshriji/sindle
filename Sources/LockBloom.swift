@@ -239,8 +239,13 @@ final class BloomArt: ObservableObject {
     private var loaded: URL?
 
     func load(_ url: URL?) async {
-        guard let url, loaded != url else { return }
-        guard let (data, _) = try? await URLSession.shared.data(from: url), let img = NSImage(data: data) else { return }
+        guard let url else {
+            await MainActor.run { self.loaded = nil; self.far = nil }
+            return
+        }
+        let already: Bool = await MainActor.run { self.loaded == url }
+        if already { return }
+        guard let img = await CoverLoader.image(for: url, maxSide: 512) else { return }
         let small: NSImage = Self.shrink(img, to: 256)
         await MainActor.run {
             self.loaded = url

@@ -17,12 +17,18 @@ struct VisualEffectView: NSViewRepresentable {
     func updateNSView(_ v: NSVisualEffectView, context: Context) { v.material = material }
 }
 
+final class SettingsRouter: ObservableObject {
+    @Published var pane: Pane = .nowPlaying
+}
+
 enum SettingsWindow {
     private static var win: NSWindow?
+    static let router = SettingsRouter()
 
-    static func show(player: NowPlaying, preview: @escaping () -> Void) {
+    static func show(player: NowPlaying, lock: LockLyrics, tools: Tools, pane: Pane? = nil) {
+        if let pane { router.pane = pane }
         if win == nil {
-            let host = NSHostingController(rootView: SettingsView(player: player, preview: preview))
+            let host = NSHostingController(rootView: SettingsView(player: player, lock: lock, tools: tools))
             host.sizingOptions = []
             let w = NSWindow(contentViewController: host)
             w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
@@ -33,12 +39,23 @@ enum SettingsWindow {
             w.hasShadow = true
             w.isMovableByWindowBackground = true
             w.isReleasedWhenClosed = false
-            w.setContentSize(NSSize(width: 920, height: 640))
+            w.setContentSize(NSSize(width: 960, height: 660))
+            w.minSize = NSSize(width: 960, height: 660)
             w.center()
             win = w
         }
         NSApp.activate(ignoringOtherApps: true)
         win?.makeKeyAndOrderFront(nil)
+    }
+
+    /// While the lock-screen preview is up, keep Settings above it so sliders can be tried live.
+    static func setPreviewRaised(_ on: Bool) {
+        guard let win else { return }
+        win.level = on ? .modalPanel : .normal
+        if on {
+            NSApp.activate(ignoringOtherApps: true)
+            win.makeKeyAndOrderFront(nil)
+        }
     }
 }
 
@@ -64,17 +81,17 @@ enum Pane: String, CaseIterable, Identifiable {
     var keywords: String {
         switch self {
         case .nowPlaying: return "music spotify apple music safari chrome browser player cover"
-        case .island: return "notch island shape floating glass hover click dashboard pages weather calendar timer notes tasks popups volume brightness charging focus"
-        case .lockScreen: return "lock screen record cover card controls darkening title vinyl lens preview"
-        case .desktop: return "desktop widget turntable sleeve aura lyrics card"
-        case .lyrics: return "lyrics constellation big words lens terminal aura colour color background timing"
+        case .island: return "notch island shape floating height on top display monitor glass hover click heart like left button dashboard pages weather calendar timer notes tasks popups volume brightness charging focus"
+        case .lockScreen: return "lock screen clock rounded classic light serif mono tall weekday glass opacity no card frosted liquid dark size record cover controls darkening title vinyl preview"
+        case .desktop: return "desktop widget turntable sleeve aura lyrics card full screen live wallpaper kaleidoscope ink bloom black hole rain vinyl snow koi aurora waveform starfield display"
+        case .lyrics: return "lyrics constellation stars big words lens terminal aura mist bloom water wave chrome flythrough tunnel spiral globe zoom waveform collage colour color background white black live timing"
         case .sound: return "equalizer bars volume brightness edge sound"
-        case .beatGlow: return "beat glow rim edges corners sides light thickness brightness motion colour lock"
+        case .beatGlow: return "beat glow rim island notch displays monitors edges corners sides light thickness brightness motion colour lock"
         case .keys: return "keys typing key sounds keyboard click"
         case .headphones: return "headphones airpods battery bluetooth popup"
         case .wallpapers: return "wallpaper background paint"
         case .faceUnlock: return "face unlock camera private tabs"
-        case .general: return "general login startup menu bar icon units fahrenheit clock sleep awake permissions camera accessibility location about"
+        case .general: return "general updates update version login startup menu bar icon units fahrenheit clock sleep awake permissions camera accessibility location about whats new welcome"
         }
     }
 }
@@ -83,14 +100,17 @@ struct SettingsView: View {
     @ObservedObject var s = SettingsStore.shared
     @ObservedObject var face = FaceLock.shared
     @ObservedObject var player: NowPlaying
+    @ObservedObject var lock: LockLyrics
+    let tools: Tools
     @ObservedObject var bridge = BrowserBridge.shared
     @ObservedObject var keys = KeySoundEngine.shared
-    var preview: () -> Void
-    @State private var pane: Pane = .nowPlaying
+    @ObservedObject var updater = Updater.shared
+    @ObservedObject private var router = SettingsWindow.router
     @State private var query = ""
     @State private var tint = Color.accentColor
     @State private var shown = false
 
+    private var pane: Pane { router.pane }
     private let top: [Pane] = [.nowPlaying]
     private let features: [Pane] = [.island, .lockScreen, .desktop, .lyrics, .sound, .beatGlow, .keys, .headphones]
     private let bottom: [Pane] = [.wallpapers, .faceUnlock, .general]
@@ -100,11 +120,12 @@ struct SettingsView: View {
             VisualEffectView()
             background
             HStack(spacing: 0) {
-                sidebar.frame(width: 240)
+                sidebar.frame(width: 236)
                 detail
             }
         }
-        .frame(width: 920, height: 640)
+        .frame(width: 960, height: 660)
+        .onChange(of: lock.isPreviewing) { _, on in SettingsWindow.setPreviewRaised(on) }
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         .environment(\.colorScheme, .dark)
@@ -181,7 +202,7 @@ struct SettingsView: View {
         switch p {
         case .island: return s.islandOn ? "On" : "Off"
         case .lockScreen: return s.lockLyricsOn ? "On" : "Off"
-        case .desktop: return s.widgetOn ? "On" : "Off"
+        case .desktop: return s.liveWallpaperOn ? "Live" : ((s.widgetOn || s.desktopLyricsOn || s.desktopLyricsFull) ? "On" : "Off")
         case .sound: return s.eqOn ? "On" : "Off"
         case .beatGlow: return s.glowOn ? "On" : "Off"
         case .keys: return s.keySoundsOn ? "On" : "Off"
@@ -190,7 +211,7 @@ struct SettingsView: View {
     }
 
     private func row(_ p: Pane) -> some View {
-        Button { withAnimation(.easeOut(duration: 0.2)) { pane = p } } label: {
+        Button { withAnimation(.easeOut(duration: 0.2)) { router.pane = p } } label: {
             HStack(spacing: 10) {
                 Image(systemName: p.icon).font(.system(size: 13, weight: .semibold)).frame(width: 20)
                 Text(p.rawValue).font(.system(size: 13, weight: .medium))
@@ -286,13 +307,47 @@ struct SettingsView: View {
         row(title, subtitle) { Toggle("", isOn: isOn).labelsHidden().toggleStyle(.switch) }
     }
 
-    private func sliderRow(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ fmt: String = "%.2f") -> some View {
-        row(title) {
+    private func sliderRow(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, _ fmt: String = "%.2f",
+                           percent: Bool = false, minLabel: String? = nil, maxLabel: String? = nil) -> some View {
+        if let minLabel, let maxLabel {
+            // Needle-style slider block: title + value on top, track in the middle, end captions underneath.
+            return AnyView(VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(title).font(.system(size: 13))
+                    Spacer()
+                    Text(percent ? "\(Int((value.wrappedValue * 100).rounded()))%" : String(format: fmt, value.wrappedValue))
+                        .font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                }
+                Slider(value: value, in: range)
+                HStack {
+                    Text(minLabel).font(.system(size: 10)).foregroundStyle(.secondary)
+                    Spacer()
+                    Text(maxLabel).font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10))
+        }
+        return AnyView(row(title) {
             HStack(spacing: 10) {
                 Slider(value: value, in: range).frame(width: 220)
-                Text(String(format: fmt, value.wrappedValue)).font(.system(size: 11)).monospacedDigit()
-                    .foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
+                Text(percent ? "\(Int((value.wrappedValue * 100).rounded()))%" : String(format: fmt, value.wrappedValue))
+                    .font(.system(size: 11)).monospacedDigit()
+                    .foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
             }
+        })
+    }
+
+    /// Connected-display picker used by Island and Desktop settings.
+    private func displayRow(_ title: String, _ subtitle: String? = nil, _ selection: Binding<Int>) -> some View {
+        let options = ScreenResolver.options()
+        return row(title, subtitle) {
+            Picker("", selection: selection) {
+                ForEach(options, id: \.choice) { opt in
+                    Text(opt.title).tag(opt.choice)
+                }
+            }
+            .labelsHidden()
+            .frame(width: 210)
         }
     }
 
@@ -421,7 +476,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             card {
                 HStack(spacing: 14) {
-                    AsyncImage(url: player.track?.artworkURL) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.1) }
+                    CachedCover(url: player.track?.artworkURL, cornerRadius: 10)
                         .frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(player.track?.title ?? "Nothing playing").font(.system(size: 15, weight: .semibold)).lineLimit(1)
@@ -430,6 +485,7 @@ struct SettingsView: View {
                     }
                     Spacer()
                     HStack(spacing: 18) {
+                        if let t = player.track { LikeButton(diary: tools.diary, track: t, player: player) }
                         Button { player.send("previous track") } label: { Image(systemName: "backward.fill") }
                         Button { player.send("playpause") } label: { Image(systemName: (player.track?.isPlaying ?? false) ? "pause.fill" : "play.fill").font(.system(size: 20)) }
                         Button { player.send("next track") } label: { Image(systemName: "forward.fill") }
@@ -443,6 +499,8 @@ struct SettingsView: View {
                 quickTile("light.max", "Beat Glow", "Screen edge", $s.glowOn)
                 quickTile("capsule.fill", "Notch Island", "Compact", $s.islandOn)
                 quickTile("opticaldisc", "Desktop", "Turntable", $s.widgetOn)
+                quickTile("text.quote", "Desktop Lyrics", "Card or full screen", $s.desktopLyricsOn)
+                quickTile("photo.on.rectangle", "Live Wallpaper", "Behind your icons", $s.liveWallpaperOn)
             }
             .padding(.bottom, 16)
             card("Players") {
@@ -477,6 +535,18 @@ struct SettingsView: View {
                     Tile(title: "Classic", caption: "Round the notch, from the top edge", preview: AnyView(IslandShapePreview(floating: false))),
                     Tile(title: "Floating", caption: "An oval under the top edge", preview: AnyView(IslandShapePreview(floating: true)))
                 ], asInt($s.floatingIsland), width: 200)
+                if s.floatingIsland {
+                    divider
+                    sliderRow("Height", $s.floatingHeight, 0...60, " %.0f pt",
+                              minLabel: "Flush with menu bar", maxLabel: "Lower on the screen")
+                }
+                divider
+                displayRow("Display", "Which screen shows the island", $s.islandDisplay)
+                divider
+                toggleRow("On Top", "Keep the island above full-screen apps and windows", $s.islandOnTop)
+            }
+            card("Player buttons", footer: "The compact island's right side is play/pause, next and previous. Pick what sits on the left beside the cover.") {
+                chipsRow("Left button", ["Heart", "Expand", "Mirror", "None"], $s.leftButton)
             }
             card("Open") {
                 chipsRow("Open with", ["Hover", "Click"], asInt($s.openOnClick))
@@ -500,7 +570,7 @@ struct SettingsView: View {
                 divider
                 chipsRow("Cover", ["Big cover", "Record"], asInt($s.turntable))
                 divider
-                sliderRow("Size", $s.islandScale, 0.8...1.3)
+                sliderRow("Size", $s.islandScale, 0.8...1.3, percent: true)
                 divider
                 sliderRow("Animation speed", $s.animSpeed, 0.6...2.0)
             }
@@ -526,56 +596,149 @@ struct SettingsView: View {
 
     // MARK: Lock Screen
 
+    private var lockBackgroundTiles: [Tile] {
+        [
+            Tile(title: "System", caption: "Your desktop wallpaper", preview: AnyView(LockBackgroundPreview(mode: 0))),
+            Tile(title: "Album Blur", caption: "The cover, softly blurred", preview: AnyView(LockBackgroundPreview(mode: 1))),
+            Tile(title: "Sharp Cover", caption: "The cover edge to edge", preview: AnyView(LockBackgroundPreview(mode: 2))),
+            Tile(title: "Aura", caption: "Colours from the cover", preview: AnyView(LockBackgroundPreview(mode: 3))),
+            Tile(title: "Black", caption: "Pure black behind the player", preview: AnyView(LockBackgroundPreview(mode: 4)))
+        ]
+    }
+
     private var lockScreenPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            card("Lock screen") {
+            card("Lock screen", footer: "Click the record to lift the cover, click the cover for lyrics, click the card to go back. Play a song first.") {
                 toggleRow("Show on the lock screen", "Record, cover and lyrics when the Mac locks", $s.lockLyricsOn)
                 divider
                 chipsRow("Starts with", ["Record", "Cover", "Lyrics"], $s.lockStage)
                 divider
-                toggleRow("Play, pause and skip in the card", nil, $s.lockControlsOn)
-                divider
-                toggleRow("Click when the Mac locks and unlocks", nil, $s.lockSoundsOn)
-                divider
-                toggleRow("Keep the display on while locked", "So the lock screen lyrics do not go to sleep", $s.lockKeepAwake)
+                toggleRow("Preview Lock Screen", "Keeps Settings on top so you can adjust live · Esc to stop",
+                          Binding(get: { lock.isPreviewing }, set: { _ in lock.togglePreview() }))
+                if lock.isPreviewing {
+                    divider
+                    HStack {
+                        Text("Press Esc anywhere to close the preview").font(.system(size: 11)).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Stop Preview") { lock.togglePreview() }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                }
             }
-            card("Look") {
-                toggleRow("Small record in cover and lyrics", nil, $s.lockRecordOn)
+
+            card("Clock", footer: "Drawn above the lock screen art, under your player.") {
+                toggleRow("Show clock", nil, $s.lockClockOn)
                 divider
-                sliderRow("Record size", $s.lockRecordSize, 100...240, "%.0f")
+                tiles(LockClockFace.allCases.map { face in
+                    Tile(title: face.title, caption: face == .weekday ? "Day above the time" : "Lock screen face",
+                         preview: AnyView(ClockFaceTilePreview(style: face.rawValue)))
+                }, $s.lockClockStyle, width: 104)
                 divider
-                sliderRow("Screen darkening", $s.lockDim, 0...1)
+                toggleRow("Glass", "See-through figures with lit edges", $s.lockClockGlass)
+                divider
+                sliderRow("Size", $s.lockClockSize, 0.6...1.6, percent: true, minLabel: "Smaller", maxLabel: "Larger")
+                divider
+                toggleRow("Show date", nil, $s.lockClockDate)
+                divider
+                toggleRow("24-hour time", nil, $s.lockClock24h)
+                divider
+                toggleRow("Show seconds", nil, $s.lockClockSeconds)
+                divider
+                toggleRow("Also on macOS's own lock clock", "Covers the built-in time when the screen is locked", $s.lockClockOnLock)
+            }
+
+            card("Player") {
+                chipsRow("Card", ["Liquid", "Frosted", "Dark"], $s.lockGlass)
+                divider
+                sliderRow("Opacity", $s.lockCardOpacity, 0...1, percent: true, minLabel: "No Card", maxLabel: "Full Card")
+                divider
+                sliderRow("Size", $s.lockPlayerScale, 0.7...1.4, percent: true, minLabel: "Smaller", maxLabel: "Larger")
+                divider
+                toggleRow("Record", "Show the turning vinyl on the record stage", $s.lockRecordOn)
+                if s.lockRecordOn {
+                    divider
+                    sliderRow("Record size", $s.lockRecordSize, 100...240, "%.0f pt")
+                }
+                divider
+                toggleRow("Play, pause and skip in the card", nil, $s.lockControlsOn)
                 divider
                 toggleRow("Song title and artist", nil, $s.lockTitleOn)
                 divider
-                toggleRow("Next line", nil, $s.lockNextLineOn)
-                divider
-                divider
-                chipsRow("Card", ["Liquid", "Clear", "Solid"], $s.lockGlass)
-                divider
-                sliderRow("Lens bend", $s.lensBend, 0...1)
+                toggleRow("Shrink and fade covers when paused", "Shows at a glance when playback is paused", $s.lockPauseFade)
             }
-            card("Try it", footer: "The record turns under the clock. Click it to lift the cover, click the cover to fill the screen with lyrics, click the card to go back. Play a song first.") {
-                buttonRow("Preview for 10 seconds", preview)
+
+            card("Album background", footer: "On the Record stage, Album Blur steps back to System so the record stands out.") {
+                tiles(lockBackgroundTiles, $s.lockBackground, width: 112)
+                if s.lockBackground == 1 || s.lockBackground == 3 {
+                    divider
+                    sliderRow("Blur", $s.lockBgBlur, 0...1)
+                }
+                if s.lockBackground != 0 && s.lockBackground != 4 {
+                    divider
+                    sliderRow("Saturation", $s.lockBgSaturation, 0...2)
+                    divider
+                    toggleRow("Breathe with the beat", "Gently swells and dims with the music", $s.lockBgBeat)
+                    divider
+                    sliderRow("Screen darkening", $s.lockDim, 0...1, percent: true)
+                }
+            }
+
+            card("Behavior") {
+                toggleRow("Keep the display on while locked", "So the lock screen lyrics do not go to sleep", $s.lockKeepAwake)
+                divider
+                toggleRow("Click when the Mac locks and unlocks", nil, $s.lockSoundsOn)
+                divider
+                toggleRow("Show the next lyric line", nil, $s.lockNextLineOn)
+                divider
+                buttonRow("Reset Lock Screen") { s.resetLock() }
             }
         }
     }
 
     // MARK: Desktop
 
+    private var liveWallpaperTiles: [Tile] {
+        LiveWallpaperKind.allCases.map { kind in
+            Tile(title: kind.title, caption: kind.caption, preview: AnyView(LiveWallpaperPreview(style: kind.rawValue)))
+        }
+    }
+
     private var desktopPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            card("Widget") {
-                toggleRow("Show the desktop widget", "Click it to switch style, drag it to move it", $s.widgetOn)
+            card("Album widget", footer: "Left-click to play/pause · right-click to switch style, lock screen preview or settings · drag to move.") {
+                toggleRow("Show the desktop widget", nil, $s.widgetOn)
                 divider
                 tiles([
-                    Tile(title: "Turntable", caption: "A record turning on a deck", preview: AnyView(SymbolPreview("opticaldisc"))),
-                    Tile(title: "Record sleeve", caption: "The record slides out of its sleeve", preview: AnyView(SymbolPreview("square.stack"))),
-                    Tile(title: "Aura", caption: "The cover as soft light", preview: AnyView(SymbolPreview("circle.hexagongrid.fill")))
-                ], $s.widgetStyle)
+                    Tile(title: "Turntable", caption: "A record turning on a deck", preview: AnyView(WidgetStylePreview(style: 0))),
+                    Tile(title: "Record sleeve", caption: "The record slides out of its sleeve", preview: AnyView(WidgetStylePreview(style: 1))),
+                    Tile(title: "Aura", caption: "The cover as soft light", preview: AnyView(WidgetStylePreview(style: 2)))
+                ], $s.widgetStyle, width: 140)
+                divider
+                sliderRow("Size", $s.widgetScale, 0.6...1.6, percent: true, minLabel: "Smaller", maxLabel: "Larger")
+                divider
+                toggleRow("Song title and artist", "Caption under the widget", $s.widgetShowTitle)
+                divider
+                displayRow("Display", "Screen where Reset Position places the widget", $s.desktopDisplay)
+                divider
+                buttonRow("Reset position") { s.resetWidgetPosition() }
             }
-            card("Lyrics") {
-                toggleRow("Lyrics on the desktop", "A card in your chosen lyric style. Drag it anywhere", $s.desktopLyricsOn)
+
+            card("Live Wallpaper", footer: "Animated scenes between your wallpaper and desktop icons, across every Space. Nothing is recorded.") {
+                toggleRow("Live wallpaper", nil, $s.liveWallpaperOn)
+                divider
+                tiles(liveWallpaperTiles, $s.liveWallpaperStyle, width: 118)
+                divider
+                sliderRow("Reaction", $s.liveReaction, 0...1, percent: true, minLabel: "Calm", maxLabel: "Punchy")
+                divider
+                sliderRow("Speed", $s.liveSpeed, 0.2...2.5, "%.2f×")
+            }
+
+            card("Desktop Lyrics") {
+                toggleRow("Lyrics on the desktop", "A draggable card, or a full-screen stage behind your windows", $s.desktopLyricsOn)
+                if s.desktopLyricsOn {
+                    divider
+                    chipsRow("Layout", ["Card", "Full Screen"], asInt($s.desktopLyricsFull))
+                }
             }
         }
     }
@@ -586,14 +749,28 @@ struct SettingsView: View {
         [
             Tile(title: "Constellation", caption: "Words join into a network", preview: AnyView(LyricStylePreview(style: 0))),
             Tile(title: "Big Words", caption: "One huge word at a time", preview: AnyView(LyricStylePreview(style: 1))),
-            Tile(title: "Lens", caption: "The line in focus", preview: AnyView(LyricStylePreview(style: 2))),
+            Tile(title: "Lens", caption: "The line in focus over live art", preview: AnyView(LyricStylePreview(style: 2))),
             Tile(title: "Terminal", caption: "Typed out in green", preview: AnyView(LyricStylePreview(style: 3))),
-            Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4))),
-            Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5)))
+            Tile(title: "Aura", caption: "Words ringed in cover colour", preview: AnyView(LyricStylePreview(style: 4))),
+            Tile(title: "Mist", caption: "Sharp cover, drifting fog", preview: AnyView(LyricStylePreview(style: 5)))
         ] + WordEffect.allCases.map { effect in
             Tile(title: effect.title, caption: effect.caption,
                  preview: AnyView(LyricStylePreview(style: effect.lyricStyle)))
-        }
+        } + [
+            Tile(title: "Bloom", caption: "Words over the living artwork", preview: AnyView(LyricStylePreview(style: SettingsStore.ExtraLyricStyle.bloom.rawValue))),
+            Tile(title: "Water", caption: "Words rippling across water", preview: AnyView(LyricStylePreview(style: SettingsStore.ExtraLyricStyle.water.rawValue))),
+            Tile(title: "Wave", caption: "Current line bigger on the wave", preview: AnyView(LyricStylePreview(style: SettingsStore.ExtraLyricStyle.wave.rawValue)))
+        ]
+    }
+
+    private var lyricBackgroundTiles: [Tile] {
+        [
+            Tile(title: "Black", caption: "Words on pure black", preview: AnyView(LyricBackgroundPreview(mode: 0))),
+            Tile(title: "Cover", caption: "Each style's own art stage", preview: AnyView(LyricBackgroundPreview(mode: 1))),
+            Tile(title: "White", caption: "Light stage, dark words", preview: AnyView(LyricBackgroundPreview(mode: 2))),
+            Tile(title: "Aura", caption: "Album colours behind words", preview: AnyView(LyricBackgroundPreview(mode: 3))),
+            Tile(title: "Live", caption: "Your live wallpaper scene", preview: AnyView(LiveWallpaperPreview(style: s.liveWallpaperStyle)))
+        ]
     }
 
     private struct Swatch: Identifiable {
@@ -653,45 +830,35 @@ struct SettingsView: View {
         .padding(.horizontal, 14).padding(.vertical, 12)
     }
 
-    /// On picks Mist (the effect from the reference video) and remembers the style you had; off goes back to it.
-    private var mistOn: Binding<Bool> {
+    private var cardOnFullStage: Binding<Bool> {
         Binding(
-            get: { s.lyricStyle == 5 },
-            set: { on in
-                if on {
-                    if s.lyricStyle != 5 { UserDefaults.standard.set(s.lyricStyle, forKey: "s.lyricStylePrev") }
-                    s.lyricStyle = 5
-                } else if s.lyricStyle == 5 {
-                    let prev: Int = UserDefaults.standard.object(forKey: "s.lyricStylePrev") as? Int ?? 0
-                    s.lyricStyle = prev == 5 ? 0 : prev
-                }
-            }
+            get: { s.lockCardOnFull || !s.lockHideCardOnFull },
+            set: { on in s.lockCardOnFull = on; s.lockHideCardOnFull = !on }
         )
     }
 
     private var lyricsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            card("Mist effect", footer: "The cover stays sharp under a drifting mist, with a wipe of fog that comes and goes by itself, as in the reference. Words wait high up and far away, fly down toward you and drop out the bottom as the next one arrives, while the camera follows the one in front. Turn it off to go back to the style you had before. Fog: 0 is none, 1 is a lot. Camera: 0 is still, 2 is strong (0.5 is gentle). Font weight: 0.56 is heavy, 0.62 is black.") {
-                toggleRow("Mist effect", "On the lock screen", mistOn)
-                divider
-                sliderRow("Fog", $s.mistFog, 0...1)
-                divider
-                sliderRow("Camera", $s.mistCamera, 0...2)
-                divider
-                sliderRow("Font weight", $s.mistWeight, 0.4...0.62)
-                divider
-                toggleRow("Show the card over Mist", "Off hides it, so only the cover and the words show", $s.lockCardOnMist)
-            }
             card("Style", footer: styleNote(s.lyricStyle)) {
                 tiles(lyricStyleTiles, $s.lyricStyle)
             }
-            card("Where") {
-                toggleRow("Open when locked", nil, $s.lockLyricsOn)
-                divider
-                toggleRow("On the desktop", nil, $s.desktopLyricsOn)
-                divider
-                toggleRow("Keep the screen on while lyrics play", nil, $s.screenKeeper)
+
+            styleControls(s.lyricStyle)
+
+            if s.isFullScreenLyricStyle {
+                card("Player on full-screen styles") {
+                    toggleRow("Show the player card", "Off lets only the artwork and the words fill the lock screen", cardOnFullStage)
+                }
             }
+
+            card("Background") {
+                tiles(lyricBackgroundTiles, $s.lyricBackground, width: 112)
+                if s.lyricBackground == 4 {
+                    divider
+                    tiles(liveWallpaperTiles, $s.liveWallpaperStyle, width: 118)
+                }
+            }
+
             card("Colour", footer: "White, the album's colour, one of your own, or a different colour for every word.") {
                 swatchRow
                 if s.lyricColorMode == 2 {
@@ -699,24 +866,70 @@ struct SettingsView: View {
                     colourPicker("Custom colour", $s.lyricR, $s.lyricG, $s.lyricB)
                 }
             }
-            card("Background") {
-                chipsRow("Behind the words", ["Dark", "Album cover"], $s.lyricBackground)
+
+            card("Where & timing", footer: "Synced word and line timings come from LRCLIB when available.") {
+                toggleRow("Open when locked", nil, $s.lockLyricsOn)
                 divider
-                toggleRow("Constellation behind Aura and Big Words", nil, $s.constellationBehind)
+                toggleRow("On the desktop", nil, $s.desktopLyricsOn)
                 divider
-                toggleRow("Twinkling stars", nil, $s.starsOn)
+                toggleRow("Keep the screen on while lyrics play", nil, $s.screenKeeper)
+                divider
+                sliderRow("Seconds early", $s.lyricOffset, -2...2)
+                divider
+                sliderRow("Scatter (desktop card)", $s.lyricScatter, 0...1)
             }
-            card("Word backdrop", footer: "Used by the shader lyric looks. The album cover drifts slowly, leaves a soft trail and carries wide, gentle ripples.") {
+        }
+    }
+
+    /// Only the sliders that belong to the style you picked, like Needle's per-style settings.
+    @ViewBuilder
+    private func styleControls(_ style: Int) -> some View {
+        if WordEffect.fromLyricStyle(style) != nil {
+            card("Word backdrop", footer: "The album cover drifts slowly, leaves a soft trail and carries wide, gentle ripples behind the shader words.") {
                 sliderRow("Motion", $s.backdropMotion, 0...2)
                 divider
                 sliderRow("Blur", $s.backdropBlur, 0...1)
                 divider
                 sliderRow("Ripples", $s.backdropRipple, 0...1)
             }
-            card("Timing", footer: "Lyrics come from LRCLIB when a synced version exists.") {
-                sliderRow("Seconds early", $s.lyricOffset, -2...2)
-                divider
-                sliderRow("Scatter (desktop card)", $s.lyricScatter, 0...1)
+        } else {
+            switch style {
+            case 5:
+                card("Mist controls", footer: "Fog: 0 is none, 1 is a lot. Camera: 0 is still, 2 is strong (0.5 is gentle). Font weight: 0.56 is heavy, 0.62 is black.") {
+                    sliderRow("Fog", $s.mistFog, 0...1)
+                    divider
+                    sliderRow("Camera", $s.mistCamera, 0...2)
+                    divider
+                    sliderRow("Font weight", $s.mistWeight, 0.4...0.62)
+                    divider
+                    toggleRow("Show the player card over Mist", "Off hides it, so only the cover and the words show", $s.lockCardOnMist)
+                }
+            case 2:
+                card("Lens controls") {
+                    sliderRow("Bend", $s.lensBend, 0...1)
+                    divider
+                    sliderRow("Font weight", $s.lensWeight, 0.4...0.65)
+                    divider
+                    sliderRow("Fog", $s.lensFog, 0...1)
+                }
+            case SettingsStore.ExtraLyricStyle.water.rawValue:
+                card("Water controls") {
+                    sliderRow("Ripple", $s.waterRipple, 0...1)
+                    divider
+                    sliderRow("Flow", $s.waterFlow, 0...2)
+                }
+            case SettingsStore.ExtraLyricStyle.wave.rawValue:
+                card("Wave controls", footer: "The current line grows bigger as it rides the wave.") {
+                    sliderRow("Wave amount", $s.waveAmount, 0...1)
+                }
+            case 0, 1, 4:
+                card("Stage details") {
+                    toggleRow("Constellation behind the words", nil, $s.constellationBehind)
+                    divider
+                    toggleRow("Twinkling stars", nil, $s.starsOn)
+                }
+            default:
+                EmptyView()
             }
         }
     }
@@ -727,11 +940,17 @@ struct SettingsView: View {
         }
         switch style {
         case 0:  return "Constellation: every word of the song becomes a point; thin lines join them into a growing network, with a ring on the word being sung. Fills the lock screen."
-        case 5:  return "Mist: the cover fills the screen, sharp, with a grey fog that drifts across it when the music builds. One huge word at a time flies in from its small spot and smears away as the next arrives, while the next two wait small above it. Hides the card unless you turn it back on. Fills the lock screen."
-        case 1:  return "Big Words: the word being sung is huge, the one before it small above, the next one small and italic below, with a little picture beside words like \"lights\" or \"down\". Fills the lock screen."
-        case 2:  return "Lens: the current line is sharp, the lines around it blur away."
-        case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
-        default: return "Aura: one huge word at a time on a turning 3D drum, over a dark heart ringed with the cover's colours. Fills the lock screen."
+        case 5:  return "Mist: the cover fills the screen, sharp, with a grey fog that drifts across it when the music builds. One huge word at a time flies in and smears away as the next arrives."
+        case 1:  return "Big Words: the word being sung is huge, the one before it small above, the next one small and italic below, with a little picture beside words like \"lights\" or \"down\"."
+        case 2:  return "Lens: the current line is razor sharp while the lines around it bend and blur away over living album art."
+        case 3:  return "Terminal: the line is typed out in green with a blinking cursor, beside the cover."
+        case SettingsStore.ExtraLyricStyle.bloom.rawValue:
+            return "Bloom: each word blooms in and out over a breathing crop of the album artwork."
+        case SettingsStore.ExtraLyricStyle.water.rawValue:
+            return "Water: the lyrics shimmer across a rippling reflection of the cover."
+        case SettingsStore.ExtraLyricStyle.wave.rawValue:
+            return "Wave: lines ride a slow horizontal wave, with the current line larger and brighter."
+        default: return "Aura: one huge word at a time on a turning 3D drum, over a dark heart ringed with the cover's colours."
         }
     }
 
@@ -771,6 +990,12 @@ struct SettingsView: View {
                 toggleRow("Beat Glow", nil, $s.glowOn)
                 divider
                 toggleRow("Only while music is playing", nil, $s.glowOnlyWhilePlaying)
+                divider
+                toggleRow("All displays", "Off lights only the main display; on lights every connected monitor", $s.glowAllDisplays)
+                if s.glowStyle == 0 {
+                    divider
+                    toggleRow("Halo around the island", "A thin line of light hugging the island or notch", $s.glowAroundIsland)
+                }
             }
             card("Style") { tiles(glowStyleTiles, $s.glowStyle, width: 130) }
             card("Light") {
@@ -894,7 +1119,8 @@ struct SettingsView: View {
     }
 
     private var generalPane: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let appVersion = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.1.0"
+        return VStack(alignment: .leading, spacing: 0) {
             card("Show") {
                 toggleRow("Dynamic island", nil, $s.islandOn)
                 divider
@@ -907,6 +1133,14 @@ struct SettingsView: View {
                 toggleRow("Lyrics on the desktop", nil, $s.desktopLyricsOn)
                 divider
                 toggleRow("Volume and brightness edge bars", nil, $s.edgeSlidersOn)
+            }
+            card("Updates", footer: updater.lastChecked.map { "Last checked \($0.formatted(date: .omitted, time: .shortened))" } ?? "Checks GitHub Releases in the background.") {
+                toggleRow("Check for updates automatically", "On launch and every six hours", $s.autoUpdateCheck)
+                divider
+                row("Status", updater.status.isEmpty ? nil : updater.status) {
+                    Button(updater.checking ? "Checking…" : "Check for Updates…") { UpdaterController.show() }
+                        .disabled(updater.checking)
+                }
             }
             card("Startup", footer: "If you hide the menu bar icon, open Spindle again from Applications to bring these settings back.") {
                 toggleRow("Open Spindle at login", nil, $s.launchAtLogin)
@@ -932,7 +1166,24 @@ struct SettingsView: View {
                 permRow("Full Disk Access", "Focus mode pop-up", nil, "Privacy_AllFiles")
             }
             card("About", footer: "Spindle is an independent app and isn't affiliated with Spotify, Apple or Google. Weather: MET Norway. Lyrics: LRCLIB.") {
-                row("Version") { Text("0.1.0").foregroundStyle(.secondary) }
+                HStack(spacing: 14) {
+                    Image(nsImage: NSApp.applicationIconImage).resizable().scaledToFit()
+                        .frame(width: 48, height: 48)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Spindle").font(.system(size: 16, weight: .bold))
+                        Text("Version \(appVersion)")
+                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }
+                .padding(14)
+                divider
+                buttonRow("What's New") { WhatsNewController.show() }
+                divider
+                buttonRow("Show Welcome Tour Again") {
+                    UserDefaults.standard.removeObject(forKey: "spindle.welcomeSeen")
+                    WelcomeController.show()
+                }
             }
         }
     }
@@ -1082,6 +1333,34 @@ struct LyricStylePreview: View {
                         .frame(width: 74, height: 40).rotationEffect(.degrees(-5)).shadow(radius: 5)
                     Text("PAPER").font(.system(size: 12, weight: .black, design: .serif)).foregroundStyle(Color.black.opacity(0.8))
                 }
+            case SettingsStore.ExtraLyricStyle.bloom.rawValue:
+                ZStack {
+                    LinearGradient(colors: [Color(red: 0.55, green: 0.2, blue: 0.4), Color(white: 0.08)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Circle().fill(Color.orange.opacity(0.35)).blur(radius: 12).offset(x: 22, y: -10)
+                    Text("BLOOM").font(.system(size: 16, weight: .heavy, design: .serif)).foregroundStyle(.white)
+                        .shadow(color: .pink.opacity(0.6), radius: 6)
+                }
+            case SettingsStore.ExtraLyricStyle.water.rawValue:
+                ZStack {
+                    LinearGradient(colors: [Color(red: 0.08, green: 0.28, blue: 0.45), Color(white: 0.06)],
+                                   startPoint: .top, endPoint: .bottom)
+                    ForEach(0..<3, id: \.self) { i in
+                        Ellipse().stroke(Color.cyan.opacity(0.45 - Double(i) * 0.1), lineWidth: 1)
+                            .frame(width: CGFloat(40 + i * 22), height: CGFloat(10 + i * 5)).offset(y: 14)
+                    }
+                    Text("WATER").font(.system(size: 15, weight: .black)).foregroundStyle(.white)
+                        .offset(y: -6)
+                }
+            case SettingsStore.ExtraLyricStyle.wave.rawValue:
+                ZStack {
+                    LinearGradient(colors: [Color(red: 0.32, green: 0.12, blue: 0.4), .black], startPoint: .top, endPoint: .bottom)
+                    VStack(spacing: 2) {
+                        Text("before").font(.system(size: 7, weight: .medium)).foregroundStyle(.white.opacity(0.35)).offset(x: -8)
+                        Text("RIDE THE WAVE").font(.system(size: 13, weight: .black)).foregroundStyle(.white)
+                        Text("after").font(.system(size: 7, weight: .medium)).foregroundStyle(.white.opacity(0.35)).offset(x: 10)
+                    }
+                }
             default:
                 ZStack {
                     RadialGradient(colors: [.black, .black, Color.accentColor.opacity(0.55)], center: .center, startRadius: 4, endRadius: 60)
@@ -1123,6 +1402,108 @@ struct GlowStylePreview: View {
                     LinearGradient(colors: [Color(red: 1, green: 0.3, blue: 0.4).opacity(0.8), .clear], startPoint: .trailing, endPoint: .leading).frame(width: 30)
                 }
             }
+        }
+    }
+}
+
+/// Miniature of a lock-screen album background choice.
+struct LockBackgroundPreview: View {
+    let mode: Int
+    var body: some View {
+        ZStack {
+            switch mode {
+            case 0:
+                LinearGradient(colors: [Color(red: 0.18, green: 0.28, blue: 0.42), Color(red: 0.05, green: 0.08, blue: 0.16)],
+                               startPoint: .top, endPoint: .bottom)
+                Circle().fill(Color.white.opacity(0.14)).blur(radius: 10).offset(x: -20, y: -12)
+            case 1:
+                art.blur(radius: 6).scaleEffect(1.2)
+            case 2:
+                art
+            case 3:
+                Color.black
+                RadialGradient(colors: [Color(red: 0.85, green: 0.3, blue: 0.45).opacity(0.85), .clear],
+                               center: .init(x: 0.25, y: 0.3), startRadius: 2, endRadius: 48)
+                RadialGradient(colors: [Color(red: 0.2, green: 0.45, blue: 0.95).opacity(0.8), .clear],
+                               center: .init(x: 0.8, y: 0.7), startRadius: 2, endRadius: 50)
+            default:
+                Color.black
+            }
+            RoundedRectangle(cornerRadius: 5).fill(.ultraThinMaterial).frame(width: 52, height: 18)
+                .overlay(HStack(spacing: 3) {
+                    Circle().fill(.white.opacity(0.8)).frame(width: 7, height: 7)
+                    RoundedRectangle(cornerRadius: 2).fill(.white.opacity(0.6)).frame(width: 28, height: 4)
+                })
+        }
+    }
+
+    private var art: some View {
+        LinearGradient(colors: [Color(red: 0.82, green: 0.28, blue: 0.42), Color(red: 0.16, green: 0.22, blue: 0.55)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+}
+
+/// Miniature of a lyrics background choice (Black, Cover, White, Aura).
+struct LyricBackgroundPreview: View {
+    let mode: Int
+    var body: some View {
+        ZStack {
+            switch mode {
+            case 0: Color.black
+            case 2: Color(white: 0.92)
+            case 3:
+                LockBackgroundPreview(mode: 3)
+            default:
+                LockBackgroundPreview(mode: 1)
+            }
+            if mode != 1 && mode != 3 {
+                VStack(spacing: 3) {
+                    RoundedRectangle(cornerRadius: 2).fill(ink.opacity(0.3)).frame(width: 36, height: 3)
+                    RoundedRectangle(cornerRadius: 2).fill(ink).frame(width: 56, height: 5)
+                    RoundedRectangle(cornerRadius: 2).fill(ink.opacity(0.3)).frame(width: 42, height: 3)
+                }
+            }
+        }
+    }
+
+    private var ink: Color { mode == 2 ? .black : .white }
+}
+
+/// Miniature of each desktop album widget (Turntable, Record sleeve, Aura).
+struct WidgetStylePreview: View {
+    let style: Int
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(white: 0.16), Color(white: 0.06)], startPoint: .top, endPoint: .bottom)
+            switch style {
+            case 1:
+                HStack(spacing: -12) {
+                    RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [.pink, .indigo], startPoint: .top, endPoint: .bottom))
+                        .frame(width: 38, height: 38).shadow(radius: 4)
+                    record.frame(width: 34, height: 34).offset(x: 6)
+                }
+            case 2:
+                RoundedRectangle(cornerRadius: 5).fill(LinearGradient(colors: [.pink, .indigo], startPoint: .top, endPoint: .bottom))
+                    .frame(width: 34, height: 34)
+                    .shadow(color: .pink.opacity(0.8), radius: 14)
+                    .shadow(color: .blue.opacity(0.5), radius: 22)
+            default:
+                ZStack {
+                    RoundedRectangle(cornerRadius: 6).fill(Color(white: 0.22)).frame(width: 52, height: 46)
+                    record.frame(width: 36, height: 36).offset(x: -4)
+                    RoundedRectangle(cornerRadius: 2).fill(Color.white.opacity(0.7)).frame(width: 2, height: 22)
+                        .rotationEffect(.degrees(-28)).offset(x: 16, y: -4)
+                }
+            }
+        }
+    }
+
+    private var record: some View {
+        ZStack {
+            Circle().fill(Color.black)
+            Circle().stroke(Color.white.opacity(0.14), lineWidth: 0.8).padding(5)
+            Circle().fill(Color.orange).frame(width: 11, height: 11)
+            Circle().fill(Color.black).frame(width: 2, height: 2)
         }
     }
 }

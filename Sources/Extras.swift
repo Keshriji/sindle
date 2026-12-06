@@ -184,38 +184,62 @@ struct DiaryPage: View {
 struct LikeButton: View {
     @ObservedObject var diary: DiaryStore
     let track: Track
+    var player: NowPlaying? = nil
+
+    private var liked: Bool { (track.source == "Music" && track.loved == true) || diary.isLiked(track) }
+
     var body: some View {
-        Button { diary.toggleLike(track) } label: {
-            Image(systemName: diary.isLiked(track) ? "heart.fill" : "heart")
+        Button {
+            diary.toggleLike(track)
+            if track.source == "Music" { player?.toggleLoved() }
+        } label: {
+            Image(systemName: liked ? "heart.fill" : "heart")
                 .font(.system(size: 12))
-                .foregroundStyle(diary.isLiked(track) ? Color.pink : Color.white.opacity(0.45))
+                .foregroundStyle(liked ? Color.pink : Color.white.opacity(0.45))
+                .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(.plain)
-        .help(diary.isLiked(track) ? "Remove from Liked" : "Add to Liked in your Diary")
+        .help(liked ? "Remove from Liked" : "Like this song")
     }
 }
 
 // MARK: Beat Glow (a pulsing light around the screen edge, tinted by the album cover)
-final class GlowPanel: NSPanel {
-    init(player: NowPlaying, audio: AudioLevel) {
-        super.init(contentRect: NSScreen.main?.frame ?? .zero, styleMask: [.borderless, .nonactivatingPanel],
+final class GlowPanel: NSPanel, ScreenMatchingPanel {
+    let screenID: CGDirectDisplayID
+
+    init(screen: NSScreen, player: NowPlaying, audio: AudioLevel) {
+        let num = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+        self.screenID = CGDirectDisplayID(num)
+        super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         isOpaque = false; backgroundColor = .clear; hasShadow = false
         ignoresMouseEvents = true
-        // Above the lock art, which sits at layer 1000: the light keeps going while the Mac is locked.
+        // Above the lock art: the light keeps going while the Mac is locked.
         level = NSWindow.Level(rawValue: Int(NSWindow.Level.screenSaver.rawValue) + 1)
-        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
-        contentView = NSHostingView(rootView: GlowView(player: player, audio: audio))
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        contentView = NSHostingView(rootView: GlowView(player: player, audio: audio, screen: screen))
+        setFrame(screen.frame, display: true)
+    }
+
+    func match(_ screen: NSScreen) -> Bool {
+        let num = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+        return CGDirectDisplayID(num) == screenID
     }
 }
 
 struct GlowView: View {
     @ObservedObject var player: NowPlaying
     @ObservedObject var audio: AudioLevel
+    let screen: NSScreen?
     @ObservedObject var s = SettingsStore.shared
     @State private var albumColor = Color.white
 
     private var visible: Bool { s.glowOnlyWhilePlaying ? player.track?.isPlaying == true : true }
+    private var notchW: CGFloat {
+        guard let screen, ScreenResolver.hasNotch(screen) else { return 0 }
+        return ScreenResolver.notchWidth(on: screen)
+    }
+    private var notchD: CGFloat { screen?.safeAreaInsets.top ?? 0 }
 
     var body: some View {
         Group {
@@ -235,7 +259,7 @@ struct GlowView: View {
         }
         .animation(.easeOut(duration: 0.4), value: visible)
         .ignoresSafeArea()
-        .onChange(of: player.track?.artworkURL) { _, u in Task { await tint(u) } }
+        .task(id: player.track?.artworkURL) { await tint(player.track?.artworkURL) }
     }
 
     /// The chosen glow style: a neon rim round the screen, soft edges, corners, or the sides only.
@@ -246,8 +270,38 @@ struct GlowView: View {
         case 1:  GlowEdges(color: colour(t), depth: depth, opacity: soft, edges: 0)
         case 2:  GlowCorners(color: colour(t), depth: depth, opacity: soft)
         case 3:  GlowEdges(color: colour(t), depth: depth, opacity: soft, edges: 3)
-        default: GlowRim(colour: colour(t), power: (0.3 + 0.7 * k) * s.glowIntensity, t: t, thick: CGFloat(0.6 + s.glowThickness / 10.0))
+        default:
+            ZStack {
+                GlowRim(colour: colour(t), power: (0.3 + 0.7 * k) * s.glowIntensity, t: t,
+                        thick: CGFloat(0.6 + s.glowThickness / 10.0), notchWidth: notchW, notchDepth: notchD)
+                if s.glowAroundIsland && s.islandOn && screen == IslandPanel.targetScreen {
+                    islandHalo(power: (0.35 + 0.65 * k) * s.glowIntensity, t: t)
+                }
+            }
         }
+    }
+
+    /// A thin line of light hugging the island (or the bare notch when no song is playing), like Needle 1.4's Rim.
+    private func islandHalo(power: Double, t: Double) -> some View {
+        let k = s.islandScale
+        let hasTrack = player.track != nil
+        let w = (s.islandOn ? IslandPanel.notchWidth + (hasTrack ? 112 : 2) : max(notchW, 190)) * k
+        let h: CGFloat = 35 * k
+        let r: CGFloat = 15 * k
+        let shape = UnevenRoundedRectangle(topLeadingRadius: s.floatingIsland ? r : 0,
+                                           bottomLeadingRadius: r, bottomTrailingRadius: r,
+                                           topTrailingRadius: s.floatingIsland ? r : 0)
+        let drop: CGFloat = s.floatingIsland ? CGFloat(s.floatingHeight) * k : 0
+        return VStack(spacing: 0) {
+            shape
+                .stroke(colour(t).opacity(power * 0.75), lineWidth: 2.2)
+                .shadow(color: colour(t).opacity(power), radius: 5)
+                .frame(width: w, height: h)
+                .padding(.top, drop)
+            Spacer(minLength: 0)
+        }
+        .blendMode(.plusLighter)
+        .allowsHitTesting(false)
     }
 
     private func colour(_ t: Double) -> Color {
@@ -259,19 +313,8 @@ struct GlowView: View {
     }
 
     private func tint(_ url: URL?) async {
-        guard let url, let (d, _) = try? await URLSession.shared.data(from: url),
-              let img = NSImage(data: d), let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-        var px = [UInt8](repeating: 0, count: 4)
-        px.withUnsafeMutableBytes { buf in
-            let ctx = CGContext(data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                                space: CGColorSpaceCreateDeviceRGB(),
-                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            ctx?.interpolationQuality = .medium
-            ctx?.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        }
-        let r = Double(px[0]) / 255, g = Double(px[1]) / 255, b = Double(px[2]) / 255
-        let m = max(r, g, b, 1.0 / 255)                       // brighten dark covers so the glow stays visible
-        await MainActor.run { albumColor = Color(red: r / m, green: g / m, blue: b / m) }
+        let p = await CoverLoader.palette(for: url)
+        await MainActor.run { albumColor = p.tint }
     }
 }
 
