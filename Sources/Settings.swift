@@ -45,6 +45,12 @@ final class SettingsStore: ObservableObject {
     @Published var eqBars: Int          { didSet { put("eqBars", eqBars) } }
     @Published var eqColorMode: Int     { didSet { put("eqColorMode", eqColorMode) } }       // 0 white, 1 rainbow
     @Published var eqSensitivity: Double { didSet { put("eqSensitivity", eqSensitivity) } }
+    // Five-band biquad EQ (dB, -12...+12): Sub, Low, Mid, Presence, Air.
+    @Published var eqSub: Double        { didSet { put("eqSub", eqSub) } }
+    @Published var eqLow: Double        { didSet { put("eqLow", eqLow) } }
+    @Published var eqMid: Double        { didSet { put("eqMid", eqMid) } }
+    @Published var eqPresence: Double   { didSet { put("eqPresence", eqPresence) } }
+    @Published var eqAir: Double        { didSet { put("eqAir", eqAir) } }
     @Published var glassMaterial: Int   { didSet { put("glassMaterial", glassMaterial) } }
     @Published var glassTint: Double    { didSet { put("glassTint", glassTint) } }
     @Published var keepOpen: Bool       { didSet { put("keepOpen", keepOpen) } }
@@ -129,6 +135,8 @@ final class SettingsStore: ObservableObject {
         glowBPM = Self.num("glowBPM", 100)
         eqOn = Self.flag("eqOn", true); eqBars = Self.int("eqBars", 5); eqColorMode = Self.int("eqColorMode", 0)
         eqSensitivity = Self.num("eqSensitivity", 1); glassMaterial = Self.int("glassMaterial", 0)
+        eqSub = Self.num("eqSub", 0); eqLow = Self.num("eqLow", 0); eqMid = Self.num("eqMid", 0)
+        eqPresence = Self.num("eqPresence", 0); eqAir = Self.num("eqAir", 0)
         glassTint = Self.num("glassTint", 0.3); keepOpen = Self.flag("keepOpen", false); hapticsOn = Self.flag("hapticsOn", true)
         lockStage = Self.int("lockStage", 2); lockDim = Self.num("lockDim", 0.6); lockRecordSize = Self.num("lockRecordSize", 160)
         lockTitleOn = Self.flag("lockTitleOn", true); lockNextLineOn = Self.flag("lockNextLineOn", true); constellationBehind = Self.flag("constellationBehind", false)

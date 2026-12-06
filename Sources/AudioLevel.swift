@@ -32,6 +32,7 @@ final class AudioLevel: NSObject, ObservableObject {
     private var lastPublish = Date.distantPast
     private var silentSince: Date?
     private var ring: [Float] = []             // touched on ioQueue only
+    private var eqChain = EQChain()            // five-band biquad chain, applied before analysis
     private var energy: [Double] = []          // recent low-band energy, used to find beats
     private var lastBeat = Date.distantPast
     private lazy var fftSetup = vDSP_create_fftsetup(10, FFTRadix(kFFTRadix2))
@@ -70,6 +71,7 @@ final class AudioLevel: NSObject, ObservableObject {
     func stop() {
         guard running || starting else { return }
         running = false
+        eqChain.reset()
         let agg = aggregateID, tap = tapID, proc = procID
         aggregateID = AudioObjectID(kAudioObjectUnknown)
         tapID = AudioObjectID(kAudioObjectUnknown)
@@ -181,7 +183,15 @@ final class AudioLevel: NSObject, ObservableObject {
         guard now.timeIntervalSince(lastPublish) >= 0.05, ring.count >= 1024 else { return }
         lastPublish = now
         let tail = Array(ring.suffix(1024))
-        let bandVals: [Float] = tail.withUnsafeBufferPointer { spectrum($0.baseAddress!, 1024) }
+        // Apply the five-band EQ to the tapped audio before analysis, so the bars (and any
+        // downstream consumer) reflect the shaped spectrum. Gains come from Settings.
+        let s = SettingsStore.shared
+        eqChain.update(gains: (sub: s.eqSub, low: s.eqLow, mid: s.eqMid,
+                               presence: s.eqPresence, air: s.eqAir))
+        var eqTail = tail.map { Double($0) }
+        for i in 0..<eqTail.count { eqTail[i] = eqChain.process(eqTail[i]) }
+        let eqFloats = eqTail.map { Float($0) }
+        let bandVals: [Float] = eqFloats.withUnsafeBufferPointer { spectrum($0.baseAddress!, 1024) }
         let silent = silentSince
         DispatchQueue.main.async { self.publish(bandVals, silentSince: silent) }
     }

@@ -756,6 +756,16 @@ struct SettingsView: View {
                 chipsRow("Colour", ["White", "Rainbow"], $s.eqColorMode)
                 divider
                 sliderRow("Sensitivity", $s.eqSensitivity, 0.3...3.0)
+                divider
+                sliderRow("Sub", $s.eqSub, -12...12)
+                divider
+                sliderRow("Low", $s.eqLow, -12...12)
+                divider
+                sliderRow("Mid", $s.eqMid, -12...12)
+                divider
+                sliderRow("Presence", $s.eqPresence, -12...12)
+                divider
+                sliderRow("Air", $s.eqAir, -12...12)
             }
             card("Edge bars") {
                 toggleRow("Volume and brightness on the screen edges", "Hover a bar to widen it, drag to change", $s.edgeSlidersOn)
