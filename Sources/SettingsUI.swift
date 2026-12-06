@@ -692,6 +692,9 @@ struct SettingsView: View {
             card("Style", footer: styleNote(s.lyricStyle)) {
                 tiles(lyricStyleTiles, $s.lyricStyle)
             }
+            card("Live scene", footer: "A live scene that reacts to the song, behind the lyrics. Off keeps the album cover backdrop.") {
+                chipsRow("Scene", LiveScene.allCases.map { $0.name }, $s.lockScene)
+            }
             card("Where") {
                 toggleRow("Open when locked", nil, $s.lockLyricsOn)
                 divider

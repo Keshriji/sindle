@@ -251,6 +251,8 @@ struct LockScreenView: View {
                     AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
                 } else if s.lyricStyle == 1 {
                     BigWordsBackdrop(url: track?.artworkURL)
+                } else if s.lockScene == 1 {
+                    AuroraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
                 } else {
                     SmokyBackdrop(url: track?.artworkURL, audio: audio, tint: tint)
                 }
