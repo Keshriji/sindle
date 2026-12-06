@@ -749,7 +749,7 @@ struct SettingsView: View {
         [
             Tile(title: "Constellation", caption: "Words join into a network", preview: AnyView(LyricStylePreview(style: 0))),
             Tile(title: "Big Words", caption: "One huge word at a time", preview: AnyView(LyricStylePreview(style: 1))),
-            Tile(title: "Lens", caption: "The line in focus over live art", preview: AnyView(LyricStylePreview(style: 2))),
+            Tile(title: "Focus", caption: "The current line sharp beside the cover", preview: AnyView(LyricStylePreview(style: 2))),
             Tile(title: "Terminal", caption: "Typed out in green", preview: AnyView(LyricStylePreview(style: 3))),
             Tile(title: "Aura", caption: "Words ringed in cover colour", preview: AnyView(LyricStylePreview(style: 4))),
             Tile(title: "Mist", caption: "Sharp cover, drifting fog", preview: AnyView(LyricStylePreview(style: 5)))
@@ -759,7 +759,8 @@ struct SettingsView: View {
         } + [
             Tile(title: "Bloom", caption: "Words over the living artwork", preview: AnyView(LyricStylePreview(style: SettingsStore.ExtraLyricStyle.bloom.rawValue))),
             Tile(title: "Water", caption: "Words rippling across water", preview: AnyView(LyricStylePreview(style: SettingsStore.ExtraLyricStyle.water.rawValue))),
-            Tile(title: "Wave", caption: "Current line bigger on the wave", preview: AnyView(LyricStylePreview(style: SettingsStore.ExtraLyricStyle.wave.rawValue)))
+            Tile(title: "Wave", caption: "Current line bigger on the wave", preview: AnyView(LyricStylePreview(style: SettingsStore.ExtraLyricStyle.wave.rawValue))),
+            Tile(title: "Lens", caption: "Three words, glass-streak changes", preview: AnyView(LyricStylePreview(style: SettingsStore.ExtraLyricStyle.lens.rawValue)))
         ]
     }
 
@@ -885,17 +886,17 @@ struct SettingsView: View {
     @ViewBuilder
     private func styleControls(_ style: Int) -> some View {
         if WordEffect.fromLyricStyle(style) != nil {
-            card("Word backdrop", footer: "The album cover drifts slowly, leaves a soft trail and carries wide, gentle ripples behind the shader words.") {
-                sliderRow("Motion", $s.backdropMotion, 0...2)
-                divider
+            card("Word backdrop", footer: "The cover drifts in slow motion with a smear behind it, and wide ripples widen across it behind the shader words.") {
                 sliderRow("Blur", $s.backdropBlur, 0...1)
                 divider
-                sliderRow("Ripples", $s.backdropRipple, 0...1)
+                sliderRow("Motion blur", $s.backdropMotion, 0...1)
+                divider
+                sliderRow("Ripple", $s.backdropRipple, 0...1)
             }
         } else {
             switch style {
             case 5:
-                card("Mist controls", footer: "Fog: 0 is none, 1 is a lot. Camera: 0 is still, 2 is strong (0.5 is gentle). Font weight: 0.56 is heavy, 0.62 is black.") {
+                card("Mist controls", footer: "Fog: 0 is none, 1 is a lot. Camera: 0 is still, 2 is strong. Font weight: 0.56 is heavy, 0.62 is black.") {
                     sliderRow("Fog", $s.mistFog, 0...1)
                     divider
                     sliderRow("Camera", $s.mistCamera, 0...2)
@@ -905,12 +906,18 @@ struct SettingsView: View {
                     toggleRow("Show the player card over Mist", "Off hides it, so only the cover and the words show", $s.lockCardOnMist)
                 }
             case 2:
-                card("Lens controls") {
-                    sliderRow("Bend", $s.lensBend, 0...1)
-                    divider
-                    sliderRow("Font weight", $s.lensWeight, 0.4...0.65)
-                    divider
+                card("Focus controls") {
+                    sliderRow("Blur around the current line", $s.lensBend, 0...1)
+                }
+            case SettingsStore.ExtraLyricStyle.lens.rawValue:
+                card("Lens controls", footer: "Fog: 0 shows the cover through the lens, 1 is thick. Font weight: 0.56 is heavy, 0.62 is black. Text shake: how hard each new word wobbles as it lands (1 is the reference, 0 is off).") {
                     sliderRow("Fog", $s.lensFog, 0...1)
+                    divider
+                    sliderRow("Font weight", $s.lensWeight, 0.4...0.62)
+                    divider
+                    sliderRow("Text shake", $s.lensShake, 0...3)
+                    divider
+                    toggleRow("Show the player card over Lens", "Off hides it, so only the cover and the words show", $s.lockCardOnLens)
                 }
             case SettingsStore.ExtraLyricStyle.water.rawValue:
                 card("Water controls") {
@@ -936,20 +943,22 @@ struct SettingsView: View {
 
     private func styleNote(_ style: Int) -> String {
         if let effect = WordEffect.fromLyricStyle(style) {
-            return "\(effect.title): \(effect.caption). The shader-style word animation fills the lock screen over a moving, album-tinted backdrop."
+            return "\(effect.title): \(effect.caption). Fills the lock screen over a drifting, rippling album backdrop."
         }
         switch style {
         case 0:  return "Constellation: every word of the song becomes a point; thin lines join them into a growing network, with a ring on the word being sung. Fills the lock screen."
-        case 5:  return "Mist: the cover fills the screen, sharp, with a grey fog that drifts across it when the music builds. One huge word at a time flies in and smears away as the next arrives."
-        case 1:  return "Big Words: the word being sung is huge, the one before it small above, the next one small and italic below, with a little picture beside words like \"lights\" or \"down\"."
-        case 2:  return "Lens: the current line is razor sharp while the lines around it bend and blur away over living album art."
+        case 5:  return "Mist: the cover fills the screen under a drifting fog that wipes across when the music builds. Words fly in from far away while the camera follows the word in front. Fills the lock screen."
+        case 1:  return "Big Words: the word being sung is huge, the one before it small above, the next one small and italic below, with a little picture beside words like \"lights\" or \"down\". Fills the lock screen."
+        case 2:  return "Focus: the current line is sharp and the lines around it blur away, sitting beside the large album cover."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor, beside the cover."
         case SettingsStore.ExtraLyricStyle.bloom.rawValue:
-            return "Bloom: each word blooms in and out over a breathing crop of the album artwork."
+            return "Bloom: each word approaches out of a warm, foggy room over a breathing crop of the album artwork."
         case SettingsStore.ExtraLyricStyle.water.rawValue:
             return "Water: the lyrics shimmer across a rippling reflection of the cover."
         case SettingsStore.ExtraLyricStyle.wave.rawValue:
             return "Wave: lines ride a slow horizontal wave, with the current line larger and brighter."
+        case SettingsStore.ExtraLyricStyle.lens.rawValue:
+            return "Lens: the cover sits dim behind a soft round lens of fog. Three words at a time; each change smears into a glass streak and the last word of a line cracks and shatters. Fills the lock screen."
         default: return "Aura: one huge word at a time on a turning 3D drum, over a dark heart ringed with the cover's colours."
         }
     }
@@ -1359,6 +1368,16 @@ struct LyricStylePreview: View {
                         Text("before").font(.system(size: 7, weight: .medium)).foregroundStyle(.white.opacity(0.35)).offset(x: -8)
                         Text("RIDE THE WAVE").font(.system(size: 13, weight: .black)).foregroundStyle(.white)
                         Text("after").font(.system(size: 7, weight: .medium)).foregroundStyle(.white.opacity(0.35)).offset(x: 10)
+                    }
+                }
+            case SettingsStore.ExtraLyricStyle.lens.rawValue:
+                ZStack {
+                    Color(white: 0.06)
+                    Circle().fill(Color(red: 0.62, green: 0.72, blue: 0.2).opacity(0.75)).frame(width: 64, height: 64).blur(radius: 9).offset(y: -4)
+                    VStack(spacing: 2) {
+                        Text("the").font(.system(size: 7, weight: .heavy)).foregroundStyle(.white.opacity(0.9))
+                        Text("lens").font(.system(size: 22, weight: .heavy)).foregroundStyle(.white)
+                        Text("glass").font(.system(size: 7, weight: .heavy)).foregroundStyle(.white.opacity(0.9))
                     }
                 }
             default:

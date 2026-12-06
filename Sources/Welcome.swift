@@ -12,7 +12,7 @@ struct WelcomeView: View {
         ("lock.fill", "The lock screen, in your music",
          "Play, pause and skip under seven clock faces, with the cover, its colours and Beat Glow around the screen."),
         ("text.quote", "Every word, on time",
-         "Seventeen lyric styles — Stars, Mist, Lens, Bloom, Water, Chrome, Tunnel and more — on the lock screen and desktop."),
+         "Eighteen lyric styles — Stars, Mist, Lens, Bloom, Water, Chrome, Tunnel and more — on the lock screen and desktop."),
         ("sparkles", "Make it yours",
          "Live album wallpapers, desktop turntables, keyboard sounds, Face Unlock and every colour in Settings.")
     ]

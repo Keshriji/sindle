@@ -4,9 +4,8 @@ import AppKit
 
 // The lyric word, drawn by a Metal pass instead of a stack of SwiftUI layers.
 //
-// The shader is Needle 1.6's Resources/LyricsShaders/words.metal (see WordShaderSource.swift), and this file is
-// the buffer it reads and the pipeline around it. One word is one quad over one texture: red is the glyph's
-// coverage, green its halo, blue its height (what the chrome effect mirrors) — the channels the shader expects.
+// WordShaderSource.swift is Spindle's own Metal implementation. This file defines its uniform buffer and draw
+// pipeline. Each glyph texture stores coverage in red, a soft edge in green, and a relief value in blue.
 
 // MARK: - uniforms
 
@@ -178,7 +177,7 @@ final class WordRenderer {
         return Entry(texture: tex, glyph: glyph, rect: rect)
     }
 
-    /// A two-pass box blur, close enough to the halo Needle's atlas carries.
+    /// A two-pass box blur used to build the glyph's soft edge and relief channels.
     private static func soften(_ src: [UInt8], _ w: Int, _ h: Int, radius r: Int) -> [UInt8] {
         guard r > 0 else { return src }
         var a = [Int](repeating: 0, count: w * h)

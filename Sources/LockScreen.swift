@@ -178,9 +178,13 @@ struct LockScreenView: View {
             let m = LockMetrics(size: geo.size, playerScale: CGFloat(s.lockPlayerScale))
             let mode = self.mode
             let full = fullStage(mode)
-            let clear = forceLyrics
-                ? (full && s.lyricStyle != 5 && s.lockHideCardOnFull && !s.lockCardOnFull)
-                : s.stageClear
+            let mistOrLensClear = mode == .lyrics
+                && ((s.lyricStyle == 5 && !s.lockCardOnMist)
+                    || (s.lyricStyle == SettingsStore.ExtraLyricStyle.lens.rawValue && !s.lockCardOnLens))
+            let clear = mistOrLensClear || (forceLyrics
+                ? (full && s.lyricStyle != 5 && s.lyricStyle != SettingsStore.ExtraLyricStyle.lens.rawValue
+                   && s.lockHideCardOnFull && !s.lockCardOnFull)
+                : s.stageClear)
             ZStack(alignment: .topLeading) {
                 backdrop(m, mode, full)
                     .contentShape(Rectangle())
@@ -277,8 +281,9 @@ struct LockScreenView: View {
                 .frame(width: m.size.width, height: m.size.height)
         } else if style == SettingsStore.ExtraLyricStyle.wave.rawValue {
             WaveLinesStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size, fullScreen: true)
-        } else if style == 2 {
+        } else if style == SettingsStore.ExtraLyricStyle.lens.rawValue {
             LensStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
+                .frame(width: m.size.width, height: m.size.height)
         } else if style == 5 {
             MistStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
                 .frame(width: m.size.width, height: m.size.height)
@@ -348,7 +353,7 @@ struct LockScreenView: View {
         } else if style == SettingsStore.ExtraLyricStyle.wave.rawValue {
             AlbumBackdrop(url: track?.artworkURL, audio: audio, palette: palette, mode: 1,
                           blur: max(0.6, s.lockBgBlur), saturation: 1.3, dim: 0.55, playing: playing, stars: s.starsOn)
-        } else if style == 2 {
+        } else if style == SettingsStore.ExtraLyricStyle.lens.rawValue {
             LensBackdrop(url: track?.artworkURL, audio: audio)
         } else if style == 5 {
             MistBackdrop(url: track?.artworkURL, tint: tint, audio: audio, amount: s.mistFog, lyrics: lyrics, track: track)
@@ -714,7 +719,7 @@ struct LockScreenLyrics: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 switch style {
-                case 1, 5, 14: bigWords
+                case 1, 5, 14, 17: bigWords
                 case 2: lens
                 case 3: terminal
                 case 4: aura

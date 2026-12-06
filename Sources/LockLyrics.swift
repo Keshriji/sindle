@@ -349,7 +349,8 @@ final class LockLyrics: ObservableObject {
                 s.$lyricStyle.map { _ in () }.eraseToAnyPublisher(),
                 s.$lockHideCardOnFull.map { _ in () }.eraseToAnyPublisher(),
                 s.$lockCardOnFull.map { _ in () }.eraseToAnyPublisher(),
-                s.$lockCardOnMist.map { _ in () }.eraseToAnyPublisher()
+                s.$lockCardOnMist.map { _ in () }.eraseToAnyPublisher(),
+                s.$lockCardOnLens.map { _ in () }.eraseToAnyPublisher()
             ).dropFirst().sink { [weak self] _ in
                 DispatchQueue.main.async { self?.hitPanel?.place(animated: false) }
             }

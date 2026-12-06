@@ -17,6 +17,23 @@ echo "==> Host: $(uname -m), macOS $(sw_vers -productVersion)"
 swift --version || true
 xcodebuild -version || true
 
+# The lyric material is embedded in Swift as source text, so `swift build` alone does not compile it.
+# Extract and compile it here to catch Metal errors before producing an app that silently has no effects.
+METAL_DIR="$(mktemp -d "${TMPDIR:-/tmp}/spindle-metal.XXXXXX")"
+METAL_SOURCE="$METAL_DIR/words.metal"
+METAL_AIR="$METAL_DIR/words.air"
+trap 'rm -rf "$METAL_DIR"' EXIT
+python3 - "$METAL_SOURCE" <<'PY'
+import pathlib, re, sys, textwrap
+swift = pathlib.Path("Sources/WordShaderSource.swift").read_text()
+match = re.search(r'    static let source: String = """\n(.*?)\n    """', swift, re.S)
+if not match:
+    raise SystemExit("error: couldn't extract WordShader.source for Metal validation")
+pathlib.Path(sys.argv[1]).write_text(textwrap.dedent(match.group(1)) + "\n")
+PY
+echo "==> Compile embedded lyric Metal shader"
+xcrun -sdk macosx metal -c "$METAL_SOURCE" -o "$METAL_AIR"
+
 echo "==> swift build -c release"
 swift build -c release
 

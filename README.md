@@ -1,7 +1,7 @@
 # Spindle: a music island for the Mac notch
 
 Spindle puts Spotify and Apple Music into the Mac's notch, onto your lock screen, and across your desktop:
-a spinning record under seven clock faces, album-art and aura backgrounds, seventeen synced lyric styles,
+a spinning record under seven clock faces, album-art and aura backgrounds, eighteen synced lyric styles,
 twelve live wallpapers that move to the beat, and a glass settings app with search.
 
 It is an original SwiftUI + AppKit + Metal implementation written for this repository. It recreates the
@@ -39,12 +39,12 @@ To develop in Xcode: `xed .` on the package, or open it with File > Open > Packa
   so sliders update live. Press **Esc** to close. Optional keep-awake and lock/unlock click sounds.
 
 ### Lyrics (`Settings > Lyrics`)
-- **17 selectable styles** from LRCLIB line/word timings:
-  - Constellation, Big Words, Lens (full-screen), Terminal, Aura, Mist
+- **18 selectable styles** from LRCLIB line/word timings:
+  - Constellation, Big Words, Focus (sharp line beside cover), Terminal, Aura, Mist
   - Eight Metal shader word stages: Chrome, Flythrough, Tunnel, Spiral, Globe, Zoom, Waveform, Collage
-  - Bloom (words over living artwork), Water (rippling reflection) and Wave (current line bigger on the wave)
+  - Bloom (words over living artwork), Water (rippling reflection), Wave (current line bigger on the wave) and Lens (full-screen fog lens with glass-streak changes)
 - **Per-style controls:** only the sliders for the active style appear (Mist fog / camera / weight / card;
-  Lens bend / weight / fog; Water ripple / flow; Wave amount; shader backdrop motion / blur / ripples).
+  Focus blur; Lens fog / weight / text shake / card; Water ripple / flow; Wave amount; shader backdrop motion / blur / ripples).
 - **Five backgrounds:** Black, Cover (each style's signature stage), White, Aura, or your Live Wallpaper scene.
 - White, album-tinted, custom or per-word rainbow text, timing offset and desktop scatter.
 
@@ -104,3 +104,9 @@ next and previous buttons click inside the tab. The Settings > Now Playing page 
   Then, in Safari: Settings > Advanced > Show features for web developers; Develop > Allow Unsigned Extensions;
   Settings > Extensions > tick Spindle Bridge and choose Always Allow on Every Website. Unsigned extensions
   have to be allowed again each time Safari restarts, unless you sign the extension with your own developer ID.
+
+- Lens lock screen lyric style (Settings > Lyrics > Lens effect): the cover dim behind a soft round lens of fog, three words at a time (one before small above, the one being sung huge, the next small below). Each change smears into a vertical glass streak with a warm fringe; the last word of a line cracks and shatters. Settings: Lens effect on/off, Fog, Font weight, Show the card. Code in `Sources/LockLens.swift`; the numbers match `lens-preview.html`. The old "Lens" tile is now called "Focus".
+
+- Constellation lock screen style now follows the Needle reference video: every word joins the one before it with a single line (warm while it grows), and most also get one spoke back to one of the first five words, so each 16-word network reads as a hub with spokes. The first network uses the layout traced from the video; later ones scatter points the same way. Stars twinkle with the word just under them; the ring glides to each new word with a long thin flare and a big glowing label. Code in `ConstellationGraph` in `Sources/LockEffects.swift`; the numbers match `constellation-preview.html`.
+
+- Lens and Constellation were compared frame by frame against the reference videos and tightened: Lens has a clean muted round disc, a light wash and wavy line at the bottom, a barrel-shaped streak (the middle of a word stretches most), bigger brighter shatter pieces that stay near the word, and a measured text shake as each word lands (Settings > Lyrics > Lens effect > Text shake). Constellation has a flatter graph, fewer local spokes, bigger labels, the current word's label centred under the ring, and the previous label shrinking into its small one.
