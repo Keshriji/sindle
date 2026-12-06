@@ -81,3 +81,5 @@ next and previous buttons click inside the tab. The Settings > Now Playing page 
   Then, in Safari: Settings > Advanced > Show features for web developers; Develop > Allow Unsigned Extensions;
   Settings > Extensions > tick Spindle Bridge and choose Always Allow on Every Website. Unsigned extensions
   have to be allowed again each time Safari restarts, unless you sign the extension with your own developer ID.
+
+- Lens lock screen lyric style (Settings > Lyrics > Lens effect): the cover dim behind a soft round lens of fog, three words at a time (one before small above, the one being sung huge, the next small below). Each change smears into a vertical glass streak with a warm fringe; the last word of a line cracks and shatters. Settings: Lens effect on/off, Fog, Font weight, Show the card. Code in `Sources/LockLens.swift`; the numbers match `lens-preview.html`. The old "Lens" tile is now called "Focus".

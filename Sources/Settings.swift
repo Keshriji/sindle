@@ -61,6 +61,9 @@ final class SettingsStore: ObservableObject {
     @Published var mistFog: Double      { didSet { put("mistFog", mistFog) } }                // how much fog the Mist style shows
     @Published var mistCamera: Double   { didSet { put("mistCamera", mistCamera) } }              // how strongly the Mist camera follows the words
     @Published var mistWeight: Double   { didSet { put("mistWeight", mistWeight) } }              // Mist word weight, AppKit scale (0.56 heavy, 0.62 black)
+    @Published var lockCardOnLens: Bool { didSet { put("lockCardOnLens", lockCardOnLens) } }      // card over the Lens style
+    @Published var lensFog: Double      { didSet { put("lensFog", lensFog) } }                    // how much fog the Lens style shows
+    @Published var lensWeight: Double   { didSet { put("lensWeight", lensWeight) } }              // Lens word weight, AppKit scale
     @Published var lockGlass: Int       { didSet { put("lockGlass", lockGlass) } }           // 0 liquid, 1 clear, 2 off
     @Published var lensBend: Double     { didSet { put("lensBend", lensBend) } }             // how much the lens bends the lines beside it
     @Published var lyricBackground: Int { didSet { put("lyricBackground", lyricBackground) } } // 0 dark, 1 album blur
@@ -131,6 +134,7 @@ final class SettingsStore: ObservableObject {
         lockControlsOn = Self.flag("lockControlsOn", true); lockSoundsOn = Self.flag("lockSoundsOn", true)
         lockCardOnMist = Self.flag("lockCardOnMist", false); mistFog = Self.num("mistFog", 0.5)
         mistCamera = Self.num("mistCamera", 1.0); mistWeight = Self.num("mistWeight", 0.59)
+        lockCardOnLens = Self.flag("lockCardOnLens", false); lensFog = Self.num("lensFog", 0.7); lensWeight = Self.num("lensWeight", 0.6)
         lockGlass = Self.int("lockGlass", 0); lensBend = Self.num("lensBend", 0.5)
         lyricBackground = Self.int("lyricBackground", 1)
         lyricOffset = Self.num("lyricOffset", 0.35); lyricScatter = Self.num("lyricScatter", 0.3)

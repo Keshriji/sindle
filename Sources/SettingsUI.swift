@@ -584,10 +584,11 @@ struct SettingsView: View {
         [
             Tile(title: "Constellation", caption: "Words join into a network", preview: AnyView(LyricStylePreview(style: 0))),
             Tile(title: "Big Words", caption: "One huge word at a time", preview: AnyView(LyricStylePreview(style: 1))),
-            Tile(title: "Lens", caption: "The line in focus", preview: AnyView(LyricStylePreview(style: 2))),
+            Tile(title: "Focus", caption: "The line in focus", preview: AnyView(LyricStylePreview(style: 2))),
             Tile(title: "Terminal", caption: "Typed out in green", preview: AnyView(LyricStylePreview(style: 3))),
             Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4))),
-            Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5)))
+            Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5))),
+            Tile(title: "Lens", caption: "Three words, glass-streak changes", preview: AnyView(LyricStylePreview(style: 6)))
         ]
     }
 
@@ -664,8 +665,33 @@ struct SettingsView: View {
         )
     }
 
+    /// Same idea as `mistOn`: on picks Lens and remembers the style you had; off goes back to it.
+    private var lensOn: Binding<Bool> {
+        Binding(
+            get: { s.lyricStyle == 6 },
+            set: { on in
+                if on {
+                    if s.lyricStyle != 6 { UserDefaults.standard.set(s.lyricStyle, forKey: "s.lyricStylePrevLens") }
+                    s.lyricStyle = 6
+                } else if s.lyricStyle == 6 {
+                    let prev: Int = UserDefaults.standard.object(forKey: "s.lyricStylePrevLens") as? Int ?? 0
+                    s.lyricStyle = prev == 6 ? 0 : prev
+                }
+            }
+        )
+    }
+
     private var lyricsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
+            card("Lens effect", footer: "Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak, and the last word of a line cracks and shatters. The cover sits dim behind a soft round lens of fog. Fog: 0 shows the cover through the lens, 1 is thick. Font weight: 0.56 is heavy, 0.62 is black.") {
+                toggleRow("Lens effect", "On the lock screen", lensOn)
+                divider
+                sliderRow("Fog", $s.lensFog, 0...1)
+                divider
+                sliderRow("Font weight", $s.lensWeight, 0.4...0.62)
+                divider
+                toggleRow("Show the card over Lens", "Off hides it, so only the cover and the words show", $s.lockCardOnLens)
+            }
             card("Mist effect", footer: "The cover stays sharp under a drifting mist, with a wipe of fog when the music builds. Words fly in from far away on any side and the camera follows the one in front. Turn it off to go back to the style you had before. Fog: 0 is none, 1 is a lot. Camera: 0 is still, 2 is strong. Font weight: 0.56 is heavy, 0.62 is black.") {
                 toggleRow("Mist effect", "On the lock screen", mistOn)
                 divider
@@ -721,7 +747,8 @@ struct SettingsView: View {
         case 0:  return "Constellation: every word of the song becomes a point; thin lines join them into a growing network, with a ring on the word being sung. Fills the lock screen."
         case 5:  return "Mist: the cover fills the screen, sharp, with a grey fog that drifts across it when the music builds. One huge word at a time flies in from its small spot and smears away as the next arrives, while the next two wait small above it. Hides the card unless you turn it back on. Fills the lock screen."
         case 1:  return "Big Words: the word being sung is huge, the one before it small above, the next one small and italic below, with a little picture beside words like \"lights\" or \"down\". Fills the lock screen."
-        case 2:  return "Lens: the current line is sharp, the lines around it blur away."
+        case 2:  return "Focus: the current line is sharp, the lines around it blur away."
+        case 6:  return "Lens: the cover sits dim behind a big soft round lens of fog. Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak; the last word of a line cracks and shatters. Hides the card unless you turn it back on. Fills the lock screen."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
         default: return "Aura: one huge word at a time on a turning 3D drum, over a dark heart ringed with the cover's colours. Fills the lock screen."
         }
@@ -1007,6 +1034,16 @@ struct LyricStylePreview: View {
                     HStack(spacing: 3) {
                         Text("fly").font(.system(size: 14, weight: .bold)).foregroundStyle(.white)
                         Text("in").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.5)).offset(y: -9)
+                    }
+                }
+            case 6:
+                ZStack {
+                    Color(white: 0.06)
+                    Circle().fill(Color(red: 0.62, green: 0.72, blue: 0.2).opacity(0.75)).frame(width: 64, height: 64).blur(radius: 9).offset(y: -4)
+                    VStack(spacing: 2) {
+                        Text("the").font(.system(size: 7, weight: .heavy)).foregroundStyle(.white.opacity(0.9))
+                        Text("lens").font(.system(size: 22, weight: .heavy)).foregroundStyle(.white)
+                        Text("glass").font(.system(size: 7, weight: .heavy)).foregroundStyle(.white.opacity(0.9))
                     }
                 }
             default:

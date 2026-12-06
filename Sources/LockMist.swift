@@ -848,6 +848,6 @@ extension SettingsStore {
     /// True while the Mist screen is up and the card (cover, title, buttons, bar) is hidden, as in the
     /// reference video. A setting brings the card back.
     var mistClear: Bool {
-        lyricStyle == 5 && lockStage == LockMode.lyrics.rawValue && !lockCardOnMist
+        lockStage == LockMode.lyrics.rawValue && ((lyricStyle == 5 && !lockCardOnMist) || (lyricStyle == 6 && !lockCardOnLens))
     }
 }
