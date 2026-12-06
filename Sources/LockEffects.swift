@@ -445,16 +445,20 @@ struct ConstellationGraph: View {
         for n in 1..<max(pts.count, 1) {
             let k: Int = first + n
             let grow: Double = ease((pos - words[k].start) / 0.35)
-            // One single line through the words, in the order they are sung.
-            let links: [Int] = [n - 1]
-            for l in links {
-                let from: CGPoint = pts[l]
+            // Advance the lyric chain, then add a few faint long chords as each constellation fills in.
+            var links: [(index: Int, strength: Double)] = [(n - 1, 1.0)]
+            if n >= 3 && n.isMultiple(of: 2) { links.append((n - 3, 0.48)) }
+            if n >= 5 && n.isMultiple(of: 3) { links.append((n - 5, 0.28)) }
+            for link in links {
+                let from: CGPoint = pts[link.index]
                 let to: CGPoint = pts[n]
                 let end = CGPoint(x: from.x + (to.x - from.x) * CGFloat(grow), y: from.y + (to.y - from.y) * CGFloat(grow))
                 var p = Path()
                 p.move(to: from)
                 p.addLine(to: end)
-                ctx.stroke(p, with: .color(colourFor(k).opacity(dim ? 0.3 : 0.85)), lineWidth: 1.6)
+                let baseOpacity = dim ? 0.3 : 0.85
+                ctx.stroke(p, with: .color(colourFor(k).opacity(baseOpacity * link.strength)),
+                           lineWidth: link.strength == 1 ? 1.6 : 0.9)
             }
         }
 
