@@ -595,11 +595,10 @@ struct SettingsView: View {
             Tile(title: "Fly-through", caption: "Words fly in from the distance", preview: AnyView(LyricStylePreview(style: 8))),
             Tile(title: "Tunnel", caption: "Words down a tunnel", preview: AnyView(LyricStylePreview(style: 9))),
             Tile(title: "Spiral", caption: "A ribbon of words", preview: AnyView(LyricStylePreview(style: 10))),
-            Tile(title: "Globe", caption: "Words on a sphere", preview: AnyView(LyricStylePreview(style: 11))),
-            Tile(title: "Waveform", caption: "Words on a wave", preview: AnyView(LyricStylePreview(style: 12))),
-            Tile(title: "Collage", caption: "Torn paper scraps", preview: AnyView(LyricStylePreview(style: 13))),
-            Tile(title: "Lines", caption: "Plain karaoke lines", preview: AnyView(LyricStylePreview(style: 14))),
-            Tile(title: "Cover", caption: "The album cover is the stage", preview: AnyView(LyricStylePreview(style: 15)))
+            Tile(title: "Waveform", caption: "Words on a wave", preview: AnyView(LyricStylePreview(style: 11))),
+            Tile(title: "Collage", caption: "Torn paper scraps", preview: AnyView(LyricStylePreview(style: 12))),
+            Tile(title: "Lines", caption: "Plain karaoke lines", preview: AnyView(LyricStylePreview(style: 13))),
+            Tile(title: "Cover", caption: "The album cover is the stage", preview: AnyView(LyricStylePreview(style: 14)))
         ]
     }
 
@@ -733,11 +732,10 @@ struct SettingsView: View {
         case 8:  return "Fly-through: the word flies in from the distance. Fills the lock screen."
         case 9:  return "Tunnel: words travel down a tunnel. Fills the lock screen."
         case 10: return "Spiral: a ribbon of words. Fills the lock screen."
-        case 11: return "Globe: words on a spinning sphere. Fills the lock screen."
-        case 12: return "Waveform: words ride a wave. Fills the lock screen."
-        case 13: return "Collage: torn paper scraps. Fills the lock screen."
-        case 14: return "Lines: plain karaoke lines scrolling by. Fills the lock screen."
-        case 15: return "Cover: the album cover itself is the stage. Fills the lock screen."
+        case 11: return "Waveform: words ride a wave. Fills the lock screen."
+        case 12: return "Collage: torn paper scraps. Fills the lock screen."
+        case 13: return "Lines: plain karaoke lines scrolling by. Fills the lock screen."
+        case 14: return "Cover: the album cover itself is the stage. Fills the lock screen."
         default: return "Aura: one huge word at a time on a turning 3D drum, over a dark heart ringed with the cover's colours. Fills the lock screen."
         }
     }

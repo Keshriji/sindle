@@ -154,7 +154,7 @@ struct LockScreenView: View {
     /// Aura and Stars take over the whole screen while the lyrics are showing.
     private func fullStage(_ mode: LockMode) -> Bool {
         mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5
-            || s.lyricStyle == 6 || (s.lyricStyle >= 7 && s.lyricStyle <= 13) || s.lyricStyle == 14 || s.lyricStyle == 15)
+            || s.lyricStyle == 6 || (s.lyricStyle >= 7 && s.lyricStyle <= 12) || s.lyricStyle == 13 || s.lyricStyle == 14)
     }
 
     /// Live playback position in seconds, including the lyric offset.
@@ -190,17 +190,17 @@ struct LockScreenView: View {
         } else if s.lyricStyle == 6 {
             BloomStage(lines: lyrics.lines, livePosition: livePos, size: m.size, colourFor: wordColour)
                 .frame(width: m.size.width, height: m.size.height)
-        } else if s.lyricStyle >= 7 && s.lyricStyle <= 13 {
+        } else if s.lyricStyle >= 7 && s.lyricStyle <= 12 {
             EffectWordStage(effect: wordEffect(for: s.lyricStyle), lines: lyrics.lines,
                            livePosition: livePos, size: m.size, colourFor: wordColour)
                 .frame(width: m.size.width, height: m.size.height)
-        } else if s.lyricStyle == 14 {
+        } else if s.lyricStyle == 13 {
             LockScreenLyrics(lyrics: lyrics, track: track, size: m.size, u: m.u, style: 0, tint: tint,
                              colorMode: s.lyricColorMode,
                              custom: Color(red: s.lyricR, green: s.lyricG, blue: s.lyricB),
                              nextOn: s.lockNextLineOn, scatter: s.lyricScatter, burst: burst)
                 .frame(width: m.size.width, height: m.size.height)
-        } else if s.lyricStyle == 15 {
+        } else if s.lyricStyle == 14 {
             ZStack {
                 AsyncImage(url: track?.artworkURL) { img in img.resizable().scaledToFill() } placeholder: { Color.black }
                 Text(currentLineText).font(.system(size: 3.6 * m.u, weight: .black, design: .rounded))
@@ -233,9 +233,8 @@ struct LockScreenView: View {
         case 8:  return .flythrough
         case 9:  return .tunnel
         case 10: return .spiral
-        case 11: return .globe
-        case 12: return .waveform
-        case 13: return .collage
+        case 11: return .waveform
+        case 12: return .collage
         default: return .zoom
         }
     }
