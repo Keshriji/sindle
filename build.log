@@ -1,0 +1,179 @@
+==> Host: arm64, macOS 15.8.2
+swift-driver version: 1.120.5 Apple Swift version 6.1.2 (swiftlang-6.1.2.1.2 clang-1700.0.13.5)
+Target: arm64-apple-macosx15.0
+Xcode 16.4
+Build version 16F6
+==> swift build -c release
+Building for production...
+[0/4] Write sources
+[1/4] Write swift-version--79AA4F9932D1E87A.txt
+[3/5] Compiling Spindle Animations.swift
+/Users/runner/work/sindle/sindle/Sources/LockBloom.swift:247:24: warning: capture of 'small' with non-sendable type 'NSImage' in a '@Sendable' closure; this is an error in the Swift 6 language mode
+245 |         await MainActor.run {
+246 |             self.loaded = url
+247 |             self.far = small
+    |                        `- warning: capture of 'small' with non-sendable type 'NSImage' in a '@Sendable' closure; this is an error in the Swift 6 language mode
+248 |         }
+249 |     }
+
+/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSImage.h:66:12: note: class 'NSImage' does not conform to the 'Sendable' protocol
+ 64 | __attribute__((objc_subclassing_restricted))
+ 65 | #endif /* NSIMAGE_UNAVAILABLE_MACCATALYST */
+ 66 | @interface NSImage : NSObject
+    |            `- note: class 'NSImage' does not conform to the 'Sendable' protocol
+ 67 | 
+ 68 | #pragma mark - Initialization
+
+/Users/runner/work/sindle/sindle/Sources/LockLens.swift:339:43: error: value of type 'SettingsStore' has no dynamic member 'lensWeight' using key path from root type 'SettingsStore'
+337 |         LockTimeline(every: 1.0 / 30.0) { tl in
+338 |             let pos: Double = model.head.filtered(lockLivePos(track, tl.date))
+339 |             let weight: Double = settings.lensWeight
+    |                                           `- error: value of type 'SettingsStore' has no dynamic member 'lensWeight' using key path from root type 'SettingsStore'
+340 |             ZStack {
+341 |                 Canvas { ctx, sz in
+
+/Users/runner/work/sindle/sindle/Sources/LockLens.swift:339:34: error: referencing subscript 'subscript(dynamicMember:)' requires wrapper 'ObservedObject<SettingsStore>.Wrapper'
+337 |         LockTimeline(every: 1.0 / 30.0) { tl in
+338 |             let pos: Double = model.head.filtered(lockLivePos(track, tl.date))
+339 |             let weight: Double = settings.lensWeight
+    |                                  `- error: referencing subscript 'subscript(dynamicMember:)' requires wrapper 'ObservedObject<SettingsStore>.Wrapper'
+340 |             ZStack {
+341 |                 Canvas { ctx, sz in
+
+/Users/runner/work/sindle/sindle/Sources/LockLens.swift:339:43: error: cannot convert value of type 'Binding<Subject>' to specified type 'Double'
+337 |         LockTimeline(every: 1.0 / 30.0) { tl in
+338 |             let pos: Double = model.head.filtered(lockLivePos(track, tl.date))
+339 |             let weight: Double = settings.lensWeight
+    |                                           `- error: cannot convert value of type 'Binding<Subject>' to specified type 'Double'
+340 |             ZStack {
+341 |                 Canvas { ctx, sz in
+
+/Users/runner/work/sindle/sindle/Sources/LockLens.swift:389:13: error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+387 |     private func scene(_ size: CGSize, _ t: Double) -> some View {
+388 |         let wv: CGFloat = min(size.width, size.height * LensSpec.colRatio)
+389 |         let fog: Double = min(1, max(0, settings.lensFog * (0.9 + 0.1 * sin(t * 0.7)) + 0.25 * audio.level))
+    |             `- error: the compiler is unable to type-check this expression in reasonable time; try breaking up the expression into distinct sub-expressions
+390 |         let cx: CGFloat = size.width / 2 + wv * CGFloat(-0.04 + 0.025 * sin(t * 0.7))
+391 |         let cy: CGFloat = size.height * CGFloat(0.42 + 0.012 * cos(t * 0.9))
+
+/Users/runner/work/sindle/sindle/Sources/LockMist.swift:147:26: warning: capture of 'out' with non-sendable type 'NSImage' in a '@Sendable' closure; this is an error in the Swift 6 language mode
+145 |         await MainActor.run {
+146 |             self.loaded = url
+147 |             self.image = out
+    |                          `- warning: capture of 'out' with non-sendable type 'NSImage' in a '@Sendable' closure; this is an error in the Swift 6 language mode
+148 |         }
+149 |     }
+
+/Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSImage.h:66:12: note: class 'NSImage' does not conform to the 'Sendable' protocol
+ 64 | __attribute__((objc_subclassing_restricted))
+ 65 | #endif /* NSIMAGE_UNAVAILABLE_MACCATALYST */
+ 66 | @interface NSImage : NSObject
+    |            `- note: class 'NSImage' does not conform to the 'Sendable' protocol
+ 67 | 
+ 68 | #pragma mark - Initialization
+
+/Users/runner/work/sindle/sindle/Sources/LockScreen.swift:614:19: warning: immutable value 't' was never used; consider replacing with '_' or removing it
+612 | 
+613 |     private var progress: Double {
+614 |         guard let t = track, let i = idx, i < lyrics.lines.count else { return 0 }
+    |                   `- warning: immutable value 't' was never used; consider replacing with '_' or removing it
+615 |         let start = lyrics.lines[i].t
+616 |         let end = i + 1 < lyrics.lines.count ? lyrics.lines[i + 1].t : start + 4
+
+/Users/runner/work/sindle/sindle/Sources/NowPlaying.swift:250:63: warning: 'launchApplication' was deprecated in macOS 11.0: Use -[NSWorkspace openApplicationAtURL:configuration:completionHandler:] instead.
+248 |         DispatchQueue.global(qos: .userInitiated).async {
+249 |             guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty else {
+250 |                 DispatchQueue.main.async { NSWorkspace.shared.launchApplication(name) }
+    |                                                               `- warning: 'launchApplication' was deprecated in macOS 11.0: Use -[NSWorkspace openApplicationAtURL:configuration:completionHandler:] instead.
+251 |                 return
+252 |             }
+
+/Users/runner/work/sindle/sindle/Sources/WordBackdrop.swift:54:32: error: value of type 'SettingsStore' has no dynamic member 'backdropMotion' using key path from root type 'SettingsStore'
+ 52 |     /// The cover and its trail: six copies laid back along the direction of travel, the newest sharpest.
+ 53 |     private func smear(_ img: NSImage, w: CGFloat, h: CGFloat, t: Double, level: Double) -> some View {
+ 54 |         let motion: Double = s.backdropMotion
+    |                                `- error: value of type 'SettingsStore' has no dynamic member 'backdropMotion' using key path from root type 'SettingsStore'
+ 55 |         let blur: CGFloat = 6 + 64 * CGFloat(s.backdropBlur)
+ 56 |         // where the picture sits now, and which way it is heading
+
+/Users/runner/work/sindle/sindle/Sources/WordBackdrop.swift:54:30: error: referencing subscript 'subscript(dynamicMember:)' requires wrapper 'ObservedObject<SettingsStore>.Wrapper'
+ 52 |     /// The cover and its trail: six copies laid back along the direction of travel, the newest sharpest.
+ 53 |     private func smear(_ img: NSImage, w: CGFloat, h: CGFloat, t: Double, level: Double) -> some View {
+ 54 |         let motion: Double = s.backdropMotion
+    |                              `- error: referencing subscript 'subscript(dynamicMember:)' requires wrapper 'ObservedObject<SettingsStore>.Wrapper'
+ 55 |         let blur: CGFloat = 6 + 64 * CGFloat(s.backdropBlur)
+ 56 |         // where the picture sits now, and which way it is heading
+
+/Users/runner/work/sindle/sindle/Sources/WordBackdrop.swift:54:32: error: cannot convert value of type 'Binding<Subject>' to specified type 'Double'
+ 52 |     /// The cover and its trail: six copies laid back along the direction of travel, the newest sharpest.
+ 53 |     private func smear(_ img: NSImage, w: CGFloat, h: CGFloat, t: Double, level: Double) -> some View {
+ 54 |         let motion: Double = s.backdropMotion
+    |                                `- error: cannot convert value of type 'Binding<Subject>' to specified type 'Double'
+ 55 |         let blur: CGFloat = 6 + 64 * CGFloat(s.backdropBlur)
+ 56 |         // where the picture sits now, and which way it is heading
+
+/Users/runner/work/sindle/sindle/Sources/WordBackdrop.swift:55:38: error: no exact matches in call to initializer 
+ 53 |     private func smear(_ img: NSImage, w: CGFloat, h: CGFloat, t: Double, level: Double) -> some View {
+ 54 |         let motion: Double = s.backdropMotion
+ 55 |         let blur: CGFloat = 6 + 64 * CGFloat(s.backdropBlur)
+    |                                      `- error: no exact matches in call to initializer 
+ 56 |         // where the picture sits now, and which way it is heading
+ 57 |         let dx: CGFloat = CGFloat(sin(t * 0.045)) * w * 0.030
+
+CoreFoundation.CGFloat.init:2:8: note: candidate requires that 'Binding<Subject>' conform to 'BinaryInteger' (requirement specified as 'T' : 'BinaryInteger')
+1 | struct CGFloat {
+2 | public init<T>(_ source: T) where T : BinaryInteger}
+  |        `- note: candidate requires that 'Binding<Subject>' conform to 'BinaryInteger' (requirement specified as 'T' : 'BinaryInteger')
+3 | 
+
+Swift.BinaryFloatingPoint.init:2:19: note: candidate requires that 'Binding<Subject>' conform to 'BinaryFloatingPoint' (requirement specified as 'Source' : 'BinaryFloatingPoint')
+1 | protocol BinaryFloatingPoint {
+2 | @inlinable public init<Source>(_ value: Source) where Source : BinaryFloatingPoint}
+  |                   `- note: candidate requires that 'Binding<Subject>' conform to 'BinaryFloatingPoint' (requirement specified as 'Source' : 'BinaryFloatingPoint')
+3 | 
+
+Swift.BinaryFloatingPoint.init:2:19: note: candidate requires that 'Binding<Subject>' conform to 'BinaryInteger' (requirement specified as 'Source' : 'BinaryInteger')
+1 | protocol BinaryFloatingPoint {
+2 | @inlinable public init<Source>(_ value: Source) where Source : BinaryInteger}
+  |                   `- note: candidate requires that 'Binding<Subject>' conform to 'BinaryInteger' (requirement specified as 'Source' : 'BinaryInteger')
+3 | 
+
+/Users/runner/work/sindle/sindle/Sources/WordBackdrop.swift:55:48: error: value of type 'SettingsStore' has no dynamic member 'backdropBlur' using key path from root type 'SettingsStore'
+ 53 |     private func smear(_ img: NSImage, w: CGFloat, h: CGFloat, t: Double, level: Double) -> some View {
+ 54 |         let motion: Double = s.backdropMotion
+ 55 |         let blur: CGFloat = 6 + 64 * CGFloat(s.backdropBlur)
+    |                                                `- error: value of type 'SettingsStore' has no dynamic member 'backdropBlur' using key path from root type 'SettingsStore'
+ 56 |         // where the picture sits now, and which way it is heading
+ 57 |         let dx: CGFloat = CGFloat(sin(t * 0.045)) * w * 0.030
+
+/Users/runner/work/sindle/sindle/Sources/WordBackdrop.swift:55:46: error: referencing subscript 'subscript(dynamicMember:)' requires wrapper 'ObservedObject<SettingsStore>.Wrapper'
+ 53 |     private func smear(_ img: NSImage, w: CGFloat, h: CGFloat, t: Double, level: Double) -> some View {
+ 54 |         let motion: Double = s.backdropMotion
+ 55 |         let blur: CGFloat = 6 + 64 * CGFloat(s.backdropBlur)
+    |                                              `- error: referencing subscript 'subscript(dynamicMember:)' requires wrapper 'ObservedObject<SettingsStore>.Wrapper'
+ 56 |         // where the picture sits now, and which way it is heading
+ 57 |         let dx: CGFloat = CGFloat(sin(t * 0.045)) * w * 0.030
+
+/Users/runner/work/sindle/sindle/Sources/WordBackdrop.swift:83:34: error: value of type 'SettingsStore' has no dynamic member 'backdropRipple' using key path from root type 'SettingsStore'
+ 81 |     /// pool is seen from the lock screen, and slow enough that a ring takes ten seconds to cross the screen.
+ 82 |     private func rippleLens(_ img: NSImage, w: CGFloat, h: CGFloat, t: Double) -> some View {
+ 83 |         let strength: Double = s.backdropRipple
+    |                                  `- error: value of type 'SettingsStore' has no dynamic member 'backdropRipple' using key path from root type 'SettingsStore'
+ 84 |         return Canvas { ctx, size in
+ 85 |             guard strength > 0.02 else { return }
+
+/Users/runner/work/sindle/sindle/Sources/WordBackdrop.swift:83:32: error: referencing subscript 'subscript(dynamicMember:)' requires wrapper 'ObservedObject<SettingsStore>.Wrapper'
+ 81 |     /// pool is seen from the lock screen, and slow enough that a ring takes ten seconds to cross the screen.
+ 82 |     private func rippleLens(_ img: NSImage, w: CGFloat, h: CGFloat, t: Double) -> some View {
+ 83 |         let strength: Double = s.backdropRipple
+    |                                `- error: referencing subscript 'subscript(dynamicMember:)' requires wrapper 'ObservedObject<SettingsStore>.Wrapper'
+ 84 |         return Canvas { ctx, size in
+ 85 |             guard strength > 0.02 else { return }
+
+/Users/runner/work/sindle/sindle/Sources/WordBackdrop.swift:83:34: error: cannot convert value of type 'Binding<Subject>' to specified type 'Double'
+ 81 |     /// pool is seen from the lock screen, and slow enough that a ring takes ten seconds to cross the screen.
+ 82 |     private func rippleLens(_ img: NSImage, w: CGFloat, h: CGFloat, t: Double) -> some View {
+ 83 |         let strength: Double = s.backdropRipple
+    |                                  `- error: cannot convert value of type 'Binding<Subject>' to specified type 'Double'
+ 84 |         return Canvas { ctx, size in
+ 85 |             guard strength > 0.02 else { return }
