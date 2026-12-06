@@ -98,16 +98,18 @@ struct EffectWordStage: View {
     let livePosition: () -> Double
     let size: CGSize
     let colourFor: (Int) -> Color
+    @ObservedObject var audio: AudioLevel
 
     @State private var words: [BloomWord]
 
     init(effect: WordEffect, lines: [LyricLine], livePosition: @escaping () -> Double,
-         size: CGSize, colourFor: @escaping (Int) -> Color) {
+         size: CGSize, colourFor: @escaping (Int) -> Color, audio: AudioLevel) {
         self.effect = effect
         self.lines = lines
         self.livePosition = livePosition
         self.size = size
         self.colourFor = colourFor
+        self.audio = audio
         _words = State(initialValue: BloomWords.build(lines))
     }
 
@@ -151,8 +153,9 @@ struct EffectWordStage: View {
     /// A plain fade in and out: these effects do their own moving, so the word only has to arrive.
     private func calm(since: Double, out: Bool) -> BloomPose {
         let k: Double = out ? max(0, 1 - since / 0.28) : min(1, since / 0.22)
+        let level: Double = Double(audio.level)
         return BloomPose(scale: 1, turn: 0, lean: 0, dx: 0, dy: 0, defocus: 0,
-                         alpha: 0.92 * pow(k, out ? 1.4 : 1))
+                         alpha: (0.92 * pow(k, out ? 1.4 : 1)) * (0.75 + 0.25 * level))
     }
 
     /// As wide as the room allows without the last letter being cut off, and never enormous.

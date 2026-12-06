@@ -553,7 +553,8 @@ struct SettingsView: View {
                 divider
                 chipsRow("Card", ["Liquid", "Clear", "Solid"], $s.lockGlass)
                 divider
-                sliderRow("Lens bend", $s.lensBend, 0...1)
+                                 sliderRow("Lens bend", $s.lensBend, 0...1)
+                 sliderRow("Lens lean", $s.lensLean, 0...1)
             }
             card("Try it", footer: "The record turns under the clock. Click it to lift the cover, click the cover to fill the screen with lyrics, click the card to go back. Play a song first.") {
                 buttonRow("Preview for 10 seconds", preview)

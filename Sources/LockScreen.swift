@@ -192,10 +192,10 @@ struct LockScreenView: View {
                 .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle >= 7 && s.lyricStyle <= 12 {
             EffectWordStage(effect: wordEffect(for: s.lyricStyle), lines: lyrics.lines,
-                           livePosition: livePos, size: m.size, colourFor: wordColour)
+                           livePosition: livePos, size: m.size, colourFor: wordColour, audio: audio)
                 .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle == 13 {
-            LockScreenLyrics(lyrics: lyrics, track: track, size: m.size, u: m.u, style: 0, tint: tint,
+            LockScreenLyrics(lyrics: lyrics, track: track, size: m.size, u: m.u, style: 6, tint: tint,
                              colorMode: s.lyricColorMode,
                              custom: Color(red: s.lyricR, green: s.lyricG, blue: s.lyricB),
                              nextOn: s.lockNextLineOn, scatter: s.lyricScatter, burst: burst)
@@ -639,6 +639,7 @@ struct LockScreenLyrics: View {
                 case 2: lens
                 case 3: terminal
                 case 4: aura
+                case 6: scrolling
                 default: stars
                 }
             }
