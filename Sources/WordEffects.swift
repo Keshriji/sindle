@@ -1,23 +1,32 @@
 import SwiftUI
 import MetalKit
 
-// The eight effects in Needle's word shader.
+// The eight independently implemented word treatments available in Spindle.
 //
-// The fragment maths lives in WordShaderSource.swift. This file only decides, per effect, which uniforms to fill
-// (`fx`, `barInk`, `barText`, `stroke`, ...) — the same job Needle's Swift does before a draw. The shader is an
-// exact transcription; the driver curves here are approximations (Needle's per-effect builders are not yet recovered).
+// WordShaderSource.swift contains the material and projection math; this view supplies each style's uniforms and
+// places surrounding words in the playhead-driven layouts.
 
-enum WordEffect: Int, CaseIterable, Identifiable {
-    case chrome = 2
-    case flythrough = 6
-    case tunnel = 11
-    case spiral = 12
-    case globe = 13
-    case zoom = 15
-    case waveform = 19
-    case collage = 20
+enum WordEffect: Int, CaseIterable, Identifiable, Equatable {
+    case chrome = 0
+    case flythrough = 1
+    case tunnel = 2
+    case spiral = 3
+    case globe = 4
+    case zoom = 5
+    case waveform = 6
+    case collage = 7
 
     var id: Int { rawValue }
+
+    /// Stable Settings/Lyrics selection, separate from the shader's internal effect identifier.
+    /// Styles 0–5 are the original SwiftUI looks; these shader styles occupy 6–13.
+    var lyricStyle: Int { 6 + (Self.allCases.firstIndex(of: self) ?? 0) }
+
+    static func fromLyricStyle(_ style: Int) -> Self? {
+        let index = style - 6
+        guard Self.allCases.indices.contains(index) else { return nil }
+        return Self.allCases[index]
+    }
 
     var title: String {
         switch self {
@@ -62,19 +71,23 @@ enum WordEffect: Int, CaseIterable, Identifiable {
 
         case .chrome:
             // tall: how deep the metal is, clock: the turning, lit: being sung, dark: the studio at night
-            u.fx = SIMD4<Float>(1.0, Float(t * 0.12), 1, 0)
+            let clock = Float((t * 0.12).truncatingRemainder(dividingBy: 2 * Double.pi))
+            u.fx = SIMD4<Float>(1.0, clock, 1, 0)
             return [WordQuad(texture: art.texture, uniforms: u)]
 
         case .flythrough:
-            // amount: how soft it flies, radius: how wide the five taps spread, in texels
-            let amount = 0.80 + 0.14 * Float(sin(t * 0.9))
-            let radius = 13 + 5 * Float(0.5 + 0.5 * sin(t * 0.7))
+            // Focus follows the word through the stack: crisp in the centre, softer as it approaches/leaves.
+            // Radius breathes slowly so the blurred pass feels like a continuous flight, not a static duplicate.
+            let amount = Float(min(1, max(0, pose.defocus)))
+            let radius = 12 + 6 * Float(0.5 + 0.5 * sin(t * 0.7))
             u.fx = SIMD4<Float>(amount, radius, 0, 0)
             return [WordQuad(texture: art.texture, uniforms: u)]
 
         case .tunnel:
-            // the wall's radius (about a sixth of the word, so half the tunnel shows), down it, round it
-            u.fx = SIMD4<Float>(max(w / 6, 24), 0.09, 0.03, 0)
+            // Keep the word wrapped around the tube while the tube turns slowly beneath the lyric stream.
+            let phase = Float((t * 0.16).truncatingRemainder(dividingBy: 2 * Double.pi) + pose.turn * 0.22)
+            let zoom = 0.07 + 0.025 * Float(0.5 + 0.5 * sin(t * 0.55))
+            u.fx = SIMD4<Float>(max(w / 6, 24), zoom, phase, 0)
             return [WordQuad(texture: art.texture, uniforms: u)]
 
         case .spiral:
@@ -94,16 +107,10 @@ enum WordEffect: Int, CaseIterable, Identifiable {
                     WordQuad(texture: art.texture, uniforms: word)]
 
         case .globe:
-            // full sphere visible: uv runs -1..1 centred on the front pole
-            let side = min(base.viewport.x, base.viewport.y) * 0.45
-            u.halfSize = SIMD2<Float>(side, side)
-            u.center = SIMD2<Float>(base.viewport.x * 0.5, base.viewport.y * 0.5)
-            u.uvRect = SIMD4<Float>(-1, -1, 1, 1)
-            let spin = Float(t * 0.23)
-            u.barInk = SIMD4<Float>(0, 1, 0, 0)
-            u.barText = SIMD4<Float>(0.3, 0.6, 2.0, 0)   // longitude step, latitude step, eye
-            u.fx = SIMD4<Float>(0, 0, 1, 0)                  // place (camera), map the word
-            u.stroke = SIMD4<Float>(0, 0.10, 0, Float(spin) * 0.15)
+            // Rotate the shared longitude gently; Globe's neighboring tokens are laid out in bowed rows below.
+            let spin = t * 0.42 + pose.turn * 0.35
+            u.fx = SIMD4<Float>(Float(sin(spin)), Float(cos(spin)), 0, 0)
+            u.stroke = SIMD4<Float>(0, 0.10, 0, 0)
             return [WordQuad(texture: art.texture, uniforms: u)]
 
         case .waveform:
@@ -127,8 +134,8 @@ enum WordEffect: Int, CaseIterable, Identifiable {
 
 // MARK: - a stage for the effects that are not the zoom
 
-/// The word for styles that show a shader effect of their own: it comes and goes with a short fade, and its
-/// effect does the moving.
+/// Shader lyric stage. The playhead drives the word positions; the material shader supplies the per-style
+/// surface treatment, while Flythrough and Tunnel also arrange surrounding words into their moving layouts.
 struct EffectWordStage: View {
     let effect: WordEffect
     let lines: [LyricLine]
@@ -157,6 +164,23 @@ struct EffectWordStage: View {
                         .font(.system(size: size.height * 0.032, weight: .medium))
                         .foregroundStyle(.white.opacity(0.7))
                 } else if cur >= 0 {
+                    if effect == .globe {
+                        Circle()
+                            .fill(RadialGradient(colors: [.white.opacity(0.055), .clear],
+                                                 center: .center, startRadius: size.height * 0.08,
+                                                 endRadius: size.height * 0.24))
+                            .overlay {
+                                Circle().stroke(
+                                    AngularGradient(colors: [.white.opacity(0.12), .white.opacity(0.58),
+                                                             .white.opacity(0.18), .white.opacity(0.42),
+                                                             .white.opacity(0.12)], center: .center),
+                                    lineWidth: max(1, size.height * 0.0025))
+                            }
+                            .frame(width: min(size.width * 0.92, size.height * 0.48),
+                                   height: min(size.width * 0.92, size.height * 0.48))
+                            .blendMode(.screen)
+                            .allowsHitTesting(false)
+                    }
                     MetalWords(size: size, colourFor: colourFor, words: onScreen)
                         .allowsHitTesting(false)
                 }
@@ -171,20 +195,117 @@ struct EffectWordStage: View {
         let pos: Double = livePosition()
         let cur: Int = BloomWords.current(words, at: pos)
         guard cur >= 0 else { return [] }
+        if effect == .flythrough { return flythroughStack(at: pos, current: cur) }
+        if effect == .tunnel { return tunnelRing(current: cur) }
+        if effect == .globe { return globeRows(current: cur) }
+
         let since: Double = max(0, pos - words[cur].start)
         var out: [WordOnScreen] = []
         if cur > 0, since < 0.28 {
             let w = words[cur - 1]
-            out.append(WordOnScreen(w, font: font(w.text), now: calm(since: since, out: true),
-                                   past: calm(since: since, out: true), effect: effect))
+            let pose = calm(since: since, out: true)
+            out.append(WordOnScreen(w, font: font(w.text), now: pose, past: pose, effect: effect))
         }
         let w = words[cur]
-        out.append(WordOnScreen(w, font: font(w.text), now: calm(since: since, out: false),
-                               past: calm(since: since - 1.0 / 30, out: false), effect: effect))
+        let now = calm(since: since, out: false)
+        let past = calm(since: since - 1.0 / 30, out: false)
+        out.append(WordOnScreen(w, font: font(w.text), now: now, past: past, effect: effect))
         return out
     }
 
-    /// A plain fade in and out: these effects do their own moving, so the word only has to arrive.
+    /// Place nearby tokens in three bowed rows so their words read as one curved, rotating globe.
+    private func globeRows(current cur: Int) -> [WordOnScreen] {
+        let width = Double(size.width)
+        let height = Double(size.height)
+        return (-7...7).compactMap { offset in
+            let index = cur + offset
+            guard words.indices.contains(index) else { return nil }
+            let row = Int(floor(Double(offset + 2) / 5.0))
+            let column = offset - row * 5
+            let longitude = Double(column) / 2.6
+            let depth = sqrt(max(0, 1 - longitude * longitude))
+            let curve = -Double(row) * height * 0.075 * longitude * longitude
+            let pose = BloomPose(scale: 0.62 + 0.25 * depth,
+                                 turn: longitude * 0.12,
+                                 dx: longitude * width * 0.37,
+                                 dy: Double(row) * height * 0.09 + curve,
+                                 defocus: (1 - depth) * 0.12,
+                                 alpha: (row == 0 ? 0.96 : 0.68) * (0.68 + 0.32 * depth))
+            let word = words[index]
+            let pointSize = min(size.height * 0.064,
+                                size.width * 0.12 / (CGFloat(max(word.text.count, 2)) * 0.52))
+            return WordOnScreen(word, font: pointSize, now: pose, past: pose, effect: effect)
+        }
+    }
+
+    /// The reference Flythrough stacks two dim words above the playhead and brings the next word toward
+    /// the viewer from below. Interpolating these poses at the audio playhead keeps the movement in time
+    /// with the lyric rather than with a free-running animation timer.
+    private func flythroughStack(at pos: Double, current cur: Int) -> [WordOnScreen] {
+        let h = Double(size.height)
+        let since = max(0, pos - words[cur].start)
+        let enter = smoothstep(since / 0.20)
+        var out: [WordOnScreen] = []
+
+        if cur + 1 < words.count {
+            let next = words[cur + 1]
+            let until = max(0, next.start - pos)
+            let approach = smoothstep(1 - until / 0.65)
+            let pose = BloomPose(scale: 1.18 + 0.68 * approach,
+                                 dy: h * (0.16 + 0.11 * approach),
+                                 defocus: 0.28 + 0.68 * approach,
+                                 alpha: 0.48 + 0.42 * approach)
+            out.append(WordOnScreen(next, font: font(next.text), now: pose, past: pose, effect: effect))
+        }
+        if cur >= 2 {
+            let w = words[cur - 2]
+            let pose = BloomPose(scale: 0.34, dy: -h * 0.205, defocus: 0.48, alpha: 0.34)
+            out.append(WordOnScreen(w, font: font(w.text), now: pose, past: pose, effect: effect))
+        }
+        if cur > 0 {
+            let w = words[cur - 1]
+            let pose = BloomPose(scale: 0.53, dy: -h * 0.115, defocus: 0.20, alpha: 0.68)
+            out.append(WordOnScreen(w, font: font(w.text), now: pose, past: pose, effect: effect))
+        }
+        let w = words[cur]
+        let now = BloomPose(scale: 0.82 + 0.18 * enter,
+                            dy: h * 0.035 * (1 - enter),
+                            defocus: 0.36 * (1 - enter),
+                            alpha: 0.72 + 0.28 * enter)
+        let prior = BloomPose(scale: 0.82 + 0.18 * smoothstep(max(0, since - 1.0 / 30) / 0.20),
+                              dy: h * 0.035 * (1 - smoothstep(max(0, since - 1.0 / 30) / 0.20)),
+                              defocus: 0.36 * (1 - smoothstep(max(0, since - 1.0 / 30) / 0.20)),
+                              alpha: now.alpha)
+        out.append(WordOnScreen(w, font: font(w.text), now: now, past: prior, effect: effect))
+        return out
+    }
+
+    /// Tunnel lyrics ride a receding oval: the active word sits at the near rim while adjacent words
+    /// curve away on either side. The shader bends each glyph around the tube as the ring turns.
+    private func tunnelRing(current cur: Int) -> [WordOnScreen] {
+        let order = [-3, 3, -2, 2, -1, 1, 0]    // draw distant words first, playhead last
+        return order.compactMap { d in
+            let index = cur + d
+            guard words.indices.contains(index) else { return nil }
+            let angle = Double(d) * 0.52
+            let depth = max(0, cos(angle))
+            let pose = BloomPose(scale: 0.70 + 0.56 * depth,
+                                 turn: -angle * 0.42,
+                                 dx: sin(angle) * Double(size.width) * 0.28,
+                                 dy: (0.17 - (1 - cos(angle)) * 0.20) * Double(size.height),
+                                 defocus: (1 - depth) * 6,
+                                 alpha: 0.50 + 0.48 * depth)
+            let w = words[index]
+            return WordOnScreen(w, font: font(w.text), now: pose, past: pose, effect: effect)
+        }
+    }
+
+    private func smoothstep(_ value: Double) -> Double {
+        let x = min(1, max(0, value))
+        return x * x * (3 - 2 * x)
+    }
+
+    /// A plain fade in and out for effects whose own shader provides the movement.
     private func calm(since: Double, out: Bool) -> BloomPose {
         let k: Double = out ? max(0, 1 - since / 0.28) : min(1, since / 0.22)
         return BloomPose(scale: 1, turn: 0, lean: 0, dx: 0, dy: 0, defocus: 0,

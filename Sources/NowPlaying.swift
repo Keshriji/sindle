@@ -8,6 +8,7 @@ struct Track: Equatable {
     var source = ""            // "Spotify" or "Music"
     var polledAt = Date()      // when position was read, so lyrics can move smoothly between polls
     var isPlaying = false      // a paused track is still reported, so the island can resume it
+    var loved: Bool? = nil     // Apple Music favourite state, when the track exposes one
 }
 
 /// Reads the current track from Spotify or Apple Music via AppleScript.
@@ -115,7 +116,15 @@ final class NowPlaying: ObservableObject {
         tell application "Music"
           if player state is stopped then return ""
           set t to current track
-          return (name of t) & "||" & (artist of t) & "||" & "||" & (player position as text) & "||" & (duration of t as text) & "||" & (player state as text)
+          set lv to ""
+          try
+            if loved of t then
+              set lv to "1"
+            else
+              set lv to "0"
+            end if
+          end try
+          return (name of t) & "||" & (artist of t) & "||" & "||" & (player position as text) & "||" & (duration of t as text) & "||" & (player state as text) & "||" & lv
         end tell
         """)
         return r.flatMap { parse($0, source: "Music") }
@@ -208,9 +217,27 @@ final class NowPlaying: ObservableObject {
             let d = Double(x.replacingOccurrences(of: ",", with: ".")) ?? 0
             return d.isFinite ? d : 0                       // a live stream reports a duration of NaN or infinity
         }
+        let loved: Bool? = p.count >= 7 && !p[6].isEmpty ? (p[6] == "1" || p[6] == "true") : nil
         return Track(title: p[0], artist: p[1], artworkURL: URL(string: p[2]),
                      position: max(num(p[3]), 0), duration: max(num(p[4]), 1),
-                     source: source, isPlaying: p[5].contains("playing"))
+                     source: source, isPlaying: p[5].contains("playing"), loved: loved)
+    }
+
+    /// Heart button: marks the song Loved in Apple Music (Spotify's AppleScript dictionary has no like command,
+    /// so Spotify and browser songs are kept in Spindle's own Liked diary).
+    func toggleLoved() {
+        guard var t = track, t.source == "Music", !t.title.isEmpty else { return }
+        lastCommand = Date()
+        let newValue = !(t.loved ?? false)
+        t.loved = newValue
+        track = t
+        commandQueue.async {
+            let src = "tell application \"Music\" to set loved of current track to \(newValue ? "true" : "false")"
+            var err: NSDictionary?
+            _ = NSAppleScript(source: src)?.executeAndReturnError(&err)
+            self.noteOutcome(of: src, error: err)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.poll() }
+        }
     }
 
     private func run(_ src: String) -> String? {
@@ -334,7 +361,19 @@ final class NowPlaying: ObservableObject {
 
     func send(_ command: String) {   // "playpause", "next track", "previous track"
         let app = (track?.source.isEmpty == false ? track?.source : nil) ?? (lastSource.isEmpty ? targetApp : lastSource)
-        guard let app else { return }
+        guard let app else {
+            // Nothing playing and no player open yet: Play opens Spotify (if installed) or Music and starts it.
+            if command == "playpause" {
+                let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.spotify.client")
+                    ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Music")
+                if let url {
+                    NSWorkspace.shared.openApplication(at: url, configuration: .init()) { [weak self] _, _ in
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { self?.send("playpause") }
+                    }
+                }
+            }
+            return
+        }
         lastCommand = Date()
         flash = command
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { if self.flash == command { self.flash = nil } }

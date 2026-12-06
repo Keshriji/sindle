@@ -57,6 +57,7 @@ final class SettingsStore: ObservableObject {
     @Published var constellationBehind: Bool { didSet { put("constellationBehind", constellationBehind) } }
     @Published var lockControlsOn: Bool { didSet { put("lockControlsOn", lockControlsOn) } }
     @Published var lockSoundsOn: Bool   { didSet { put("lockSoundsOn", lockSoundsOn) } }
+    @Published var lockKeepAwake: Bool  { didSet { put("lockKeepAwake", lockKeepAwake) } } // hold the display awake while locked
     @Published var lockCardOnMist: Bool { didSet { put("lockCardOnMist", lockCardOnMist) } }   // card over the Mist style
     @Published var mistFog: Double      { didSet { put("mistFog", mistFog) } }                // how much fog the Mist style shows
     @Published var mistCamera: Double   { didSet { put("mistCamera", mistCamera) } }              // how strongly the Mist camera follows the words
@@ -100,6 +101,55 @@ final class SettingsStore: ObservableObject {
     @Published var toastCharging: Bool  { didSet { put("toastCharging", toastCharging) } }
     @Published var toastFocus: Bool     { didSet { put("toastFocus", toastFocus) } }
     @Published var toastVolume: Bool    { didSet { put("toastVolume", toastVolume) } }
+
+    // Lock screen clock (seven faces, matching Settings > Lock Screen > Clock)
+    @Published var lockClockOn: Bool      { didSet { put("lockClockOn", lockClockOn) } }
+    @Published var lockClockOnLock: Bool  { didSet { put("lockClockOnLock", lockClockOnLock) } } // also draw over macOS's own lock clock
+    @Published var lockClockStyle: Int    { didSet { put("lockClockStyle", lockClockStyle) } }   // 0 Rounded, 1 Classic, 2 Light, 3 Serif, 4 Mono, 5 Tall, 6 Weekday
+    @Published var lockClockGlass: Bool   { didSet { put("lockClockGlass", lockClockGlass) } }
+    @Published var lockClockSize: Double  { didSet { put("lockClockSize", lockClockSize) } }
+    @Published var lockClock24h: Bool     { didSet { put("lockClock24h", lockClock24h) } }
+    @Published var lockClockDate: Bool    { didSet { put("lockClockDate", lockClockDate) } }
+    @Published var lockClockSeconds: Bool { didSet { put("lockClockSeconds", lockClockSeconds) } }
+
+    // Lock screen player card & album background
+    @Published var lockCardOpacity: Double  { didSet { put("lockCardOpacity", lockCardOpacity) } } // 0 = no card, 1 = full card
+    @Published var lockPlayerScale: Double  { didSet { put("lockPlayerScale", lockPlayerScale) } }
+    @Published var lockPauseFade: Bool      { didSet { put("lockPauseFade", lockPauseFade) } }
+    @Published var lockBackground: Int      { didSet { put("lockBackground", lockBackground) } }   // 0 System, 1 Album blur, 2 Sharp cover, 3 Aura, 4 Solid
+    @Published var lockBgBlur: Double       { didSet { put("lockBgBlur", lockBgBlur) } }
+    @Published var lockBgSaturation: Double { didSet { put("lockBgSaturation", lockBgSaturation) } }
+    @Published var lockBgBeat: Bool         { didSet { put("lockBgBeat", lockBgBeat) } }
+
+    // Water & Wave lyric styles
+    @Published var waterRipple: Double      { didSet { put("waterRipple", waterRipple) } }
+    @Published var waterFlow: Double        { didSet { put("waterFlow", waterFlow) } }
+    @Published var waveAmount: Double       { didSet { put("waveAmount", waveAmount) } }
+    @Published var lockCardOnFull: Bool     { didSet { put("lockCardOnFull", lockCardOnFull) } }
+    @Published var lockHideCardOnFull: Bool { didSet { put("lockHideCardOnFull", lockHideCardOnFull) } }
+
+    // Desktop widget & live wallpapers
+    @Published var widgetScale: Double      { didSet { put("widgetScale", widgetScale) } }
+    @Published var widgetShowTitle: Bool    { didSet { put("widgetShowTitle", widgetShowTitle) } }
+    @Published var widgetX: Double          { didSet { put("widgetX", widgetX) } }
+    @Published var widgetY: Double          { didSet { put("widgetY", widgetY) } }
+    @Published var widgetHasPos: Bool       { didSet { put("widgetHasPos", widgetHasPos) } }
+    @Published var desktopDisplay: Int      { didSet { put("desktopDisplay", desktopDisplay) } }
+    @Published var desktopLyricsFull: Bool  { didSet { put("desktopLyricsFull", desktopLyricsFull) } }
+    @Published var liveWallpaperOn: Bool    { didSet { put("liveWallpaperOn", liveWallpaperOn) } }
+    @Published var liveWallpaperStyle: Int  { didSet { put("liveWallpaperStyle", liveWallpaperStyle) } }
+    @Published var liveReaction: Double     { didSet { put("liveReaction", liveReaction) } }
+    @Published var liveSpeed: Double        { didSet { put("liveSpeed", liveSpeed) } }
+
+    // Island placement & player buttons
+    @Published var islandDisplay: Int       { didSet { put("islandDisplay", islandDisplay) } }
+    @Published var floatingHeight: Double   { didSet { put("floatingHeight", floatingHeight) } }
+    @Published var islandOnTop: Bool        { didSet { put("islandOnTop", islandOnTop) } }
+    @Published var leftButton: Int          { didSet { put("leftButton", leftButton) } } // 0 Heart, 1 Expand, 2 Mirror, 3 None
+    @Published var glowAroundIsland: Bool   { didSet { put("glowAroundIsland", glowAroundIsland) } }
+    @Published var glowAllDisplays: Bool    { didSet { put("glowAllDisplays", glowAllDisplays) } }
+    @Published var autoUpdateCheck: Bool    { didSet { put("autoUpdateCheck", autoUpdateCheck) } }
+
     /// Dashboard icons the user has switched off (by name).
     @Published var railHidden: [String] { didSet { UserDefaults.standard.set(railHidden, forKey: "s.railHidden") } }
     @Published var launchAtLogin: Bool  {
@@ -133,6 +183,7 @@ final class SettingsStore: ObservableObject {
         lockStage = Self.int("lockStage", 2); lockDim = Self.num("lockDim", 0.6); lockRecordSize = Self.num("lockRecordSize", 160)
         lockTitleOn = Self.flag("lockTitleOn", true); lockNextLineOn = Self.flag("lockNextLineOn", true); constellationBehind = Self.flag("constellationBehind", false)
         lockControlsOn = Self.flag("lockControlsOn", true); lockSoundsOn = Self.flag("lockSoundsOn", true)
+        lockKeepAwake = Self.flag("lockKeepAwake", true)
         lockCardOnMist = Self.flag("lockCardOnMist", false); mistFog = Self.num("mistFog", 0.5)
         mistCamera = Self.num("mistCamera", 1.0); mistWeight = Self.num("mistWeight", 0.59)
         lockCardOnLens = Self.flag("lockCardOnLens", false); lensFog = Self.num("lensFog", 0.7); lensWeight = Self.num("lensWeight", 0.6); lensShake = Self.num("lensShake", 1.0)
@@ -148,9 +199,66 @@ final class SettingsStore: ObservableObject {
         showMenuIcon = Self.flag("showMenuIcon", true); browsersOn = Self.flag("browsersOn", true)
         toastHeadphones = Self.flag("toastHeadphones", true); toastCharging = Self.flag("toastCharging", true)
         toastFocus = Self.flag("toastFocus", true); toastVolume = Self.flag("toastVolume", true)
+
+        lockClockOn = Self.flag("lockClockOn", true); lockClockOnLock = Self.flag("lockClockOnLock", false)
+        lockClockStyle = Self.int("lockClockStyle", 0); lockClockGlass = Self.flag("lockClockGlass", false)
+        lockClockSize = Self.num("lockClockSize", 1.0); lockClock24h = Self.flag("lockClock24h", false)
+        lockClockDate = Self.flag("lockClockDate", true); lockClockSeconds = Self.flag("lockClockSeconds", false)
+        lockCardOpacity = Self.num("lockCardOpacity", 1.0); lockPlayerScale = Self.num("lockPlayerScale", 1.0)
+        lockPauseFade = Self.flag("lockPauseFade", true); lockBackground = Self.int("lockBackground", 1)
+        lockBgBlur = Self.num("lockBgBlur", 0.55); lockBgSaturation = Self.num("lockBgSaturation", 1.25)
+        lockBgBeat = Self.flag("lockBgBeat", true)
+        waterRipple = Self.num("waterRipple", 1.0); waterFlow = Self.num("waterFlow", 1.0)
+        waveAmount = Self.num("waveAmount", 0.5); lockCardOnFull = Self.flag("lockCardOnFull", false)
+        lockHideCardOnFull = Self.flag("lockHideCardOnFull", false)
+        widgetScale = Self.num("widgetScale", 1.0); widgetShowTitle = Self.flag("widgetShowTitle", false)
+        widgetX = Self.num("widgetX", 0); widgetY = Self.num("widgetY", 0); widgetHasPos = Self.flag("widgetHasPos", false)
+        desktopDisplay = Self.int("desktopDisplay", 1); desktopLyricsFull = Self.flag("desktopLyricsFull", false)
+        liveWallpaperOn = Self.flag("liveWallpaperOn", false); liveWallpaperStyle = Self.int("liveWallpaperStyle", 0)
+        liveReaction = Self.num("liveReaction", 0.7); liveSpeed = Self.num("liveSpeed", 1.0)
+        islandDisplay = Self.int("islandDisplay", 0); floatingHeight = Self.num("floatingHeight", 10)
+        islandOnTop = Self.flag("islandOnTop", true); leftButton = Self.int("leftButton", 0)
+        glowAroundIsland = Self.flag("glowAroundIsland", true); glowAllDisplays = Self.flag("glowAllDisplays", true)
+        autoUpdateCheck = Self.flag("autoUpdateCheck", true)
+
         railHidden = UserDefaults.standard.stringArray(forKey: "s.railHidden") ?? []
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
+
+    /// Extra lyric styles layered on top of 0...5 (SwiftUI looks) and 6...13 (`WordEffect` Metal shaders).
+    enum ExtraLyricStyle: Int {
+        case bloom = 14, water = 15, wave = 16, lens = 17
+    }
+
+    /// Styles that take over the whole lock screen (rather than sitting beside a large cover) on the lyrics stage.
+    /// Style 2 (Focus) stays inline beside the cover; style 17 (Lens) is the full-screen glass-streak stage.
+    var isFullScreenLyricStyle: Bool {
+        switch lyricStyle {
+        case 0, 1, 4, 5, ExtraLyricStyle.bloom.rawValue, ExtraLyricStyle.water.rawValue,
+             ExtraLyricStyle.wave.rawValue, ExtraLyricStyle.lens.rawValue:
+            return true
+        default:
+            return WordEffect.fromLyricStyle(lyricStyle) != nil
+        }
+    }
+
+    /// True while a full-screen stage is up and the player card is deliberately hidden so only the art and words show.
+    var fullStageClear: Bool {
+        lockStage == LockMode.lyrics.rawValue && isFullScreenLyricStyle
+            && lyricStyle != 5 && lyricStyle != ExtraLyricStyle.lens.rawValue
+            && lockHideCardOnFull && !lockCardOnFull
+    }
+
+    /// Any stage where the player card is currently hidden.
+    var stageClear: Bool { mistClear || fullStageClear }
+
+    func resetLock() {
+        lockClockOn = true; lockClockStyle = 0; lockClockGlass = false; lockClockSize = 1.0
+        lockCardOpacity = 1.0; lockPlayerScale = 1.0; lockGlass = 0; lockDim = 0.6; lockRecordSize = 160
+        lockBackground = 1; lockBgBlur = 0.55; lockBgSaturation = 1.25; lockBgBeat = true; lockPauseFade = true
+    }
+
+    func resetWidgetPosition() { widgetHasPos = false }
 
     func railOn(_ key: String) -> Bool { !railHidden.contains(key) }
     func setRail(_ key: String, _ on: Bool) {

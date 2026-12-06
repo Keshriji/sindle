@@ -11,18 +11,18 @@ struct WhatsNewView: View {
     }
 
     private let items: [(symbol: String, title: String, text: String)] = [
-        ("heart.fill", "Liked songs",
-         "The heart in the island keeps a song in your Diary, newest first."),
-        ("speaker.wave.2.fill", "A click at the lock",
-         "One click as your Mac locks, a lighter one as it unlocks."),
-        ("light.max", "The light keeps going",
-         "Beat Glow now sits above the lock art, so it keeps flashing while the Mac is locked."),
-        ("hand.tap", "Peek, then open",
-         "The island grows a little as your pointer reaches it, and opens when you click."),
-        ("sparkles", "Aura, written in stars",
-         "The Aura lyric style joins its words with a soft thread and lights them as they are sung."),
-        ("hand.draw", "Two fingers to turn the page",
-         "Swipe sideways over the open island to step through its pages.")
+        ("clock.fill", "Seven lock-screen clocks",
+         "Rounded, Classic, Light, Serif, Mono, Tall and Weekday — with glass figures, date and size."),
+        ("rectangle.inset.filled.and.person.filled", "Album backgrounds & no-card player",
+         "Pick System, Album Blur, Sharp Cover or Aura behind the lock player, and slide Opacity down to No Card."),
+        ("text.below.photo.fill", "18 lyric styles, live controls",
+         "Bloom, Water, Wave, Focus and full-screen Lens join Mist, Stars and eight Metal shader looks. Each style shows only its own sliders."),
+        ("photo.on.rectangle.angled", "Live wallpapers",
+         "Twelve scenes behind your desktop icons — Kaleidoscope, Ink Bloom, Black Hole, Rain and more — moving to the music."),
+        ("display.2", "Every display",
+         "Beat Glow lights each monitor with its own notch and corners, and the island can move to the display you pick."),
+        ("heart.fill", "Loved in Apple Music",
+         "The heart in the island likes the current song in Apple Music and keeps it in your listening diary.")
     ]
 
     var body: some View {

@@ -5,12 +5,9 @@ import AppKit
 // in a warm, foggy room, the line just sung small above it, the cover ghosted behind in sliced bands, a cream
 // bloom low in the frame, dust and grain in the air.
 //
-// The motion is what the reference is really doing, and it is drawn by the shader itself: this file only says
-// where the word is (BloomPose) and what it did over the last shutter; WordMetal.swift runs Needle 1.6's
-// fx_zoom fragment over it, all twenty-four copies and the lens's disc included. A word comes out of the back
-// of the room, falls onto the frame's left edge and sharpens; when its time is up it shrinks back the way it
-// came. Each new word also wipes the room: a sheet of warm fog climbs the frame while the cover smears, so the
-// background never cuts.
+// The motion is Spindle's own playhead-driven model: each word approaches from depth, sharpens as it arrives,
+// and recedes when its time is up. The shader and this pose model are original approximations informed by
+// observable video; a warm fog wipe and smeared cover keep the background transition continuous.
 //
 // The file takes plain lines, a position closure and an AudioLevel so the whole look can be rendered
 // offscreen and compared with the reference frame by frame.
@@ -79,7 +76,7 @@ enum BloomWords {
     }
 }
 
-// MARK: - the zoom (ported from Needle 1.6's LyricsShaders/words.metal, fx_zoom)
+// MARK: - playhead-driven word motion
 
 /// Where one word is at an instant: how big, how far it leans away, where its middle sits in the frame, how
 /// far out of focus and how solid.
@@ -165,7 +162,7 @@ struct BloomStage: View {
                     let font = bigSize(w.text)
                     let since: Double = max(0, pos - w.start)
                     ZStack {
-                        // the word itself, through Needle's zoom shader
+                        // the word itself, through Spindle's animated word material
                         MetalWords(size: size, colourFor: colourFor, words: onScreen)
                             .allowsHitTesting(false)
                         if let above = lead(w), !above.isEmpty {
@@ -239,8 +236,13 @@ final class BloomArt: ObservableObject {
     private var loaded: URL?
 
     func load(_ url: URL?) async {
-        guard let url, loaded != url else { return }
-        guard let (data, _) = try? await URLSession.shared.data(from: url), let img = NSImage(data: data) else { return }
+        guard let url else {
+            await MainActor.run { self.loaded = nil; self.far = nil }
+            return
+        }
+        let already: Bool = await MainActor.run { self.loaded == url }
+        if already { return }
+        guard let img = await CoverLoader.image(for: url, maxSide: 512) else { return }
         let small: NSImage = Self.shrink(img, to: 256)
         await MainActor.run {
             self.loaded = url

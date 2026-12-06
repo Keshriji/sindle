@@ -17,6 +17,23 @@ echo "==> Host: $(uname -m), macOS $(sw_vers -productVersion)"
 swift --version || true
 xcodebuild -version || true
 
+# The lyric material is embedded in Swift as source text, so `swift build` alone does not compile it.
+# Extract and compile it here to catch Metal errors before producing an app that silently has no effects.
+METAL_DIR="$(mktemp -d "${TMPDIR:-/tmp}/spindle-metal.XXXXXX")"
+METAL_SOURCE="$METAL_DIR/words.metal"
+METAL_AIR="$METAL_DIR/words.air"
+trap 'rm -rf "$METAL_DIR"' EXIT
+python3 - "$METAL_SOURCE" <<'PY'
+import pathlib, re, sys, textwrap
+swift = pathlib.Path("Sources/WordShaderSource.swift").read_text()
+match = re.search(r'    static let source: String = """\n(.*?)\n    """', swift, re.S)
+if not match:
+    raise SystemExit("error: couldn't extract WordShader.source for Metal validation")
+pathlib.Path(sys.argv[1]).write_text(textwrap.dedent(match.group(1)) + "\n")
+PY
+echo "==> Compile embedded lyric Metal shader"
+xcrun -sdk macosx metal -c "$METAL_SOURCE" -o "$METAL_AIR"
+
 echo "==> swift build -c release"
 swift build -c release
 
@@ -38,6 +55,22 @@ cp Info.plist "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 # The browser extension travels inside the app so Settings can open it in Finder.
 cp -R Extension "$APP/Contents/Resources/Extension"
+
+# Build AppIcon.icns from the 1024x1024 master PNG with Apple's own tools (before signing).
+if [ -f Resources/AppIcon.png ]; then
+  echo "==> Building AppIcon.icns"
+  ICONSET="build/AppIcon.iconset"
+  rm -rf "$ICONSET"
+  mkdir -p "$ICONSET"
+  for spec in "16 icon_16x16.png" "32 icon_16x16@2x.png" "32 icon_32x32.png" "64 icon_32x32@2x.png" \
+              "128 icon_128x128.png" "256 icon_128x128@2x.png" "256 icon_256x256.png" "512 icon_256x256@2x.png" \
+              "512 icon_512x512.png" "1024 icon_512x512@2x.png"; do
+    px="${spec%% *}"
+    name="${spec#* }"
+    sips -z "$px" "$px" Resources/AppIcon.png --out "$ICONSET/$name" >/dev/null
+  done
+  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+fi
 
 echo "==> Signing"
 SIGN_ID="${SPINDLE_SIGN_IDENTITY:--}"
