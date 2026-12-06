@@ -52,8 +52,10 @@ To develop in Xcode: `xed .` on the package, or open it with File > Open > Packa
 
 - Lock screen "Mist" lyric style (Settings > Lyrics): sharp cover under a Metal-shader mist; a wipe of fog that comes and goes by itself on the schedule measured in the reference (it does not follow the music); huge words that wait high up and far away, fly straight down to full size on a measured curve, creep closer while held, and drop out of the bottom as the next word arrives, with a gentle camera following the word in front. Settings: Mist effect on/off, Fog, Camera, Font weight, Show the card. Settings > Lock screen: "Keep the display on while locked". Code in `Sources/LockMist.swift`; the numbers match the test page `mist-test.html`. Big Words is unchanged.
 
-## Not built
-- Lock screen record and lyrics: needs private window-server APIs and breaks between macOS releases.
+## Lock screen implementation notes
+- The lock overlay, record/cover/lyrics transitions, album-art backdrop and click-through player controls are implemented in `Sources/LockLyrics.swift` and `Sources/LockScreen.swift`. The overlay uses private SkyLight APIs to join the lock-screen space; Apple can change these APIs at any time, so this is experimental and is not a supported macOS integration. Test on the target Mac before relying on it.
+- The Settings window has dedicated Lock Screen, Desktop and Lyrics panes. The lock screen includes stage selection, record size, card appearance, title/next-line visibility, controls, dimming, and the keep-awake option. Lyrics offers six original presentation styles, including constellation, Big Words, Lens, Terminal, Aura and Mist.
+- Spindle is an independent SwiftUI implementation with similar user-facing concepts; it does not contain Needle's source code or proprietary assets.
 
 ## Next steps
 - Set your real email in the weather User-Agent (Weather.swift).

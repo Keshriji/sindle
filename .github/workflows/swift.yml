@@ -2,7 +2,7 @@ name: Build Spindle dmg
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: ['**']
 
 permissions:
   contents: write
@@ -118,24 +118,6 @@ jobs:
           fi
           exit 0
 
-      # Put the log somewhere readable from outside the run so a red build can be diagnosed.
-      - name: Publish build log
-        if: failure()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          [ -f build.log ] || exit 0
-          D="$RUNNER_TEMP/ci-log"
-          mkdir -p "$D"
-          cp build.log "$D/build.log"
-          cd "$D"
-          git init -q
-          git checkout -q -b ci-log
-          git add build.log
-          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Build log for $GITHUB_SHA"
-          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-log
-
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
@@ -153,7 +135,7 @@ jobs:
 
       # Stable public download link: Releases > Latest build > Spindle.dmg
       - name: Publish dmg to Releases
-        if: success()
+        if: success() && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
