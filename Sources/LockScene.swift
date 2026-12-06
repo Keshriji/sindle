@@ -9,6 +9,9 @@ enum LiveScene: Int, CaseIterable {
     case tide = 3
     case silk = 4
     case veil = 5
+    case fall = 6
+    case shoal = 7
+    case city = 8
 
     var name: String {
         switch self {
@@ -18,6 +21,9 @@ enum LiveScene: Int, CaseIterable {
         case .tide: return "Tide"
         case .silk: return "Silk"
         case .veil: return "Veil"
+        case .fall: return "Fall"
+        case .shoal: return "Shoal"
+        case .city: return "City"
         }
     }
 }
@@ -200,6 +206,112 @@ struct VeilBackdrop: View {
                         .blendMode(.screen)
                 }
                 Color.black.opacity(0.35)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// Fall: leaves drifting down, count and speed tied to the beat.
+struct FallBackdrop: View {
+    let url: URL?
+    let tint: Color
+    let audio: AudioLevel
+
+    var body: some View {
+        TimelineView(.animation) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            let level = CGFloat(audio.level)
+            ZStack {
+                AsyncImage(url: url) { img in img.resizable().scaledToFill() }
+                    placeholder: { Color.black }
+                    .blur(radius: 16).brightness(-0.25)
+                Canvas { ctx, size in
+                    for i in 0..<24 {
+                        let fi = CGFloat(i)
+                        let x = CGFloat((Double(fi) * 53).truncatingRemainder(dividingBy: Double(size.width)))
+                        let speed = 40.0 + 80.0 * Double(level)
+                        let y = CGFloat((t * speed + Double(fi) * 97).truncatingRemainder(dividingBy: Double(size.height + 40))) - 20
+                        let r: CGFloat = 4
+                        ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                                 with: .color(Color(hue: 0.12 + Double(i) * 0.02, saturation: 0.6, brightness: 0.7).opacity(0.7)))
+                    }
+                }
+                .blendMode(.normal)
+                Color.black.opacity(0.2)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// Shoal: small dots drifting like a school of fish, clustering on the beat.
+struct ShoalBackdrop: View {
+    let url: URL?
+    let tint: Color
+    let audio: AudioLevel
+
+    var body: some View {
+        TimelineView(.animation) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            let level = CGFloat(audio.level)
+            ZStack {
+                AsyncImage(url: url) { img in img.resizable().scaledToFill() }
+                    placeholder: { Color.black }
+                    .blur(radius: 20).brightness(-0.3)
+                Canvas { ctx, size in
+                    for i in 0..<60 {
+                        let fi = CGFloat(i)
+                        let cx = size.width * 0.5 + 60 * sin(t * 0.3 + fi * 0.7) * (1 + level)
+                        let cy = size.height * 0.5 + 40 * cos(t * 0.25 + fi * 0.9) * (1 + level * 0.5)
+                        let x = cx + 80 * sin(fi * 1.3 + t * 0.6)
+                        let y = cy + 50 * cos(fi * 0.9 + t * 0.5)
+                        let r: CGFloat = 2 + 2 * level
+                        ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                                 with: .color(.white.opacity(0.6 + 0.3 * level)))
+                    }
+                }
+                .blendMode(.plusLighter)
+                Color.black.opacity(0.3)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+/// City: a grid of lights that flicker with the music.
+struct CityBackdrop: View {
+    let url: URL?
+    let tint: Color
+    let audio: AudioLevel
+
+    var body: some View {
+        TimelineView(.animation) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            let level = CGFloat(audio.level)
+            ZStack {
+                AsyncImage(url: url) { img in img.resizable().scaledToFill() }
+                    placeholder: { Color.black }
+                    .blur(radius: 24).brightness(-0.4)
+                Canvas { ctx, size in
+                    let cols = 18, rows = 10
+                    for c in 0..<cols {
+                        for r in 0..<rows {
+                            let fc = CGFloat(c), fr = CGFloat(r)
+                            let x = size.width * (fc + 0.5) / CGFloat(cols)
+                            let y = size.height * (0.35 + 0.05 * fr)
+                            let flicker = 0.3 + 0.7 * (0.5 + 0.5 * sin(t * 2.3 + fc * 0.7 + fr * 1.1))
+                            let on = flicker * (0.5 + 0.5 * level) > 0.45
+                            if on {
+                                let r: CGFloat = 2.5
+                                ctx.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)),
+                                         with: .color(Color(hue: 0.08 + Double(c) * 0.01, saturation: 0.5, brightness: 1.0).opacity(Double(flicker))))
+                            }
+                        }
+                    }
+                }
+                .blendMode(.plusLighter)
+                Color.black.opacity(0.4)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
