@@ -28,7 +28,7 @@ struct WhatsNewView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
-                Image(systemName: "opticaldisc").font(.system(size: 30)).foregroundStyle(.tint)
+                SpindleMark().frame(height: 34)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("What's new in Spindle").font(.title2.bold())
                     Text("Version \(version)").font(.callout).foregroundStyle(.secondary)

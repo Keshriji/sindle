@@ -35,6 +35,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" build/dmg
 cp "$BIN" "$APP/Contents/MacOS/Spindle"
 chmod +x "$APP/Contents/MacOS/Spindle"
 cp Info.plist "$APP/Contents/Info.plist"
+cp Resources/Spindle.icns "$APP/Contents/Resources/Spindle.icns"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 # The browser extension travels inside the app so Settings can open it in Finder.
 cp -R Extension "$APP/Contents/Resources/Extension"

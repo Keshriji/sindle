@@ -7,7 +7,7 @@ struct SpindleApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     @ObservedObject var s = SettingsStore.shared   // so the menu bar icon appears/disappears with the setting
     var body: some Scene {
-        MenuBarExtra("Spindle", systemImage: "opticaldisc", isInserted: bind(\.showMenuIcon)) {
+        MenuBarExtra(isInserted: bind(\.showMenuIcon)) {
             Toggle("Dynamic island", isOn: bind(\.islandOn))
             Menu("Island options") {
                 Toggle("Floating oval (instead of notch)", isOn: bind(\.floatingIsland))
@@ -29,6 +29,8 @@ struct SpindleApp: App {
             Button("Settings…") { delegate.openSettings() }
             Divider()
             Button("Quit Spindle") { NSApp.terminate(nil) }
+        } label: {
+            Image(nsImage: SpindleBrand.menuBarImage()).accessibilityLabel("Spindle")
         }
     }
 

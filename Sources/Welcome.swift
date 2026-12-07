@@ -19,6 +19,7 @@ struct WelcomeView: View {
 
     var body: some View {
         VStack(spacing: 18) {
+            SpindleLockup(height: 24)
             Image(systemName: pages[step].icon)
                 .font(.system(size: 44))
                 .foregroundStyle(.tint)
@@ -49,7 +50,7 @@ struct WelcomeView: View {
             }
         }
         .padding(28)
-        .frame(width: 520, height: 360)
+        .frame(width: 520, height: 410)
     }
 }
 
