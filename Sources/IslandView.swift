@@ -66,6 +66,9 @@ struct IslandView: View {
     private var radius: CGFloat { open ? 24 : 14 }
     /// How far the top corners flare out into the notch (see `NotchShape`). Only when attached to the notch.
     private var ear: CGFloat { open && !settings.floatingIsland ? 10 : 0 }
+    /// How far the floating island sits below the notch, in points. Typed as CGFloat so adding it to
+    /// other lengths never leaves the compiler guessing whether the literal is an Int.
+    private var lift: CGFloat { settings.floatingIsland ? 10 : 0 }
     private var outline: NotchShape { NotchShape(ear: ear, top: settings.floatingIsland ? radius : 0, bottom: radius) }
     private var shape: UnevenRoundedRectangle {
         UnevenRoundedRectangle(topLeadingRadius: settings.floatingIsland ? radius : 0, bottomLeadingRadius: radius,
@@ -189,7 +192,7 @@ struct IslandView: View {
 
     /// How big the island is on screen right now; the window is resized to match.
     private var panelSize: CGSize {
-        CGSize(width: w * settings.islandScale, height: (h + (settings.floatingIsland ? 10 : 0)) * settings.islandScale)
+        CGSize(width: w * settings.islandScale, height: (h + lift) * settings.islandScale)
     }
 
     // MARK: keep the island from hanging open
@@ -201,7 +204,7 @@ struct IslandView: View {
         guard let f = NSScreen.main?.frame else { return nil }
         let width = w * settings.islandScale
         let height = h * settings.islandScale
-        let top = f.maxY - (settings.floatingIsland ? 10 : 0)
+        let top = f.maxY - lift
         return CGRect(x: f.midX - width / 2, y: top - height, width: width, height: height)
     }
 
@@ -241,7 +244,7 @@ struct IslandView: View {
     private func openIsland() {
         let big = settings.bigIsland
         let k = settings.islandScale
-        IslandPanel.current?.fit(width: (big ? 720 : Self.compactWidth) * k, height: ((big ? 244 : Self.compactHeight) + (settings.floatingIsland ? 10 : 0)) * k)
+        IslandPanel.current?.fit(width: (big ? 720 : Self.compactWidth) * k, height: ((big ? 244 : Self.compactHeight) + lift) * k)
         DispatchQueue.main.async { withAnimation(spring) { open = true } }
     }
 
