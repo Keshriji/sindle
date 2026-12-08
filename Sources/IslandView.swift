@@ -55,7 +55,7 @@ struct IslandView: View {
         if open { return expanded ? Self.dashWidth : compactWidth }
         let n = IslandPanel.notchWidth                    // wings sit either side of the camera housing
         if let t = status.toast { return n + Self.wing * 2 + (t.battery != nil || t.level != nil ? 0 : 40) }   // pop-ups stay as small as the closed pill
-        return player.track == nil ? n : n + Self.wing * 2   // closed wings: the bars on the left, the record on the right
+        return player.track == nil ? n : n + Self.wing * 2   // closed wings: the record on the left, the bars on the right
     }
     /// Closed, the island sits inside the notch's own band, so it has to be exactly as tall as the camera housing.
     /// Anything more hangs under the menu bar as a black strip. The housing's height is the screen's top safe-area inset.
@@ -65,12 +65,12 @@ struct IslandView: View {
     static var compactWidth: CGFloat { min(max(IslandPanel.notchWidth + 120, 310), 360) }
     static let compactHeight: CGFloat = 130
     /// The wide dashboard. It is laid out at about 570 x 220 and then drawn at `dashScale`, so everything in it
-    /// shrinks together: 0.6 means 40% smaller. Raise it (0.7, 0.8) if the text is too small to read.
-    static let dashScale: CGFloat = 0.6
+    /// shrinks together: 0.6 means 40% smaller. 0.6 was 40% smaller; 0.72 is 20% bigger than that. Raise or lower it to taste.
+    static let dashScale: CGFloat = 0.72
     static let dashWidth: CGFloat = 600 * IslandView.dashScale
     static let dashHeight: CGFloat = 220 * IslandView.dashScale
     /// Room either side of the camera housing when closed. The record and the bars sit fully inside it.
-    static let wing: CGFloat = 45
+    static let wing: CGFloat = 37
     // Hovering never makes the island taller: it only stretches sideways, so nothing hangs below the menu bar.
     private var h: CGFloat { open ? (expanded ? Self.dashHeight : Self.compactHeight) : Self.closedHeight }
     /// How far the floating island sits below the notch, in points. Typed as CGFloat so adding it to
@@ -699,11 +699,15 @@ struct IslandView: View {
     }
 
     private func compact(_ t: Track) -> some View {
-        // Closed notch: the bars dance in the left wing and the record turns in the right wing. Both sit
+        // Closed notch: the record turns in the left wing and the bars dance in the right wing. Both sit
         // fully outside the camera housing (they used to run behind it, which is why they looked like dots).
         // The heart now lives on the open card, under the progress bar.
         let inner: CGFloat = Self.closedHeight - 12                 // never taller than the notch band
         return HStack(spacing: 0) {
+            MiniVinyl(url: t.artworkURL, size: min(18, inner), playing: t.isPlaying)
+                .frame(width: Self.wing, alignment: .leading)
+                .padding(.leading, 6)
+            Spacer(minLength: 0)
             Group {
                 if settings.eqOn {
                     EqualizerBars(audio: audio, playing: t.isPlaying, count: min(settings.eqBars, 4), rainbow: settings.eqColorMode == 1,
@@ -712,13 +716,9 @@ struct IslandView: View {
                     Image(systemName: "waveform").font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
                 }
             }
-            .frame(width: Self.wing, height: inner, alignment: .leading)
-            .padding(.leading, 6)
+            .frame(width: Self.wing, height: inner, alignment: .trailing)
+            .padding(.trailing, 6)
             .clipped()
-            Spacer(minLength: 0)
-            MiniVinyl(url: t.artworkURL, size: min(18, inner), playing: t.isPlaying)
-                .frame(width: Self.wing, alignment: .trailing)
-                .padding(.trailing, 6)
         }
         .frame(height: Self.closedHeight)
     }
