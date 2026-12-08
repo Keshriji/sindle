@@ -47,6 +47,7 @@ final class SettingsStore: ObservableObject {
     @Published var eqSensitivity: Double { didSet { put("eqSensitivity", eqSensitivity) } }
     @Published var glassMaterial: Int   { didSet { put("glassMaterial", glassMaterial) } }
     @Published var glassTint: Double    { didSet { put("glassTint", glassTint) } }
+    @Published var glassLiquid: Bool    { didSet { put("glassLiquid", glassLiquid) } }        // island glass: the Metal wallpaper refraction (Sources/IslandGlass.swift)
     @Published var keepOpen: Bool       { didSet { put("keepOpen", keepOpen) } }
     @Published var hapticsOn: Bool      { didSet { put("hapticsOn", hapticsOn) } }
     @Published var lockStage: Int       { didSet { put("lockStage", lockStage) } }           // 0 record, 1 cover, 2 lyrics
@@ -131,7 +132,8 @@ final class SettingsStore: ObservableObject {
         glowBPM = Self.num("glowBPM", 100)
         eqOn = Self.flag("eqOn", true); eqBars = Self.int("eqBars", 5); eqColorMode = Self.int("eqColorMode", 0)
         eqSensitivity = Self.num("eqSensitivity", 1); glassMaterial = Self.int("glassMaterial", 0)
-        glassTint = Self.num("glassTint", 0.3); keepOpen = Self.flag("keepOpen", false); hapticsOn = Self.flag("hapticsOn", true)
+        glassTint = Self.num("glassTint", 0.3); glassLiquid = Self.flag("glassLiquid", true)
+        keepOpen = Self.flag("keepOpen", false); hapticsOn = Self.flag("hapticsOn", true)
         lockStage = Self.int("lockStage", 2); lockDim = Self.num("lockDim", 0.6); lockRecordSize = Self.num("lockRecordSize", 160)
         lockTitleOn = Self.flag("lockTitleOn", true); lockNextLineOn = Self.flag("lockNextLineOn", true); constellationBehind = Self.flag("constellationBehind", false)
         lockControlsOn = Self.flag("lockControlsOn", true); lockSoundsOn = Self.flag("lockSoundsOn", true)
