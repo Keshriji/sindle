@@ -52,14 +52,24 @@ struct IslandView: View {
     @State private var scrub: CGFloat?          // while the progress bar is being dragged: where it would land (0...1)
 
     private var w: CGFloat {
-        if open { return expanded ? 720 : 420 }
+        if open { return expanded ? 720 : compactWidth }
         let n = IslandPanel.notchWidth                    // wings sit either side of the camera housing
         if let t = status.toast { return n + (t.battery != nil || t.level != nil ? 130 : 230) }
-        return player.track == nil ? n : n + 110
+        return player.track == nil ? n : n + 84           // closed wings: room for the record and the bars, no more
     }
+    /// Closed, the island sits inside the notch's own band, so it has to be exactly as tall as the camera housing.
+    /// Anything more hangs under the menu bar as a black strip. The housing's height is the screen's top safe-area inset.
+    static var closedHeight: CGFloat { max(24, NSScreen.main?.safeAreaInsets.top ?? 32) }
+    /// The open card is only a little wider than the notch, so it covers as little of the menu bar as it can.
+    private var compactWidth: CGFloat { Self.compactWidth }
+    static var compactWidth: CGFloat { min(max(IslandPanel.notchWidth + 120, 310), 360) }
+    static let compactHeight: CGFloat = 130
     // Hovering never makes the island taller: it only stretches sideways, so nothing hangs below the menu bar.
-    private var h: CGFloat { open ? (expanded ? 244 : 152) : 34 }
-    private var radius: CGFloat { open ? 28 : 14 }
+    private var h: CGFloat { open ? (expanded ? 244 : Self.compactHeight) : Self.closedHeight }
+    private var radius: CGFloat { open ? 24 : 14 }
+    /// How far the top corners flare out into the notch (see `NotchShape`). Only when attached to the notch.
+    private var ear: CGFloat { open && !settings.floatingIsland ? 10 : 0 }
+    private var outline: NotchShape { NotchShape(ear: ear, top: settings.floatingIsland ? radius : 0, bottom: radius) }
     private var shape: UnevenRoundedRectangle {
         UnevenRoundedRectangle(topLeadingRadius: settings.floatingIsland ? radius : 0, bottomLeadingRadius: radius,
                                bottomTrailingRadius: radius, topTrailingRadius: settings.floatingIsland ? radius : 0)
@@ -71,29 +81,38 @@ struct IslandView: View {
             ZStack(alignment: .top) {
                 Group {
                     if open && settings.glassStyle {
-                        // Settings > Island > Look > Glass: liquid glass, using the frost and darkness chosen there.
-                        LiquidGlassBackground(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint)
+                        // Settings > Island > Look > Glass: liquid glass, using the frost and darkness chosen there. It sits
+                        // inside the flares at the top corners, which are black (the notch reaching out).
+                        IslandGlass(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint,
+                                    notchFade: settings.glassFade && !settings.floatingIsland,
+                                    topRadius: settings.floatingIsland ? radius : 0, bottomRadius: radius)
+                            .padding(.horizontal, ear)
                     } else if open {
                         Rectangle().fill(.black)
                     } else if settings.glassStyle && settings.floatingIsland {
                         // Attached to the notch the closed island has to be pure black, or it shows as a grey box
                         // beside the camera housing. Floating, it can be glass too.
-                        LiquidGlassBackground(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint)
+                        IslandGlass(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint,
+                                    notchFade: false, topRadius: radius, bottomRadius: radius)
                     } else { Rectangle().fill(.black) }
                 }
-                content.padding(.horizontal, open ? 0 : 12)
+                if open && settings.glassStyle && ear > 0 {
+                    HStack(spacing: 0) {
+                        Rectangle().fill(.black).frame(width: ear, height: ear)
+                        Spacer(minLength: 0)
+                        Rectangle().fill(.black).frame(width: ear, height: ear)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                }
+                content.padding(.horizontal, open ? ear : 12)
             }
             .frame(width: w, height: h)
-            .clipShape(UnevenRoundedRectangle(topLeadingRadius: settings.floatingIsland ? radius : 0,
-                                              bottomLeadingRadius: radius, bottomTrailingRadius: radius,
-                                              topTrailingRadius: settings.floatingIsland ? radius : 0))
+            .clipShape(outline)
             .overlay {
                 if open && !settings.glassStyle {
-                    UnevenRoundedRectangle(topLeadingRadius: settings.floatingIsland ? radius : 0,
-                                           bottomLeadingRadius: radius, bottomTrailingRadius: radius,
-                                           topTrailingRadius: settings.floatingIsland ? radius : 0)
-                        .strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.08), .white.opacity(0.3)],
-                                                     startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                    outline
+                        .stroke(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.08), .white.opacity(0.3)],
+                                               startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
                         .allowsHitTesting(false)
                 }
             }
@@ -225,7 +244,7 @@ struct IslandView: View {
     private func openIsland() {
         let big = settings.bigIsland
         let k = settings.islandScale
-        IslandPanel.current?.fit(width: (big ? 720 : 420) * k, height: ((big ? 244 : 152) + (settings.floatingIsland ? 10 : 0)) * k)
+        IslandPanel.current?.fit(width: (big ? 720 : Self.compactWidth) * k, height: ((big ? 244 : Self.compactHeight) + (settings.floatingIsland ? 10 : 0)) * k)
         DispatchQueue.main.async { withAnimation(spring) { open = true } }
     }
 
@@ -308,8 +327,8 @@ struct IslandView: View {
 
     private func pauseButton(_ t: Track) -> some View {
         Button { player.send("playpause") } label: {
-            Image(systemName: t.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 26)).foregroundStyle(.white)
-                .frame(width: 34, height: 30)
+            Image(systemName: t.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 22)).foregroundStyle(.white)
+                .frame(width: 30, height: 26)
         }
         .buttonStyle(PressScale())
     }
@@ -387,7 +406,7 @@ struct IslandView: View {
                 Spacer()
                 iconButton("arrow.up.left.and.arrow.down.right") { withAnimation(spring) { expanded = true } }
             }
-            .padding(.horizontal, 14).padding(.top, 8).frame(height: 30)
+            .padding(.horizontal, 12).padding(.top, 6).frame(height: 26)
 
             Group {
                 switch cardPage {
@@ -396,29 +415,29 @@ struct IslandView: View {
                 default: musicMini(t)
                 }
             }
-            .padding(.horizontal, 20).padding(.bottom, 12)
+            .padding(.horizontal, 14).padding(.bottom, 8)
             .frame(maxHeight: .infinity)
         }
     }
 
     private func musicMini(_ t: Track) -> some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 12) {
-                cover(t, 54)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(t.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                    Text(t.artist).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+        VStack(spacing: 5) {
+            HStack(spacing: 10) {
+                cover(t, 44)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(t.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                    Text(t.artist).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                 }
                 Spacer()
                 eqView(t)
             }
             progressRow(t)
             ZStack {
-                controls(t, spacing: 36)
+                controls(t, spacing: 30)
                 HStack {
                     Spacer()
                     Button { withAnimation(spring) { expanded = true } } label: {
-                        Image(systemName: "laptopcomputer").font(.system(size: 15)).foregroundStyle(.white.opacity(0.75))
+                        Image(systemName: "laptopcomputer").font(.system(size: 14)).foregroundStyle(.white.opacity(0.75))
                     }.buttonStyle(PressScale())
                 }
             }
@@ -656,7 +675,7 @@ struct IslandView: View {
             }
         }
         .padding(.horizontal, 12)
-        .frame(height: 34)
+        .frame(height: Self.closedHeight)
     }
 
     private func compact(_ t: Track) -> some View {
@@ -672,7 +691,7 @@ struct IslandView: View {
             }
         }
         .padding(.horizontal, 12)
-        .frame(height: 34)
+        .frame(height: Self.closedHeight)
     }
 
     private var statusPage: some View {

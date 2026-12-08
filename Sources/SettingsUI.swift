@@ -496,6 +496,10 @@ struct SettingsView: View {
                     chipsRow("Frost", ["Light", "Medium", "Heavy", "Solid"], $s.glassMaterial)
                     divider
                     sliderRow("Darkness", $s.glassTint, 0...0.8)
+                    divider
+                    toggleRow("Fade from the notch", "Black at the notch, clearing to frosted glass below", $s.glassFade)
+                    divider
+                    toggleRow("Liquid glass", "A Metal shader: crystal clear at the bottom, with a bright rim and a soft glow inside it", $s.glassLiquid)
                 }
                 divider
                 chipsRow("Cover", ["Big cover", "Record"], asInt($s.turntable))
