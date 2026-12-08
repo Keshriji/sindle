@@ -496,6 +496,10 @@ struct SettingsView: View {
                     chipsRow("Frost", ["Light", "Medium", "Heavy", "Solid"], $s.glassMaterial)
                     divider
                     sliderRow("Darkness", $s.glassTint, 0...0.8)
+                    divider
+                    toggleRow("Fade from the notch", "Black at the notch, clearing to frosted glass below", $s.glassFade)
+                    divider
+                    toggleRow("Liquid refraction", "A Metal shader that bends the wallpaper at the edges, like real glass", $s.glassLiquid)
                 }
                 divider
                 chipsRow("Cover", ["Big cover", "Record"], asInt($s.turntable))
@@ -683,10 +687,8 @@ struct SettingsView: View {
 
     private var lyricsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            card("Lens effect", footer: "Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak, and the last word of a line cracks and shatters. The cover sits dim behind a soft round lens of fog. Fog: 0 shows the cover through the lens, 1 is thick. Font weight: 0.56 is heavy, 0.62 is black. Text shake: how hard each new word wobbles as it lands (1 is the reference, 0 is off).") {
+            card("Lens effect", footer: "Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak, and the last word of a line cracks and shatters. The cover shows sharp behind the words. Font weight: 0.56 is heavy, 0.62 is black. Text shake: how hard each new word wobbles as it lands (1 is the reference, 0 is off).") {
                 toggleRow("Lens effect", "On the lock screen", lensOn)
-                divider
-                sliderRow("Fog", $s.lensFog, 0...1)
                 divider
                 sliderRow("Font weight", $s.lensWeight, 0.4...0.62)
                 divider
@@ -750,7 +752,7 @@ struct SettingsView: View {
         case 5:  return "Mist: the cover fills the screen, sharp, with a grey fog that drifts across it when the music builds. One huge word at a time flies in from its small spot and smears away as the next arrives, while the next two wait small above it. Hides the card unless you turn it back on. Fills the lock screen."
         case 1:  return "Big Words: the word being sung is huge, the one before it small above, the next one small and italic below, with a little picture beside words like \"lights\" or \"down\". Fills the lock screen."
         case 2:  return "Focus: the current line is sharp, the lines around it blur away."
-        case 6:  return "Lens: the cover sits dim behind a big soft round lens of fog. Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak; the last word of a line cracks and shatters. Hides the card unless you turn it back on. Fills the lock screen."
+        case 6:  return "Lens: the cover shows sharp behind the words. Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak; the last word of a line cracks and shatters. Hides the card unless you turn it back on. Fills the lock screen."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
         default: return "Aura: one huge word at a time on a turning 3D drum, over a dark heart ringed with the cover's colours. Fills the lock screen."
         }

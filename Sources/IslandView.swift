@@ -72,13 +72,17 @@ struct IslandView: View {
                 Group {
                     if open && settings.glassStyle {
                         // Settings > Island > Look > Glass: liquid glass, using the frost and darkness chosen there.
-                        LiquidGlassBackground(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint)
+                        IslandGlass(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint,
+                                    notchFade: settings.glassFade && !settings.floatingIsland,
+                                    topRadius: settings.floatingIsland ? radius : 0, bottomRadius: radius)
                     } else if open {
                         Rectangle().fill(.black)
                     } else if settings.glassStyle && settings.floatingIsland {
                         // Attached to the notch the closed island has to be pure black, or it shows as a grey box
                         // beside the camera housing. Floating, it can be glass too.
-                        LiquidGlassBackground(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint)
+                        IslandGlass(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint,
+                                    notchFade: settings.glassFade && !settings.floatingIsland,
+                                    topRadius: settings.floatingIsland ? radius : 0, bottomRadius: radius)
                     } else { Rectangle().fill(.black) }
                 }
                 content.padding(.horizontal, open ? 0 : 12)
