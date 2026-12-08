@@ -55,7 +55,7 @@ struct IslandView: View {
         if open { return expanded ? 720 : compactWidth }
         let n = IslandPanel.notchWidth                    // wings sit either side of the camera housing
         if let t = status.toast { return n + (t.battery != nil || t.level != nil ? 130 : 230) }
-        return player.track == nil ? n : n + 84           // closed wings: room for the record and the bars, no more
+        return player.track == nil ? n : n + 44           // closed wings: just a heart on the left and the bars on the right
     }
     /// Closed, the island sits inside the notch's own band, so it has to be exactly as tall as the camera housing.
     /// Anything more hangs under the menu bar as a black strip. The housing's height is the screen's top safe-area inset.
@@ -682,10 +682,10 @@ struct IslandView: View {
     }
 
     private func compact(_ t: Track) -> some View {
-        // Left: the cover turning like a record. Right: the equalizer. No title here, which is what
-        // used to show up as stray text beside the bars.
+        // Subtle closed notch: a heart on the left (tap to add the song to your Liked playlist) and the
+        // equalizer on the right. No album art here, so the notch stays slim and clean.
         HStack(spacing: 0) {
-            CDDisc(url: t.artworkURL, size: 26, playing: t.isPlaying)
+            LikeButton(diary: tools.diary, track: t)
             Spacer(minLength: 8)
             if settings.eqOn {
                 EqualizerBars(audio: audio, playing: t.isPlaying, count: settings.eqBars, rainbow: settings.eqColorMode == 1, gain: settings.eqSensitivity)
