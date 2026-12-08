@@ -8,7 +8,6 @@ struct Track: Equatable {
     var source = ""            // "Spotify" or "Music"
     var polledAt = Date()      // when position was read, so lyrics can move smoothly between polls
     var isPlaying = false      // a paused track is still reported, so the island can resume it
-    var liked: Bool?           // from a browser tab: whether it is liked / saved. nil when the source cannot say
 }
 
 /// Reads the current track from Spotify or Apple Music via AppleScript.
@@ -331,47 +330,6 @@ final class NowPlaying: ObservableObject {
         var h: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in s.utf8 { h = (h ^ UInt64(byte)) &* 0x1000_0000_01b3 }
         return String(h, radix: 16)
-    }
-
-    // MARK: like
-
-    /// Songs loved from the Music app in this session (the app is not asked for the state, only told).
-    private var lovedLocal: Set<String> = []
-    private func likeKey(_ t: Track) -> String { t.title + "|" + t.artist }
-
-    /// True when the heart can do something: a browser tab that has a like button (YouTube, YouTube Music, Spotify's web
-    /// player), or the Music app.
-    func canLike(_ t: Track) -> Bool { t.liked != nil || t.source == "Music" }
-
-    func isLiked(_ t: Track) -> Bool {
-        if let l = t.liked { return l }
-        return t.source == "Music" && lovedLocal.contains(likeKey(t))
-    }
-
-    /// Likes the song that is playing, or takes the like back. In a browser the extension clicks the page's own like button
-    /// (on YouTube that puts the video in Liked videos); in the Music app the track is loved.
-    func toggleLike() {
-        guard var t = track, canLike(t) else { return }
-        flash = "like"
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { if self.flash == "like" { self.flash = nil } }
-        if BrowserBridge.shared.isLive(t.source), t.liked != nil {
-            t.liked = !(t.liked ?? false)
-            track = t
-            BrowserBridge.shared.send("like")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { self.poll() }
-        } else if t.source == "Music" {
-            let key = likeKey(t)
-            let nowLoved: Bool = !lovedLocal.contains(key)
-            if nowLoved { lovedLocal.insert(key) } else { lovedLocal.remove(key) }
-            t.liked = nowLoved
-            track = t
-            commandQueue.async {
-                var err: NSDictionary?
-                let src = "tell application \"Music\" to set loved of current track to \(nowLoved ? "true" : "false")"
-                _ = NSAppleScript(source: src)?.executeAndReturnError(&err)
-                self.noteOutcome(of: src, error: err)
-            }
-        }
     }
 
     func send(_ command: String) {   // "playpause", "next track", "previous track"

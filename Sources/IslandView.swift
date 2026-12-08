@@ -52,24 +52,14 @@ struct IslandView: View {
     @State private var scrub: CGFloat?          // while the progress bar is being dragged: where it would land (0...1)
 
     private var w: CGFloat {
-        if open { return expanded ? 720 : compactWidth }
+        if open { return expanded ? 720 : 420 }
         let n = IslandPanel.notchWidth                    // wings sit either side of the camera housing
         if let t = status.toast { return n + (t.battery != nil || t.level != nil ? 130 : 230) }
         return player.track == nil ? n : n + 110
     }
     // Hovering never makes the island taller: it only stretches sideways, so nothing hangs below the menu bar.
-    private var h: CGFloat { open ? (expanded ? 244 : Self.compactHeight) : 34 }
-    /// The open card is only a little wider than the notch, so it covers as little of the menu bar as it can.
-    private var compactWidth: CGFloat { Self.compactWidth }
-    static var compactWidth: CGFloat { min(max(IslandPanel.notchWidth + 120, 310), 360) }
-    static let compactHeight: CGFloat = 130
-    private var radius: CGFloat { open ? 24 : 14 }
-    /// How far the top corners flare out into the notch (see `NotchShape`). Only when attached to the notch.
-    private var ear: CGFloat { open && !settings.floatingIsland ? 10 : 0 }
-    /// How far the floating island sits below the notch, in points. Typed as CGFloat so adding it to
-    /// other lengths never leaves the compiler guessing whether the literal is an Int.
-    private var lift: CGFloat { settings.floatingIsland ? 10 : 0 }
-    private var outline: NotchShape { NotchShape(ear: ear, top: settings.floatingIsland ? radius : 0, bottom: radius) }
+    private var h: CGFloat { open ? (expanded ? 244 : 152) : 34 }
+    private var radius: CGFloat { open ? 28 : 14 }
     private var shape: UnevenRoundedRectangle {
         UnevenRoundedRectangle(topLeadingRadius: settings.floatingIsland ? radius : 0, bottomLeadingRadius: radius,
                                bottomTrailingRadius: radius, topTrailingRadius: settings.floatingIsland ? radius : 0)
@@ -81,38 +71,29 @@ struct IslandView: View {
             ZStack(alignment: .top) {
                 Group {
                     if open && settings.glassStyle {
-                        // Settings > Island > Look > Glass: liquid glass, using the frost and darkness chosen there. It sits
-                        // inside the flares at the top corners, which are black (the notch reaching out).
-                        IslandGlass(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint,
-                                    notchFade: settings.glassFade && !settings.floatingIsland,
-                                    topRadius: settings.floatingIsland ? radius : 0, bottomRadius: radius)
-                            .padding(.horizontal, ear)
+                        // Settings > Island > Look > Glass: liquid glass, using the frost and darkness chosen there.
+                        LiquidGlassBackground(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint)
                     } else if open {
                         Rectangle().fill(.black)
                     } else if settings.glassStyle && settings.floatingIsland {
                         // Attached to the notch the closed island has to be pure black, or it shows as a grey box
                         // beside the camera housing. Floating, it can be glass too.
-                        IslandGlass(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint,
-                                    notchFade: false, topRadius: radius, bottomRadius: radius)
+                        LiquidGlassBackground(shape: shape, frost: settings.glassMaterial, darkness: settings.glassTint)
                     } else { Rectangle().fill(.black) }
                 }
-                if open && settings.glassStyle && ear > 0 {
-                    HStack(spacing: 0) {
-                        Rectangle().fill(.black).frame(width: ear, height: ear)
-                        Spacer(minLength: 0)
-                        Rectangle().fill(.black).frame(width: ear, height: ear)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                }
-                content.padding(.horizontal, open ? ear : 12)
+                content.padding(.horizontal, open ? 0 : 12)
             }
             .frame(width: w, height: h)
-            .clipShape(outline)
+            .clipShape(UnevenRoundedRectangle(topLeadingRadius: settings.floatingIsland ? radius : 0,
+                                              bottomLeadingRadius: radius, bottomTrailingRadius: radius,
+                                              topTrailingRadius: settings.floatingIsland ? radius : 0))
             .overlay {
                 if open && !settings.glassStyle {
-                    outline
-                        .stroke(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.08), .white.opacity(0.3)],
-                                               startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                    UnevenRoundedRectangle(topLeadingRadius: settings.floatingIsland ? radius : 0,
+                                           bottomLeadingRadius: radius, bottomTrailingRadius: radius,
+                                           topTrailingRadius: settings.floatingIsland ? radius : 0)
+                        .strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.08), .white.opacity(0.3)],
+                                                     startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
                         .allowsHitTesting(false)
                 }
             }
@@ -192,7 +173,7 @@ struct IslandView: View {
 
     /// How big the island is on screen right now; the window is resized to match.
     private var panelSize: CGSize {
-        CGSize(width: w * settings.islandScale, height: (h + lift) * settings.islandScale)
+        CGSize(width: w * settings.islandScale, height: (h + (settings.floatingIsland ? 10 : 0)) * settings.islandScale)
     }
 
     // MARK: keep the island from hanging open
@@ -204,7 +185,7 @@ struct IslandView: View {
         guard let f = NSScreen.main?.frame else { return nil }
         let width = w * settings.islandScale
         let height = h * settings.islandScale
-        let top = f.maxY - lift
+        let top = f.maxY - (settings.floatingIsland ? 10 : 0)
         return CGRect(x: f.midX - width / 2, y: top - height, width: width, height: height)
     }
 
@@ -244,7 +225,7 @@ struct IslandView: View {
     private func openIsland() {
         let big = settings.bigIsland
         let k = settings.islandScale
-        IslandPanel.current?.fit(width: (big ? 720 : Self.compactWidth) * k, height: ((big ? 244 : Self.compactHeight) + lift) * k)
+        IslandPanel.current?.fit(width: (big ? 720 : 420) * k, height: ((big ? 244 : 152) + (settings.floatingIsland ? 10 : 0)) * k)
         DispatchQueue.main.async { withAnimation(spring) { open = true } }
     }
 
@@ -327,8 +308,8 @@ struct IslandView: View {
 
     private func pauseButton(_ t: Track) -> some View {
         Button { player.send("playpause") } label: {
-            Image(systemName: t.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 22)).foregroundStyle(.white)
-                .frame(width: 30, height: 26)
+            Image(systemName: t.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 26)).foregroundStyle(.white)
+                .frame(width: 34, height: 30)
         }
         .buttonStyle(PressScale())
     }
@@ -406,7 +387,7 @@ struct IslandView: View {
                 Spacer()
                 iconButton("arrow.up.left.and.arrow.down.right") { withAnimation(spring) { expanded = true } }
             }
-            .padding(.horizontal, 12).padding(.top, 6).frame(height: 26)
+            .padding(.horizontal, 14).padding(.top, 8).frame(height: 30)
 
             Group {
                 switch cardPage {
@@ -415,51 +396,32 @@ struct IslandView: View {
                 default: musicMini(t)
                 }
             }
-            .padding(.horizontal, 14).padding(.bottom, 8)
+            .padding(.horizontal, 20).padding(.bottom, 12)
             .frame(maxHeight: .infinity)
         }
     }
 
     private func musicMini(_ t: Track) -> some View {
-        VStack(spacing: 5) {
-            HStack(spacing: 10) {
-                cover(t, 44)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(t.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                    Text(t.artist).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+        VStack(spacing: 8) {
+            HStack(spacing: 12) {
+                cover(t, 54)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                    Text(t.artist).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                 }
                 Spacer()
                 eqView(t)
             }
             progressRow(t)
             ZStack {
-                controls(t, spacing: 30)
+                controls(t, spacing: 36)
                 HStack {
-                    likeButton(t)
                     Spacer()
                     Button { withAnimation(spring) { expanded = true } } label: {
-                        Image(systemName: "laptopcomputer").font(.system(size: 14)).foregroundStyle(.white.opacity(0.75))
+                        Image(systemName: "laptopcomputer").font(.system(size: 15)).foregroundStyle(.white.opacity(0.75))
                     }.buttonStyle(PressScale())
                 }
             }
-        }
-    }
-
-    /// A heart that likes the song where it is playing: YouTube and YouTube Music (the video goes to Liked videos), Spotify's
-    /// web player (Liked Songs), and the Music app (loved). Hidden for players that cannot be liked from outside.
-    @ViewBuilder private func likeButton(_ t: Track) -> some View {
-        if player.canLike(t) {
-            let liked: Bool = player.isLiked(t)
-            Button { player.toggleLike() } label: {
-                Image(systemName: liked ? "heart.fill" : "heart").font(.system(size: 15))
-                    .foregroundStyle(liked ? Color(red: 1.0, green: 0.32, blue: 0.42) : Color.white.opacity(0.75))
-                    .scaleEffect(liked ? 1.12 : 1)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.5), value: liked)
-            }
-            .buttonStyle(PressScale())
-            .help(liked ? "Remove from liked" : "Save to liked")
-        } else {
-            Color.clear.frame(width: 15, height: 15)
         }
     }
 

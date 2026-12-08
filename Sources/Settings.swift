@@ -47,8 +47,6 @@ final class SettingsStore: ObservableObject {
     @Published var eqSensitivity: Double { didSet { put("eqSensitivity", eqSensitivity) } }
     @Published var glassMaterial: Int   { didSet { put("glassMaterial", glassMaterial) } }
     @Published var glassTint: Double    { didSet { put("glassTint", glassTint) } }
-    @Published var glassLiquid: Bool    { didSet { put("glassLiquid", glassLiquid) } }                // glass: a Metal shader that bends the wallpaper at the edges
-    @Published var glassFade: Bool      { didSet { put("glassFade", glassFade) } }                // glass: near-black at the notch, clearing downwards
     @Published var keepOpen: Bool       { didSet { put("keepOpen", keepOpen) } }
     @Published var hapticsOn: Bool      { didSet { put("hapticsOn", hapticsOn) } }
     @Published var lockStage: Int       { didSet { put("lockStage", lockStage) } }           // 0 record, 1 cover, 2 lyrics
@@ -67,6 +65,8 @@ final class SettingsStore: ObservableObject {
     @Published var lensFog: Double      { didSet { put("lensFog", lensFog) } }                    // how much fog the Lens style shows
     @Published var lensWeight: Double   { didSet { put("lensWeight", lensWeight) } }              // Lens word weight, AppKit scale
     @Published var lensShake: Double    { didSet { put("lensShake", lensShake) } }                // Lens text shake: how hard a new word wobbles as it lands (1 = measured)
+    @Published var lockCardOnWeb: Bool  { didSet { put("lockCardOnWeb", lockCardOnWeb) } }       // card over the Web style
+    @Published var webFlow: Double      { didSet { put("webFlow", webFlow) } }                    // how fast the Web backdrop's colour drifts (1 = slow, as in the preview)
     @Published var lockGlass: Int       { didSet { put("lockGlass", lockGlass) } }           // 0 liquid, 1 clear, 2 off
     @Published var lensBend: Double     { didSet { put("lensBend", lensBend) } }             // how much the lens bends the lines beside it
     @Published var lyricBackground: Int { didSet { put("lyricBackground", lyricBackground) } } // 0 dark, 1 album blur
@@ -131,13 +131,14 @@ final class SettingsStore: ObservableObject {
         glowBPM = Self.num("glowBPM", 100)
         eqOn = Self.flag("eqOn", true); eqBars = Self.int("eqBars", 5); eqColorMode = Self.int("eqColorMode", 0)
         eqSensitivity = Self.num("eqSensitivity", 1); glassMaterial = Self.int("glassMaterial", 0)
-        glassTint = Self.num("glassTint", 0.3); glassFade = Self.flag("glassFade", true); glassLiquid = Self.flag("glassLiquid", true); keepOpen = Self.flag("keepOpen", false); hapticsOn = Self.flag("hapticsOn", true)
+        glassTint = Self.num("glassTint", 0.3); keepOpen = Self.flag("keepOpen", false); hapticsOn = Self.flag("hapticsOn", true)
         lockStage = Self.int("lockStage", 2); lockDim = Self.num("lockDim", 0.6); lockRecordSize = Self.num("lockRecordSize", 160)
         lockTitleOn = Self.flag("lockTitleOn", true); lockNextLineOn = Self.flag("lockNextLineOn", true); constellationBehind = Self.flag("constellationBehind", false)
         lockControlsOn = Self.flag("lockControlsOn", true); lockSoundsOn = Self.flag("lockSoundsOn", true)
         lockCardOnMist = Self.flag("lockCardOnMist", false); mistFog = Self.num("mistFog", 0.5)
         mistCamera = Self.num("mistCamera", 1.0); mistWeight = Self.num("mistWeight", 0.59)
         lockCardOnLens = Self.flag("lockCardOnLens", false); lensFog = Self.num("lensFog", 0.7); lensWeight = Self.num("lensWeight", 0.6); lensShake = Self.num("lensShake", 1.0)
+        lockCardOnWeb = Self.flag("lockCardOnWeb", false); webFlow = Self.num("webFlow", 1.0)
         lockGlass = Self.int("lockGlass", 0); lensBend = Self.num("lensBend", 0.5)
         lyricBackground = Self.int("lyricBackground", 1)
         lyricOffset = Self.num("lyricOffset", 0.35); lyricScatter = Self.num("lyricScatter", 0.3)

@@ -111,9 +111,6 @@ final class BrowserBridge: ObservableObject {
             var list = self.pending[key] ?? []
             list.append(command)
             self.pending[key] = Array(list.suffix(4))
-            if command == "like", var e = self.entries[key], let l = e.track.liked {          // show the new state until the tab reports it
-                e.track.liked = !l; e.at = Date(); self.entries[key] = e
-            }
             if command == "playpause", var e = self.entries[key] {       // show the new state until the tab reports it
                 e.track.isPlaying.toggle(); e.at = Date(); self.entries[key] = e
             }
@@ -221,7 +218,6 @@ final class BrowserBridge: ObservableObject {
         var t = Track(title: title, artist: str("artist").isEmpty ? str("host") : str("artist"), artworkURL: art,
                       position: num("pos"), duration: max(num("dur"), 1), source: browser, isPlaying: (j["playing"] as? Bool) ?? false)
         t.polledAt = Date()
-        t.liked = j["liked"] as? Bool
         entries[key] = Entry(track: t, browser: browser, at: Date())
         let cmds = pending[key] ?? []
         pending[key] = nil

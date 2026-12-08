@@ -67,7 +67,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .island: return "notch island shape floating glass hover click dashboard pages weather calendar timer notes tasks popups volume brightness charging focus"
         case .lockScreen: return "lock screen record cover card controls darkening title vinyl lens preview"
         case .desktop: return "desktop widget turntable sleeve aura lyrics card"
-        case .lyrics: return "lyrics constellation big words lens terminal aura colour color background timing"
+        case .lyrics: return "lyrics constellation big words lens web spider terminal aura colour color background timing"
         case .sound: return "equalizer bars volume brightness edge sound"
         case .beatGlow: return "beat glow rim edges corners sides light thickness brightness motion colour lock"
         case .keys: return "keys typing key sounds keyboard click"
@@ -496,10 +496,6 @@ struct SettingsView: View {
                     chipsRow("Frost", ["Light", "Medium", "Heavy", "Solid"], $s.glassMaterial)
                     divider
                     sliderRow("Darkness", $s.glassTint, 0...0.8)
-                    divider
-                    toggleRow("Fade from the notch", "Black at the notch, clearing to frosted glass below", $s.glassFade)
-                    divider
-                    toggleRow("Liquid glass", "A Metal shader: crystal clear at the bottom, with a bright rim and a soft glow inside it", $s.glassLiquid)
                 }
                 divider
                 chipsRow("Cover", ["Big cover", "Record"], asInt($s.turntable))
@@ -592,7 +588,8 @@ struct SettingsView: View {
             Tile(title: "Terminal", caption: "Typed out in green", preview: AnyView(LyricStylePreview(style: 3))),
             Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4))),
             Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5))),
-            Tile(title: "Lens", caption: "Three words, glass-streak changes", preview: AnyView(LyricStylePreview(style: 6)))
+            Tile(title: "Lens", caption: "Three words, glass-streak changes", preview: AnyView(LyricStylePreview(style: 6))),
+            Tile(title: "Web", caption: "A spider spins each line into a web", preview: AnyView(LyricStylePreview(style: 7)))
         ]
     }
 
@@ -685,16 +682,41 @@ struct SettingsView: View {
         )
     }
 
+    /// Same idea as `lensOn`: on picks Web and remembers the style you had; off goes back to it.
+    private var webOn: Binding<Bool> {
+        Binding(
+            get: { s.lyricStyle == 7 },
+            set: { on in
+                if on {
+                    if s.lyricStyle != 7 { UserDefaults.standard.set(s.lyricStyle, forKey: "s.lyricStylePrevWeb") }
+                    s.lyricStyle = 7
+                } else if s.lyricStyle == 7 {
+                    let prev: Int = UserDefaults.standard.object(forKey: "s.lyricStylePrevWeb") as? Int ?? 0
+                    s.lyricStyle = prev == 7 ? 0 : prev
+                }
+            }
+        )
+    }
+
     private var lyricsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            card("Lens effect", footer: "Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak, and the last word of a line cracks and shatters. The cover shows sharp behind the words. Font weight: 0.56 is heavy, 0.62 is black. Text shake: how hard each new word wobbles as it lands (1 is the reference, 0 is off).") {
+            card("Lens effect", footer: "Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak, and the last word of a line cracks and shatters. The cover sits dim behind a soft round lens of fog. Fog: 0 shows the cover through the lens, 1 is thick. Font weight: 0.56 is heavy, 0.62 is black. Text shake: how hard each new word wobbles as it lands (1 is the reference, 0 is off).") {
                 toggleRow("Lens effect", "On the lock screen", lensOn)
+                divider
+                sliderRow("Fog", $s.lensFog, 0...1)
                 divider
                 sliderRow("Font weight", $s.lensWeight, 0.4...0.62)
                 divider
                 sliderRow("Text shake", $s.lensShake, 0...3)
                 divider
                 toggleRow("Show the card over Lens", "Off hides it, so only the cover and the words show", $s.lockCardOnLens)
+            }
+            card("Web effect", footer: "A white spider hangs beside a spider's web. Each word of the line lands on its own spot with a bright thread and a ring, and the last word swells huge. The cover fills the screen, softly blurred, with slow translucent colour from the cover drifting across it. Flow: how fast the colour drifts (1 is the preview).") {
+                toggleRow("Web effect", "On the lock screen", webOn)
+                divider
+                sliderRow("Flow", $s.webFlow, 0.2...2)
+                divider
+                toggleRow("Show the card over Web", "Off hides it, so only the cover and the words show", $s.lockCardOnWeb)
             }
             card("Mist effect", footer: "The cover stays sharp under a drifting mist, with a wipe of fog when the music builds. Words fly in from far away on any side and the camera follows the one in front. Turn it off to go back to the style you had before. Fog: 0 is none, 1 is a lot. Camera: 0 is still, 2 is strong. Font weight: 0.56 is heavy, 0.62 is black.") {
                 toggleRow("Mist effect", "On the lock screen", mistOn)
@@ -752,7 +774,8 @@ struct SettingsView: View {
         case 5:  return "Mist: the cover fills the screen, sharp, with a grey fog that drifts across it when the music builds. One huge word at a time flies in from its small spot and smears away as the next arrives, while the next two wait small above it. Hides the card unless you turn it back on. Fills the lock screen."
         case 1:  return "Big Words: the word being sung is huge, the one before it small above, the next one small and italic below, with a little picture beside words like \"lights\" or \"down\". Fills the lock screen."
         case 2:  return "Focus: the current line is sharp, the lines around it blur away."
-        case 6:  return "Lens: the cover shows sharp behind the words. Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak; the last word of a line cracks and shatters. Hides the card unless you turn it back on. Fills the lock screen."
+        case 6:  return "Lens: the cover sits dim behind a big soft round lens of fog. Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak; the last word of a line cracks and shatters. Hides the card unless you turn it back on. Fills the lock screen."
+        case 7:  return "Web: a white spider hangs beside a web. Each word of the line lands on its own spot with a bright thread and a ring, the earlier words stay as small labels, and the last word swells huge. The spider's horns unfold as the line goes on. The cover fills the screen, softly blurred, with slow translucent colour drifting over it. Hides the card unless you turn it back on. Fills the lock screen."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
         default: return "Aura: one huge word at a time on a turning 3D drum, over a dark heart ringed with the cover's colours. Fills the lock screen."
         }
@@ -1049,6 +1072,33 @@ struct LyricStylePreview: View {
                         Text("lens").font(.system(size: 22, weight: .heavy)).foregroundStyle(.white)
                         Text("glass").font(.system(size: 7, weight: .heavy)).foregroundStyle(.white.opacity(0.9))
                     }
+                }
+            case 7:
+                ZStack {
+                    LinearGradient(colors: [Color(red: 0.1, green: 0.05, blue: 0.03), Color(red: 0.72, green: 0.33, blue: 0.12)], startPoint: .top, endPoint: .bottom)
+                    Canvas { ctx, sz in
+                        let hub = CGPoint(x: sz.width * 0.68, y: sz.height * 0.5)
+                        let spots: [(CGFloat, CGFloat)] = [(0.12, 0.18), (0.08, 0.5), (0.18, 0.82), (0.34, 0.3), (0.3, 0.68)]
+                        var web = Path()
+                        for sp in spots {
+                            web.move(to: hub)
+                            web.addLine(to: CGPoint(x: sp.0 * sz.width, y: sp.1 * sz.height))
+                        }
+                        ctx.stroke(web, with: .color(Color.white.opacity(0.35)), lineWidth: 0.8)
+                        var body = Path()
+                        body.move(to: CGPoint(x: hub.x, y: hub.y + 14))
+                        body.addLine(to: CGPoint(x: hub.x - 6, y: hub.y - 4))
+                        body.addQuadCurve(to: CGPoint(x: hub.x + 6, y: hub.y - 4), control: CGPoint(x: hub.x, y: hub.y - 11))
+                        body.closeSubpath()
+                        ctx.fill(body, with: .color(.white))
+                        var horns = Path()
+                        horns.move(to: CGPoint(x: hub.x - 4, y: hub.y - 8))
+                        horns.addQuadCurve(to: CGPoint(x: hub.x - 17, y: hub.y - 24), control: CGPoint(x: hub.x - 18, y: hub.y - 8))
+                        horns.move(to: CGPoint(x: hub.x + 4, y: hub.y - 8))
+                        horns.addQuadCurve(to: CGPoint(x: hub.x + 14, y: hub.y - 20), control: CGPoint(x: hub.x + 15, y: hub.y - 8))
+                        ctx.stroke(horns, with: .color(.white), lineWidth: 1.6)
+                    }
+                    Text("hold").font(.system(size: 9, weight: .bold)).foregroundStyle(.white).offset(x: -24, y: 16)
                 }
             default:
                 ZStack {
