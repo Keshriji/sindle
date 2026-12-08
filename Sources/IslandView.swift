@@ -66,6 +66,9 @@ struct IslandView: View {
     static let compactHeight: CGFloat = 130
     // Hovering never makes the island taller: it only stretches sideways, so nothing hangs below the menu bar.
     private var h: CGFloat { open ? (expanded ? 244 : Self.compactHeight) : Self.closedHeight }
+    /// How far the floating island sits below the notch, in points. Typed as CGFloat so adding it to
+    /// other lengths never leaves the compiler guessing whether the literal is an Int.
+    private var lift: CGFloat { settings.floatingIsland ? 10 : 0 }
     private var radius: CGFloat { open ? 24 : 14 }
     /// How far the top corners flare out into the notch (see `NotchShape`). Only when attached to the notch.
     private var ear: CGFloat { open && !settings.floatingIsland ? 10 : 0 }
@@ -116,7 +119,7 @@ struct IslandView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .offset(y: settings.floatingIsland ? 10 : 0)
+            .offset(y: lift)
             .scaleEffect(settings.islandScale, anchor: .top)
             .opacity(settings.hideWhenIdle && player.track == nil && status.toast == nil && !open ? 0.0 : 1.0)
             .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
@@ -192,7 +195,7 @@ struct IslandView: View {
 
     /// How big the island is on screen right now; the window is resized to match.
     private var panelSize: CGSize {
-        CGSize(width: w * settings.islandScale, height: (h + (settings.floatingIsland ? 10 : 0)) * settings.islandScale)
+        CGSize(width: w * settings.islandScale, height: (h + lift) * settings.islandScale)
     }
 
     // MARK: keep the island from hanging open
@@ -204,7 +207,7 @@ struct IslandView: View {
         guard let f = NSScreen.main?.frame else { return nil }
         let width = w * settings.islandScale
         let height = h * settings.islandScale
-        let top = f.maxY - (settings.floatingIsland ? 10 : 0)
+        let top = f.maxY - lift
         return CGRect(x: f.midX - width / 2, y: top - height, width: width, height: height)
     }
 
@@ -244,7 +247,7 @@ struct IslandView: View {
     private func openIsland() {
         let big = settings.bigIsland
         let k = settings.islandScale
-        IslandPanel.current?.fit(width: (big ? 720 : Self.compactWidth) * k, height: ((big ? 244 : Self.compactHeight) + (settings.floatingIsland ? 10 : 0)) * k)
+        IslandPanel.current?.fit(width: (big ? 720 : Self.compactWidth) * k, height: ((big ? 244 : Self.compactHeight) + lift) * k)
         DispatchQueue.main.async { withAnimation(spring) { open = true } }
     }
 
