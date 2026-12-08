@@ -52,10 +52,10 @@ struct IslandView: View {
     @State private var scrub: CGFloat?          // while the progress bar is being dragged: where it would land (0...1)
 
     private var w: CGFloat {
-        if open { return expanded ? 720 : compactWidth }
+        if open { return expanded ? Self.dashWidth : compactWidth }
         let n = IslandPanel.notchWidth                    // wings sit either side of the camera housing
-        if let t = status.toast { return n + (t.battery != nil || t.level != nil ? 130 : 230) }
-        return player.track == nil ? n : n + 44           // closed wings: just a heart on the left and the bars on the right
+        if let t = status.toast { return n + Self.wing * 2 + (t.battery != nil || t.level != nil ? 0 : 40) }   // pop-ups stay as small as the closed pill
+        return player.track == nil ? n : n + Self.wing * 2   // closed wings: the bars on the left, the record on the right
     }
     /// Closed, the island sits inside the notch's own band, so it has to be exactly as tall as the camera housing.
     /// Anything more hangs under the menu bar as a black strip. The housing's height is the screen's top safe-area inset.
@@ -64,8 +64,15 @@ struct IslandView: View {
     private var compactWidth: CGFloat { Self.compactWidth }
     static var compactWidth: CGFloat { min(max(IslandPanel.notchWidth + 120, 310), 360) }
     static let compactHeight: CGFloat = 130
+    /// The wide dashboard. It is laid out at about 570 x 220 and then drawn at `dashScale`, so everything in it
+    /// shrinks together: 0.6 means 40% smaller. Raise it (0.7, 0.8) if the text is too small to read.
+    static let dashScale: CGFloat = 0.6
+    static let dashWidth: CGFloat = 600 * IslandView.dashScale
+    static let dashHeight: CGFloat = 220 * IslandView.dashScale
+    /// Room either side of the camera housing when closed. The record and the bars sit fully inside it.
+    static let wing: CGFloat = 45
     // Hovering never makes the island taller: it only stretches sideways, so nothing hangs below the menu bar.
-    private var h: CGFloat { open ? (expanded ? 244 : Self.compactHeight) : Self.closedHeight }
+    private var h: CGFloat { open ? (expanded ? Self.dashHeight : Self.compactHeight) : Self.closedHeight }
     /// How far the floating island sits below the notch, in points. Typed as CGFloat so adding it to
     /// other lengths never leaves the compiler guessing whether the literal is an Int.
     private var lift: CGFloat { settings.floatingIsland ? 10 : 0 }
@@ -107,7 +114,7 @@ struct IslandView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
-                content.padding(.horizontal, open ? ear : 12)
+                content.padding(.horizontal, open ? ear : (player.track != nil && status.toast == nil ? 0 : 12))
             }
             .frame(width: w, height: h)
             .clipShape(outline)
@@ -247,7 +254,7 @@ struct IslandView: View {
     private func openIsland() {
         let big = settings.bigIsland
         let k = settings.islandScale
-        IslandPanel.current?.fit(width: (big ? 720 : Self.compactWidth) * k, height: ((big ? 244 : Self.compactHeight) + lift) * k)
+        IslandPanel.current?.fit(width: (big ? Self.dashWidth : Self.compactWidth) * k, height: ((big ? Self.dashHeight : Self.compactHeight) + lift) * k)
         DispatchQueue.main.async { withAnimation(spring) { open = true } }
     }
 
@@ -438,6 +445,7 @@ struct IslandView: View {
             ZStack {
                 controls(t, spacing: 30)
                 HStack {
+                    LikeButton(diary: tools.diary, track: t)
                     Spacer()
                     Button { withAnimation(spring) { expanded = true } } label: {
                         Image(systemName: "laptopcomputer").font(.system(size: 14)).foregroundStyle(.white.opacity(0.75))
@@ -485,6 +493,14 @@ struct IslandView: View {
     }
 
     private func dashboard(_ t: Track) -> some View {
+        let avail: CGFloat = Self.dashWidth - ear * 2
+        return dashboardBody(t)
+            .frame(width: avail / Self.dashScale, height: Self.dashHeight / Self.dashScale)
+            .scaleEffect(Self.dashScale, anchor: .topLeading)
+            .frame(width: avail, height: Self.dashHeight, alignment: .topLeading)
+    }
+
+    private func dashboardBody(_ t: Track) -> some View {
         VStack(spacing: 4) {
             HStack(spacing: 8) {
                 tabPill("Now", "house.fill", 0)
@@ -497,9 +513,9 @@ struct IslandView: View {
 
             if tab == 0 {
                 HStack(spacing: 0) {
-                    musicColumn(t).frame(width: 238)
+                    musicColumn(t).frame(width: 218)
                     columnDivider
-                    mirrorColumn.frame(width: 112)
+                    mirrorColumn.frame(width: 96)
                     columnDivider
                     railContent
                         .padding(.horizontal, 12)
@@ -516,9 +532,9 @@ struct IslandView: View {
     private func musicColumn(_ t: Track) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
-                cover(t, 70)
+                cover(t, 54)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(t.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
+                    Text(t.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
                     Text(t.artist).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -528,7 +544,7 @@ struct IslandView: View {
                 controls(t, spacing: 24)
                 LikeButton(diary: tools.diary, track: t)
             }
-            .padding(.leading, 80)
+            .padding(.leading, 66)
             progressRow(t)
         }
         .padding(.horizontal, 12)
@@ -551,7 +567,7 @@ struct IslandView: View {
                 }
                 Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1)
             }
-            .frame(width: 94, height: 94)
+            .frame(width: 80, height: 80)
         }
         .buttonStyle(PressScale())
         .frame(maxHeight: .infinity)
@@ -662,38 +678,48 @@ struct IslandView: View {
         HStack(spacing: 0) {
             if let b = toast.battery { BatteryView(percent: b, charging: toast.charging) }
             else if let lv = toast.level {
-                Image(systemName: toast.icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                Image(systemName: toast.icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
                     .symbolEffect(.bounce, value: lv)
             }
             else if toast.icon == "alarm.fill" { ShakeIcon(name: toast.icon) }
             else { PopIcon(name: toast.icon) }
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
             if let b = toast.battery {
-                Text("\(b)%").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).contentTransition(.numericText())
+                Text("\(b)%").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white).contentTransition(.numericText())
             } else if let lv = toast.level {
-                HUDBar(level: lv)
+                HUDBar(level: lv, width: 26)
             } else {
-                Text(toast.text).font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
-                    .lineLimit(1).minimumScaleFactor(0.7)
+                Text(toast.text).font(.system(size: 10, weight: .medium)).foregroundStyle(.white)
+                    .lineLimit(1).minimumScaleFactor(0.6)
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .frame(height: Self.closedHeight)
+        .clipped()                                   // whatever the pop-up shows, it stays inside the pill
     }
 
     private func compact(_ t: Track) -> some View {
-        // Subtle closed notch: a heart on the left (tap to add the song to your Liked playlist) and the
-        // equalizer on the right. No album art here, so the notch stays slim and clean.
-        HStack(spacing: 0) {
-            LikeButton(diary: tools.diary, track: t)
-            Spacer(minLength: 8)
-            if settings.eqOn {
-                EqualizerBars(audio: audio, playing: t.isPlaying, count: settings.eqBars, rainbow: settings.eqColorMode == 1, gain: settings.eqSensitivity)
-            } else {
-                Image(systemName: "waveform").font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
+        // Closed notch: the bars dance in the left wing and the record turns in the right wing. Both sit
+        // fully outside the camera housing (they used to run behind it, which is why they looked like dots).
+        // The heart now lives on the open card, under the progress bar.
+        let inner: CGFloat = Self.closedHeight - 12                 // never taller than the notch band
+        return HStack(spacing: 0) {
+            Group {
+                if settings.eqOn {
+                    EqualizerBars(audio: audio, playing: t.isPlaying, count: min(settings.eqBars, 4), rainbow: settings.eqColorMode == 1,
+                                  gain: settings.eqSensitivity, maxHeight: min(16, inner), barWidth: 2.5, gap: 2)
+                } else {
+                    Image(systemName: "waveform").font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
+                }
             }
+            .frame(width: Self.wing, height: inner, alignment: .leading)
+            .padding(.leading, 6)
+            .clipped()
+            Spacer(minLength: 0)
+            MiniVinyl(url: t.artworkURL, size: min(18, inner), playing: t.isPlaying)
+                .frame(width: Self.wing, alignment: .trailing)
+                .padding(.trailing, 6)
         }
-        .padding(.horizontal, 12)
         .frame(height: Self.closedHeight)
     }
 

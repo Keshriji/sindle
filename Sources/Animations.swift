@@ -90,12 +90,13 @@ struct CDDisc: View {
 /// Thin level bar used by the volume and brightness pop-ups.
 struct HUDBar: View {
     let level: Double
+    var width: CGFloat = 44
     var body: some View {
         ZStack(alignment: .leading) {
             Capsule().fill(.white.opacity(0.25))
-            Capsule().fill(.white).frame(width: 44 * max(0.04, min(1, level)))
+            Capsule().fill(.white).frame(width: width * max(0.04, min(1, level)))
         }
-        .frame(width: 44, height: 5)
+        .frame(width: width, height: 5)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: level)
     }
 }
@@ -132,6 +133,35 @@ struct TurntableView: View {
         .animation(playing ? .linear(duration: 4).repeatForever(autoreverses: false) : .default, value: spin)
         .onAppear { spin = playing }
         .onChange(of: playing) { _, p in spin = p }
+    }
+}
+
+/// A tiny record for the closed notch: grooves, the cover as the label, turning while the music plays.
+/// It is a plain circle (no tonearm), so it can never reach outside its own `size`.
+struct MiniVinyl: View {
+    let url: URL?
+    let size: CGFloat
+    let playing: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !playing)) { tl in
+            let t: Double = tl.date.timeIntervalSinceReferenceDate
+            let angle: Double = (t.truncatingRemainder(dividingBy: 3.0) / 3.0) * 360
+            ZStack {
+                Circle().fill(Color(white: 0.10))
+                Circle().stroke(.white.opacity(0.14), lineWidth: 0.5).frame(width: size * 0.78, height: size * 0.78)
+                Circle().stroke(.white.opacity(0.10), lineWidth: 0.5).frame(width: size * 0.62, height: size * 0.62)
+                AsyncImage(url: url) { $0.resizable().scaledToFill() }
+                    placeholder: { Color.gray.opacity(0.55) }
+                    .frame(width: size * 0.42, height: size * 0.42).clipShape(Circle())
+                Circle().fill(.black).frame(width: size * 0.09, height: size * 0.09)
+            }
+            .frame(width: size, height: size)
+            .overlay(Circle().stroke(.white.opacity(0.28), lineWidth: 0.6))
+            .rotationEffect(.degrees(angle))
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
     }
 }
 

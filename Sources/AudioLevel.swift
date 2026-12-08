@@ -249,6 +249,8 @@ final class AudioLevel: NSObject, ObservableObject {
 }
 
 /// Little dancing bars. Real sound if Spindle can hear it, a gentle demo pattern otherwise.
+/// However loud the music is, or whatever Sensitivity is set to, a bar never grows past `maxHeight`:
+/// the bars sit in a box of exactly that height and are clipped to it.
 struct EqualizerBars: View {
     /// Height (0...1) of bar `i`: real sound when it can be heard, a gentle demo wave while playing, flat when paused.
     private func barLevel(_ i: Int, _ t: Double, _ live: Bool) -> Double {
@@ -263,19 +265,28 @@ struct EqualizerBars: View {
     var count: Int
     var rainbow: Bool
     var gain: Double
+    var maxHeight: CGFloat = 18
+    var barWidth: CGFloat = 3
+    var gap: CGFloat = 2
+
     var body: some View {
+        let floorH: CGFloat = min(4, maxHeight)
         // 30 fps instead of the display's refresh rate: visually the same, a fraction of the work.
         TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let live = tl.date.timeIntervalSince(audio.lastSample) < 1.5
-            HStack(alignment: .center, spacing: 2) {
-                ForEach(0..<count, id: \.self) { i in
-                    let v = barLevel(i, t, live)
+            HStack(alignment: .center, spacing: gap) {
+                ForEach(0..<max(count, 1), id: \.self) { i in
+                    let raw: Double = barLevel(i, t, live) * (live ? max(0.3, min(gain, 3.0)) : 1)
+                    let v: Double = max(0.05, min(1, raw))                    // clamped: louder or more gain cannot add height
+                    let h: CGFloat = min(maxHeight, floorH + (maxHeight - floorH) * CGFloat(v))
                     Capsule()
                         .fill(rainbow ? Color(hue: Double(i) / Double(max(count, 1)), saturation: 0.8, brightness: 1) : Color.white)
-                        .frame(width: 3, height: 4 + 14 * max(0.05, min(1, v)))
+                        .frame(width: barWidth, height: h)
                 }
             }
+            .frame(height: maxHeight)
+            .clipped()
         }
     }
 }
