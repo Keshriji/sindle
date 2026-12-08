@@ -55,7 +55,7 @@ struct IslandView: View {
         if open { return expanded ? 720 : compactWidth }
         let n = IslandPanel.notchWidth                    // wings sit either side of the camera housing
         if let t = status.toast { return n + (t.battery != nil || t.level != nil ? 130 : 230) }
-        return player.track == nil ? n : n + 44           // closed wings: just a heart on the left and the bars on the right
+        return player.track == nil ? n : n + 44           // closed wings: vinyl on the left, bars on the right
     }
     /// Closed, the island sits inside the notch's own band, so it has to be exactly as tall as the camera housing.
     /// Anything more hangs under the menu bar as a black strip. The housing's height is the screen's top safe-area inset.
@@ -435,6 +435,11 @@ struct IslandView: View {
                 eqView(t)
             }
             progressRow(t)
+            HStack {
+                LikeButton(diary: tools.diary, track: t)
+                Spacer()
+            }
+            .padding(.horizontal, 2)
             ZStack {
                 controls(t, spacing: 30)
                 HStack {
@@ -682,18 +687,18 @@ struct IslandView: View {
     }
 
     private func compact(_ t: Track) -> some View {
-        // Subtle closed notch: a heart on the left (tap to add the song to your Liked playlist) and the
-        // equalizer on the right. No album art here, so the notch stays slim and clean.
+        // Subtle closed notch: the spinning vinyl on the left, the equalizer on the right. The heart lives
+        // under the progress bar in the open card, so the notch itself stays slim.
         HStack(spacing: 0) {
-            LikeButton(diary: tools.diary, track: t)
-            Spacer(minLength: 8)
+            CDDisc(url: t.artworkURL, size: 26, playing: t.isPlaying)
+            Spacer(minLength: 12)
             if settings.eqOn {
                 EqualizerBars(audio: audio, playing: t.isPlaying, count: settings.eqBars, rainbow: settings.eqColorMode == 1, gain: settings.eqSensitivity)
             } else {
                 Image(systemName: "waveform").font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
             }
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 8)
         .frame(height: Self.closedHeight)
     }
 
