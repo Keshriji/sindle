@@ -499,7 +499,7 @@ struct SettingsView: View {
                     divider
                     toggleRow("Fade from the notch", "Black at the notch, clearing to frosted glass below", $s.glassFade)
                     divider
-                    toggleRow("Liquid refraction", "A Metal shader that bends the wallpaper at the edges, like real glass", $s.glassLiquid)
+                    toggleRow("Liquid glass", "A Metal shader: crystal clear at the bottom, with a bright rim and a soft glow inside it", $s.glassLiquid)
                 }
                 divider
                 chipsRow("Cover", ["Big cover", "Record"], asInt($s.turntable))

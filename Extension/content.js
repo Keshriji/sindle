@@ -27,6 +27,36 @@
     return "";
   }
 
+  // The page's own like button: YouTube Music, YouTube, and Spotify's web player.
+  function likeButton() {
+    return (
+      document.querySelector("ytmusic-player-bar ytmusic-like-button-renderer #button-shape-like button") ||
+      document.querySelector("ytmusic-player-bar ytmusic-like-button-renderer .like") ||
+      document.querySelector("like-button-view-model button") ||
+      document.querySelector("#segmented-like-button button") ||
+      document.querySelector("ytd-toggle-button-renderer#like-button button") ||
+      document.querySelector("[data-testid='control-button-heart']") ||
+      document.querySelector("button[aria-label='Save to Your Library'], button[aria-label='Remove from Your Library']") ||
+      null
+    );
+  }
+
+  // true: liked, false: not liked, null: this page has no like button.
+  function likedState() {
+    const rb = document.querySelector("ytmusic-player-bar ytmusic-like-button-renderer");
+    if (rb && rb.getAttribute("like-status")) return rb.getAttribute("like-status") === "LIKE";
+    const b = likeButton();
+    if (!b) return null;
+    const pressed = b.getAttribute("aria-pressed");
+    if (pressed !== null) return pressed === "true";
+    const checked = b.getAttribute("aria-checked");
+    if (checked !== null) return checked === "true";
+    const l = (b.getAttribute("aria-label") || "").toLowerCase();
+    if (/^(remove|unlike|saved)/.test(l) || /remove from/.test(l)) return true;
+    if (/^(like|save|add to)/.test(l)) return false;
+    return null;
+  }
+
   function snapshot(v) {
     const ms = navigator.mediaSession && navigator.mediaSession.metadata;
     let art = "";
@@ -41,7 +71,8 @@
     }
     return {
       b: BROWSER, title: title, artist: artist, art: art, host: location.hostname.replace(/^www\./, ""),
-      pos: v.currentTime || 0, dur: isFinite(v.duration) ? v.duration : 0, playing: !v.paused && !v.ended
+      pos: v.currentTime || 0, dur: isFinite(v.duration) ? v.duration : 0, playing: !v.paused && !v.ended,
+      liked: likedState()
     };
   }
 
@@ -64,6 +95,9 @@
     } else if (cmd === "previous track") {
       if (!click([".ytp-prev-button", "[data-testid=control-button-skip-back]", "[aria-label=Previous]", "[aria-label='Previous track']",
                   ".skipControl__previous", ".previous-button", "button[title='Previous']"]) && v) v.currentTime = 0;
+    } else if (cmd === "like") {
+      const b = likeButton();
+      if (b) b.click();                // a toggle: it likes, or takes the like back
     } else if (v) {
       if (v.paused) v.play(); else v.pause();
     }
