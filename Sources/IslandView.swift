@@ -725,6 +725,7 @@ struct IslandView: View {
                 .frame(width: Self.wing, height: inner, alignment: .center)
                 .clipped()
             }
+            .padding(.horizontal, 5)          // pulls both toast icons 5 pt in from the island's edges
             .frame(height: Self.closedHeight)
         } else {
             HStack(spacing: 0) {

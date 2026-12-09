@@ -1,5 +1,6 @@
 import Foundation
 import AppKit
+import ApplicationServices
 
 struct Track: Equatable {
     var title = "", artist = ""
@@ -388,17 +389,64 @@ final class NowPlaying: ObservableObject {
         }
     }
 
-    /// Loves or unloves the current track in Spotify or Apple Music so it appears in
-    /// the user's Liked Songs library.
+    /// Called when a like could not be saved, with a short message for the island pop-up.
+    var onLikeIssue: ((String) -> Void)?
+
+    /// Saves or removes the current track in the player's own Liked Songs / Favourites.
+    ///
+    /// Apple Music: `favorited` is the current property (the one that feeds Favourite Songs); `loved` is the old one,
+    /// tried as a fallback. Both only work on a song that can be set in the library.
+    ///
+    /// Spotify: its AppleScript dictionary has no like command at all (the old code asked for a `loved` property that
+    /// does not exist, so nothing ever happened). The only hook is its own shortcut, Option+Shift+B ("Save to Your
+    /// Library"), so Spindle sends that key straight to the Spotify process. That needs the Accessibility permission,
+    /// and it toggles, like the shortcut does.
     func likeCurrentTrack(_ loved: Bool) {
         guard let app = track?.source, !app.isEmpty else { return }
-        let bundle = app == "Spotify" ? "com.spotify.client" : (app == "Music" ? "com.apple.Music" : nil)
-        guard let bundle else { return }
-        commandQueue.async {
-            var err: NSDictionary?
-            let src = "tell application id \"\(bundle)\" to set loved of current track to \(loved)"
-            _ = NSAppleScript(source: src)?.executeAndReturnError(&err)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.poll() }
+        switch app {
+        case "Music":
+            commandQueue.async {
+                let v = loved ? "true" : "false"
+                let src = """
+                tell application id "com.apple.Music"
+                    try
+                        set favorited of current track to \(v)
+                    on error
+                        set loved of current track to \(v)
+                    end try
+                end tell
+                """
+                var err: NSDictionary?
+                _ = NSAppleScript(source: src)?.executeAndReturnError(&err)
+                self.noteOutcome(of: src, error: err)
+                if err != nil {
+                    DispatchQueue.main.async { self.onLikeIssue?("Couldn't like in Music") }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.poll() }
+            }
+        case "Spotify":
+            guard AXIsProcessTrusted() else {
+                // macOS shows the Accessibility prompt once; until it is granted the key cannot be sent.
+                _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+                onLikeIssue?("Allow Accessibility to like")
+                return
+            }
+            guard let spotify = NSRunningApplication.runningApplications(withBundleIdentifier: "com.spotify.client").first else {
+                onLikeIssue?("Spotify isn't running")
+                return
+            }
+            let pid = spotify.processIdentifier
+            commandQueue.async {
+                let flags: CGEventFlags = [.maskAlternate, .maskShift]
+                for down in [true, false] {
+                    guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 11, keyDown: down) else { continue }   // 11 = B
+                    e.flags = flags
+                    e.postToPid(pid)
+                    usleep(20_000)
+                }
+            }
+        default:
+            break      // web players: nothing to send to
         }
     }
 }

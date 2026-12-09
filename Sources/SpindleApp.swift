@@ -68,6 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         glow = GlowPanel(player: player, audio: audio)
         lyricsWidget = DesktopLyricsPanel(player: player, lyrics: lyrics)
         lockLyrics = LockLyrics(player: player, lyrics: lyrics, audio: audio)
+        player.onLikeIssue = { [status] msg in DispatchQueue.main.async { status.show(Toast(icon: "exclamationmark.triangle.fill", text: msg)) } }
         tools.clock.onRing = { [status] in status.show(Toast(icon: "alarm.fill", text: "Alarm")) }
         system.onChange = { [status] icon, level in status.showHUD(icon: icon, level: level) }
 
