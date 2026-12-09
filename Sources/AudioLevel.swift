@@ -304,7 +304,7 @@ struct EqualizerBars: View {
     private var smoothBody: some View {
         let floorH: CGFloat = min(4, maxHeight)
         // 30 fps instead of the display's refresh rate: visually the same, a fraction of the work.
-        TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in
+        return TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let live = tl.date.timeIntervalSince(audio.lastSample) < 1.5
             HStack(alignment: .center, spacing: gap) {
