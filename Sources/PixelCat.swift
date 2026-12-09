@@ -12,27 +12,45 @@ private enum CatInk {
     static let whisker = Color(red: 0.78, green: 0.80, blue: 0.88)
 }
 
-/// Draws a character grid: w white fur, s soft shade, p pink, e eye, c closed eye.
+typealias Ink = (Character) -> Color?
+
+private func catInk(closed: Bool) -> Ink {
+    { ch in
+        switch ch {
+        case "w": return CatInk.fur
+        case "s": return CatInk.shade
+        case "p": return CatInk.pink
+        case "e": return closed ? CatInk.shade : CatInk.eye
+        case "c": return CatInk.eye.opacity(0.7)
+        case "b": return closed ? CatInk.shade : CatInk.blue
+        case "k": return CatInk.whisker
+        default:  return nil
+        }
+    }
+}
+
+/// Draws a character grid with the given colours.
 private func paint(_ ctx: GraphicsContext, _ rows: [String], cell: CGFloat, dx: CGFloat = 0, dy: CGFloat = 0,
-                   skip: (Int, Int) -> Bool = { _, _ in false }, eyesClosed: Bool = false) {
+                   skip: (Int, Int) -> Bool = { _, _ in false }, ink: Ink) {
     for (r, line) in rows.enumerated() {
         for (c, ch) in line.enumerated() where !skip(c, r) {
-            let color: Color?
-            switch ch {
-            case "w": color = CatInk.fur
-            case "s": color = CatInk.shade
-            case "p": color = CatInk.pink
-            case "e": color = eyesClosed ? CatInk.shade : CatInk.eye
-            case "c": color = CatInk.eye.opacity(0.7)
-            case "b": color = eyesClosed ? CatInk.shade : CatInk.blue
-            case "k": color = CatInk.whisker
-            default:  color = nil
-            }
-            if let color {
+            if let color = ink(ch) {
                 ctx.fill(Path(CGRect(x: dx + CGFloat(c) * cell, y: dy + CGFloat(r) * cell, width: cell, height: cell)), with: .color(color))
             }
         }
     }
+}
+
+/// Where a pacing pet is: it walks to the far end, rests, walks back, rests.
+private func pace(_ t: Double, travel: CGFloat, speed: Double = 5) -> (x: CGFloat, forward: Bool, moving: Bool) {
+    let span = max(Double(travel), 1)
+    let leg = span / speed + 0.8
+    let u = t.truncatingRemainder(dividingBy: leg * 2)
+    let forward = u < leg
+    let local = forward ? u : u - leg
+    let moving = local < span / speed
+    let along = moving ? local * speed : span
+    return (CGFloat(forward ? along : span - along), forward, moving)
 }
 
 /// A little white pixel cat with pink paws. Asleep it is curled up and breathing; walking it paces to and fro,
@@ -85,32 +103,23 @@ struct PixelCat: View {
 
     private func drawSleeping(_ ctx: GraphicsContext, _ t: Double) {
         let breathe = (CGFloat(sin(t * 1.6)) * 0.5).rounded() * cell * 0.5          // a slow rise and fall
-        paint(ctx, Self.sleeping, cell: cell, dy: breathe)
+        paint(ctx, Self.sleeping, cell: cell, dy: breathe, ink: catInk(closed: false))
     }
 
     private func drawWalking(_ ctx: GraphicsContext, _ t: Double, _ size: CGSize) {
-        // Paces back and forth, with a short rest at each end.
-        let speed = 5.0
-        let span = max(Double(travel), 1)
-        let cycle = (span / speed + 0.8) * 2
-        let u = t.truncatingRemainder(dividingBy: cycle)
-        let leg = span / speed + 0.8
-        let forward = u < leg
-        let local = forward ? u : u - leg
-        let moving = local < span / speed
-        let along = moving ? local * speed : span
-        let x = CGFloat(forward ? along : span - along)
+        let p = pace(t, travel: travel)
+        let x = p.x, moving = p.moving
         let step = moving ? Int(t * 5) % 2 : 0
         let blink = t.truncatingRemainder(dividingBy: 3.7) < 0.15
         let tail = Int(t * 3) % Self.tails.count
 
         var c = ctx
-        if !forward {                                          // heading back: mirror the cat
+        if !p.forward {                                        // heading back: mirror the cat
             c.translateBy(x: 2 * x + width, y: 0)
             c.scaleBy(x: -1, y: 1)
         }
         let bob: CGFloat = moving && step == 1 ? -cell * 0.5 : 0
-        paint(c, Self.walking, cell: cell, dx: x, dy: bob, eyesClosed: blink)
+        paint(c, Self.walking, cell: cell, dx: x, dy: bob, ink: catInk(closed: blink))
         for (col, row) in Self.tails[tail] {
             c.fill(Path(CGRect(x: x + CGFloat(col) * cell, y: CGFloat(row) * cell + bob, width: cell, height: cell)), with: .color(CatInk.fur))
         }
@@ -151,6 +160,171 @@ struct PixelZZ: View {
     }
 }
 
+// MARK: - Bears (original pixel designs: a brown bear, a panda and a polar bear)
+
+enum BearKind: Int, CaseIterable { case brown, panda, polar }
+
+private struct BearPalette {
+    var fur: Color, muzzle: Color, ear: Color, eye: Color, nose: Color, leg: Color, paw: Color
+    var patch: Color, band: Color
+    static func of(_ k: BearKind) -> BearPalette {
+        switch k {
+        case .brown:
+            let fur = Color(red: 0.66, green: 0.43, blue: 0.26)
+            return BearPalette(fur: fur, muzzle: Color(red: 0.87, green: 0.69, blue: 0.51), ear: Color(red: 0.55, green: 0.35, blue: 0.20),
+                               eye: CatInk.eye, nose: Color(red: 0.10, green: 0.08, blue: 0.08), leg: fur,
+                               paw: Color(red: 0.45, green: 0.28, blue: 0.17), patch: fur, band: fur)
+        case .panda:
+            let white = Color(red: 0.97, green: 0.97, blue: 0.97), black = Color(red: 0.17, green: 0.17, blue: 0.19)
+            return BearPalette(fur: white, muzzle: white, ear: black, eye: .white, nose: Color(red: 0.08, green: 0.08, blue: 0.09), leg: black,
+                               paw: Color(red: 0.30, green: 0.30, blue: 0.33), patch: black, band: black)
+        case .polar:
+            let fur = Color(red: 0.97, green: 0.97, blue: 0.95)
+            return BearPalette(fur: fur, muzzle: Color(red: 0.90, green: 0.92, blue: 0.93), ear: Color(red: 0.84, green: 0.87, blue: 0.88),
+                               eye: CatInk.eye, nose: Color(red: 0.12, green: 0.12, blue: 0.14), leg: fur,
+                               paw: Color(red: 0.80, green: 0.78, blue: 0.72), patch: fur, band: fur)
+        }
+    }
+    func ink(closed: Bool) -> Ink {
+        { ch in
+            switch ch {
+            case "o": return fur
+            case "m": return muzzle
+            case "n": return nose
+            case "e": return closed ? patch : eye
+            case "c": return eye.opacity(0.7)
+            case "r": return ear
+            case "x": return patch
+            case "b": return band
+            default:  return nil
+            }
+        }
+    }
+}
+
+private enum BearArt {
+    // Side view, facing right. 12 x 6, legs are drawn separately.
+    static let walking: [String] = [
+        ".......rr...",
+        "......ooxxoo",
+        ".oooooooxeom",
+        ".ooooooooomn",
+        ".oooobbbbbo.",
+        ".oooobbbbbo.",
+    ]
+    // Curled up asleep.
+    static let sleeping: [String] = [
+        "........rr..",
+        ".ooooooooooo",
+        ".oooooooocoo",
+        ".ooooooooomn",
+        ".oooooooooo.",
+        "..oooooooooo",
+        "..ooooooooo.",
+    ]
+    // Peeking face, 15 x 11.
+    static let head: [String] = [
+        ".rrr.......rrr.",
+        ".rrrooooooorrr.",
+        ".ooooooooooooo.",
+        "ooooooooooooooo",
+        "oooxxoooooxxooo",
+        "oooxeooooooexoo",
+        "ooooommmmmooooo",
+        "ooooommnmmooooo",
+        "ooooommmmmooooo",
+        "ooooooooooooooo",
+        ".ooooooooooooo.",
+    ]
+}
+
+/// One bear, drawn at (x, y). `legs` nil = no legs (a bear standing on another bear); otherwise the step phase.
+private func drawBear(_ ctx: GraphicsContext, _ kind: BearKind, x: CGFloat, y: CGFloat, cell: CGFloat,
+                      legs: (moving: Bool, step: Int)?, blink: Bool) {
+    let pal = BearPalette.of(kind)
+    paint(ctx, BearArt.walking, cell: cell, dx: x, dy: y, ink: pal.ink(closed: blink))
+    ctx.fill(Path(CGRect(x: x, y: y + 3 * cell, width: cell, height: 2 * cell)), with: .color(pal.fur))    // stub tail
+    guard let legs else { return }
+    for (i, col) in [2, 4, 8, 10].enumerated() {
+        let lifted = legs.moving && ((i == 1 || i == 2) == (legs.step == 0))
+        let lx = x + CGFloat(col) * cell
+        ctx.fill(Path(CGRect(x: lx, y: y + 6 * cell, width: cell, height: cell)), with: .color(lifted ? pal.paw : pal.leg))
+        if !lifted { ctx.fill(Path(CGRect(x: lx, y: y + 7 * cell, width: cell, height: cell)), with: .color(pal.paw)) }
+    }
+}
+
+/// A single bear: asleep, or pacing about.
+struct PixelBear: View {
+    var kind: BearKind
+    var mode: CatMode
+    var cell: CGFloat = 1.5
+    var travel: CGFloat = 8
+    var width: CGFloat { 12 * cell }
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            Canvas { ctx, _ in
+                if mode == .sleep {
+                    let pal = BearPalette.of(kind)
+                    let breathe = (CGFloat(sin(t * 1.6)) * 0.5).rounded() * cell * 0.5
+                    paint(ctx, BearArt.sleeping, cell: cell, dy: breathe, ink: pal.ink(closed: false))
+                } else {
+                    let p = pace(t, travel: travel)
+                    var c = ctx
+                    if !p.forward { c.translateBy(x: 2 * p.x + width, y: 0); c.scaleBy(x: -1, y: 1) }
+                    let step = p.moving ? Int(t * 5) % 2 : 0
+                    drawBear(c, kind, x: p.x, y: p.moving && step == 1 ? -cell * 0.5 : 0, cell: cell,
+                             legs: (p.moving, step), blink: t.truncatingRemainder(dividingBy: 3.7) < 0.15)
+                }
+            }
+            .frame(width: width + (mode == .walk ? travel : 0), height: (mode == .walk ? 8 : 7) * cell)
+        }
+    }
+}
+
+/// All three bears: the brown bear on top of the panda on top of the polar bear, walking along as one tower.
+/// Drawn at 1 pt per cell so the tower (18 rows) fits the island.
+struct PixelBearStack: View {
+    var mode: CatMode
+    var travel: CGFloat = 12
+    private let cell: CGFloat = 1
+    var width: CGFloat { 12 * cell }
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            Canvas { ctx, size in
+                let asleep = mode == .sleep
+                let p = asleep ? (x: CGFloat(0), forward: true, moving: false) : pace(t, travel: travel, speed: 4)
+                var c = ctx
+                if !p.forward { c.translateBy(x: 2 * p.x + width, y: 0); c.scaleBy(x: -1, y: 1) }
+                let step = p.moving ? Int(t * 4) % 2 : 0
+                let blink = asleep || t.truncatingRemainder(dividingBy: 3.7) < 0.15
+                let base = size.height - 8 * cell                       // top of the bottom bear
+                drawBear(c, .polar, x: p.x, y: base, cell: cell, legs: (p.moving, step), blink: blink)
+                drawBear(c, .panda, x: p.x, y: base - 5 * cell + (step == 1 ? -cell : 0), cell: cell, legs: nil, blink: blink)
+                drawBear(c, .brown, x: p.x, y: base - 10 * cell + (step == 1 ? -cell : 0), cell: cell, legs: nil, blink: blink)
+            }
+            .frame(width: width + (mode == .walk ? travel : 0), height: 19 * cell)
+        }
+    }
+}
+
+/// The chosen pet: 0 cat, 1 brown bear, 2 panda, 3 polar bear, 4 all three stacked.
+struct PetView: View {
+    var choice: Int
+    var mode: CatMode
+    var travel: CGFloat
+    var body: some View {
+        switch choice {
+        case 1: PixelBear(kind: .brown, mode: mode, travel: travel)
+        case 2: PixelBear(kind: .panda, mode: mode, travel: travel)
+        case 3: PixelBear(kind: .polar, mode: mode, travel: travel)
+        case 4: PixelBearStack(mode: mode, travel: mode == .sleep ? 0 : travel + 4)
+        default: PixelCat(mode: mode, cell: 1.5, travel: travel)
+        }
+    }
+}
+
 enum PeekSide { case left, right, top, bottom }
 
 /// While music plays the cat stays out of the way. Every 10 seconds its head slides out from behind an edge of the
@@ -160,6 +334,7 @@ enum PeekSide { case left, right, top, bottom }
 struct PixelCatPeek: View {
     var cell: CGFloat = 1.5
     var floating = false
+    var pet = 0                 // 0 cat, 1 brown, 2 panda, 3 polar, 4 all three (they take turns)
 
     // A round white kitten face: pointed ears with pink insides, big blue eyes, pink nose, whiskers.
     private static let head: [String] = [
@@ -202,6 +377,11 @@ struct PixelCatPeek: View {
         case .bottom: center = CGPoint(x: size.width * 0.28, y: size.height + (hh - pd) / 2)
         case .top:    center = CGPoint(x: size.width * 0.28, y: (pd - hh) / 2)
         }
+        // Which animal is peeking this time (the three bears take turns).
+        let n = Int(Date().timeIntervalSinceReferenceDate / 10)
+        let bear: BearKind? = pet == 0 ? nil : (pet == 4 ? BearKind(rawValue: n % 3) : BearKind(rawValue: pet - 1))
+        let pal = bear.map { BearPalette.of($0) }
+        let pawFur = pal?.leg ?? CatInk.fur, pawTip = pal?.paw ?? CatInk.pink
         let glance = p > 1.1 && p < 2.1 ? (Int((p - 1.1) * 4) % 2 == 1) : false     // looks aside, then back
         let blink = p > 2.0 && p < 2.15
         return Canvas { ctx, sz in
@@ -213,10 +393,13 @@ struct PixelCatPeek: View {
             case .bottom:       o = CGPoint(x: 0, y: -hh + (hh + pd) * v)
             case .top:          o = CGPoint(x: 0, y: (hh + pd) * (1 - v))
             }
-            paint(c, Self.head, cell: cell, dx: o.x, dy: o.y,
-                  skip: { col, row in glance && row == 5 && (col == 4 || col == 10) }, eyesClosed: blink)
+            let face = bear == nil ? Self.head : BearArt.head
+            paint(c, face, cell: cell, dx: o.x, dy: o.y,
+                  skip: { col, row in glance && row == 5 && (col == 4 || col == 10) },
+                  ink: pal?.ink(closed: blink) ?? catInk(closed: blink))
             if glance && !blink {                       // the pupils slide outwards
-                for (col, ink) in [(4, CatInk.blue), (10, CatInk.blue), (3, CatInk.eye), (11, CatInk.eye)] {
+                let under = pal?.patch ?? CatInk.blue, pupil = pal?.eye ?? CatInk.eye
+                for (col, ink) in [(4, under), (10, under), (3, pupil), (11, pupil)] {
                     c.fill(Path(CGRect(x: o.x + CGFloat(col) * cell, y: o.y + 5 * cell, width: cell, height: cell)), with: .color(ink))
                 }
             }
@@ -227,21 +410,21 @@ struct PixelCatPeek: View {
             switch side {
             case .left, .right:
                 for row in [6, 8] {
-                    rect(o.x + hw, o.y + CGFloat(row) * cell, CatInk.fur)
-                    rect(o.x + hw + cell, o.y + CGFloat(row) * cell, CatInk.fur)
-                    rect(o.x + hw + 2 * cell, o.y + CGFloat(row) * cell, CatInk.pink)
+                    rect(o.x + hw, o.y + CGFloat(row) * cell, pawFur)
+                    rect(o.x + hw + cell, o.y + CGFloat(row) * cell, pawFur)
+                    rect(o.x + hw + 2 * cell, o.y + CGFloat(row) * cell, pawTip)
                 }
             case .bottom:
                 for col in [3, 4, 10, 11] {
-                    rect(o.x + CGFloat(col) * cell, o.y - 3 * cell, CatInk.pink)
-                    rect(o.x + CGFloat(col) * cell, o.y - 2 * cell, CatInk.fur)
-                    rect(o.x + CGFloat(col) * cell, o.y - cell, CatInk.fur)
+                    rect(o.x + CGFloat(col) * cell, o.y - 3 * cell, pawTip)
+                    rect(o.x + CGFloat(col) * cell, o.y - 2 * cell, pawFur)
+                    rect(o.x + CGFloat(col) * cell, o.y - cell, pawFur)
                 }
             case .top:
                 for col in [3, 4, 10, 11] {
-                    rect(o.x + CGFloat(col) * cell, o.y + hh, CatInk.fur)
-                    rect(o.x + CGFloat(col) * cell, o.y + hh + cell, CatInk.fur)
-                    rect(o.x + CGFloat(col) * cell, o.y + hh + 2 * cell, CatInk.pink)
+                    rect(o.x + CGFloat(col) * cell, o.y + hh, pawFur)
+                    rect(o.x + CGFloat(col) * cell, o.y + hh + cell, pawFur)
+                    rect(o.x + CGFloat(col) * cell, o.y + hh + 2 * cell, pawTip)
                 }
             }
         }

@@ -512,10 +512,14 @@ struct SettingsView: View {
                 divider
                 toggleRow("Keep it open", "It will not close when you move away", $s.keepOpen)
             }
-            card("Music bars and pixel cat", footer: "The cat sits where the record sits, and sleeps when no music is open at all.") {
+            card("Music bars and pixel pet", footer: "The pet sits where the record sits. \"All 3 bears\" is a brown bear, a panda and a polar bear walking as one stack.") {
                 chipsRow("Bars style", ["Smooth", "Pixel"], $s.eqStyle)
                 divider
-                toggleRow("Pixel cat when nothing is playing", "A little cat sits in the island, swishes its tail and blinks", $s.catOn)
+                toggleRow("Pixel pet when nothing is playing", "Sleeps with no player open, walks when music stops, peeks every 10 s while it plays", $s.catOn)
+                if s.catOn {
+                    divider
+                    chipsRow("Pet", ["Cat", "Brown bear", "Panda", "Polar bear", "All 3 bears"], $s.petChoice)
+                }
             }
             card("Look") {
                 chipsRow("Background", ["Black", "Glass"], asInt($s.glassStyle))
