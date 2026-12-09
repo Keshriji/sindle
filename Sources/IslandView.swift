@@ -133,8 +133,8 @@ struct IslandView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .background(alignment: .leading) {
-                if catPeekOn { PixelCatPeek(cell: 1.5).allowsHitTesting(false) }
+            .overlay {
+                if catPeekOn { PixelCatPeek(cell: 1.5, floating: settings.floatingIsland) }
             }
             .offset(y: lift)
             .scaleEffect(settings.islandScale, anchor: .top)
@@ -771,7 +771,7 @@ struct IslandView: View {
         .frame(height: Self.closedHeight)
     }
 
-    /// Music is playing: every 10 seconds the cat's head slides out from behind the island's left edge, looks about, and goes back.
+    /// Music is playing: every 10 seconds the cat's head slides out from behind an edge of the island, paws on the edge, looks about, and goes back.
     private var catPeekOn: Bool { settings.catOn && !open && status.toast == nil && (player.track?.isPlaying ?? false) }
 
     private func compact(_ t: Track) -> some View {

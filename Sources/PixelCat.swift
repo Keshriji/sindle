@@ -8,6 +8,8 @@ private enum CatInk {
     static let pink  = Color(red: 1.0, green: 0.55, blue: 0.68)
     static let eye   = Color(red: 0.10, green: 0.09, blue: 0.14)
     static let shade = Color(red: 0.84, green: 0.86, blue: 0.92)
+    static let blue  = Color(red: 0.50, green: 0.76, blue: 0.97)
+    static let whisker = Color(red: 0.78, green: 0.80, blue: 0.88)
 }
 
 /// Draws a character grid: w white fur, s soft shade, p pink, e eye, c closed eye.
@@ -22,6 +24,8 @@ private func paint(_ ctx: GraphicsContext, _ rows: [String], cell: CGFloat, dx: 
             case "p": color = CatInk.pink
             case "e": color = eyesClosed ? CatInk.shade : CatInk.eye
             case "c": color = CatInk.eye.opacity(0.7)
+            case "b": color = eyesClosed ? CatInk.shade : CatInk.blue
+            case "k": color = CatInk.whisker
             default:  color = nil
             }
             if let color {
@@ -42,17 +46,17 @@ struct PixelCat: View {
     private static let walking: [String] = [
         ".........w.w.",
         "........wwwww",
-        "........wwwew",
+        "........wwwbw",
         ".wwwwwwwwpwwp",
         ".wwwwwwwwwww.",
         ".wwwwwwwwwww.",
         ".wsssssssss..",
     ]
     private static let tails: [[(Int, Int)]] = [
-        [(0, 5), (0, 4), (0, 3), (0, 2)],
-        [(0, 5), (0, 4), (0, 3), (1, 2)],
-        [(0, 5), (0, 4), (0, 3), (1, 2), (2, 2)],
-        [(0, 5), (0, 4), (0, 3), (1, 2)],
+        [(0, 5), (0, 4), (0, 3), (0, 2), (0, 1), (1, 0)],
+        [(0, 5), (0, 4), (0, 3), (0, 2), (1, 1), (1, 0)],
+        [(0, 5), (0, 4), (0, 3), (1, 2), (1, 1), (2, 1)],
+        [(0, 5), (0, 4), (0, 3), (0, 2), (1, 1), (2, 0)],
     ]
     // Curled up, head on its paws.
     private static let sleeping: [String] = [
@@ -147,42 +151,102 @@ struct PixelZZ: View {
     }
 }
 
-/// While music plays the cat stays out of the way, and only peeks round the left edge of the island every 10 seconds:
-/// the head slides out from behind it, looks about, blinks, and slips back. Draw this BEHIND the island so the
-/// island covers the part that is still hiding.
+enum PeekSide { case left, right, top, bottom }
+
+/// While music plays the cat stays out of the way. Every 10 seconds its head slides out from behind an edge of the
+/// island with its paws gripping the edge, looks about, blinks, and slips back. The edge changes each time: left,
+/// bottom, right, bottom. (The top edge is added when the island floats: attached, it touches the top of the screen,
+/// so there is no room above it.) Put this as an overlay on the island, same size as the island.
 struct PixelCatPeek: View {
     var cell: CGFloat = 1.5
+    var floating = false
+
+    // A round white kitten face: pointed ears with pink insides, big blue eyes, pink nose, whiskers.
     private static let head: [String] = [
-        "w.......w",
-        "wp.....pw",
-        "wwwwwwwww",
-        "wwewwwewp",
-        "wwwwpwwww",
-        "wwwwwwwww",
-        "pp.....pp",
+        ".ww.........ww.",
+        ".wpw.......wpw.",
+        ".wwwwwwwwwwwww.",
+        "wwwwwwwwwwwwwww",
+        "wwwbbwwwwwwbbww",
+        "wwwbewwwwwwebww",
+        "wwwwwwwwwwwwwww",
+        "kkwwwwwpwwwwwkk",
+        "wwwwwwkwkwwwwww",
+        "wwwwwwwwwwwwwww",
+        ".wwwwwwwwwwwww.",
     ]
-    static let cols = 9
-    var width: CGFloat { CGFloat(Self.cols) * cell }
+    static let cols = 15
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.07)) { tl in
-            let t = tl.date.timeIntervalSinceReferenceDate
-            let p = t.truncatingRemainder(dividingBy: 10)            // one peek per 10 seconds
-            let v = Self.visible(p)
-            let look = p > 1.2 && p < 2.2 ? (Int((p - 1.2) * 4) % 2 == 0 ? 0 : 1) : 0
-            let blink = p > 2.0 && p < 2.15
-            Canvas { ctx, _ in
-                // Pupils glance left, then forward, while the head is out.
-                let eyes: Set<Int> = look == 0 ? [2, 6] : [1, 5]
-                paint(ctx, Self.head, cell: cell, skip: { c, r in r == 3 && (c == 2 || c == 6) && !eyes.contains(c) }, eyesClosed: blink)
-                if look == 1 && !blink {
-                    for c in [1, 5] { ctx.fill(Path(CGRect(x: CGFloat(c) * cell, y: 3 * cell, width: cell, height: cell)), with: .color(CatInk.eye)) }
+        GeometryReader { geo in
+            TimelineView(.periodic(from: .now, by: 0.07)) { tl in
+                let t = tl.date.timeIntervalSinceReferenceDate
+                let n = Int(t / 10)
+                let p = t.truncatingRemainder(dividingBy: 10)               // one peek every 10 seconds
+                let v = Self.visible(p)
+                let sides: [PeekSide] = floating ? [.left, .top, .right, .bottom] : [.left, .bottom, .right, .bottom]
+                if v > 0.001 { cat(sides[n % sides.count], p, v, geo.size) }
+            }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func cat(_ side: PeekSide, _ p: Double, _ v: CGFloat, _ size: CGSize) -> some View {
+        let hw = CGFloat(Self.cols) * cell, hh = CGFloat(Self.head.count) * cell, pd = 3 * cell
+        let horizontal = side == .left || side == .right
+        let win = horizontal ? CGSize(width: hw + pd, height: hh) : CGSize(width: hw, height: hh + pd)
+        let center: CGPoint
+        switch side {
+        case .left:   center = CGPoint(x: (pd - hw) / 2, y: size.height / 2)
+        case .right:  center = CGPoint(x: size.width + (hw - pd) / 2, y: size.height / 2)
+        case .bottom: center = CGPoint(x: size.width * 0.28, y: size.height + (hh - pd) / 2)
+        case .top:    center = CGPoint(x: size.width * 0.28, y: (pd - hh) / 2)
+        }
+        let glance = p > 1.1 && p < 2.1 ? (Int((p - 1.1) * 4) % 2 == 1) : false     // looks aside, then back
+        let blink = p > 2.0 && p < 2.15
+        return Canvas { ctx, sz in
+            var c = ctx
+            if side == .right { c.translateBy(x: sz.width, y: 0); c.scaleBy(x: -1, y: 1) }
+            let o: CGPoint
+            switch side {
+            case .left, .right: o = CGPoint(x: (hw + pd) * (1 - v), y: 0)
+            case .bottom:       o = CGPoint(x: 0, y: -hh + (hh + pd) * v)
+            case .top:          o = CGPoint(x: 0, y: (hh + pd) * (1 - v))
+            }
+            paint(c, Self.head, cell: cell, dx: o.x, dy: o.y,
+                  skip: { col, row in glance && row == 5 && (col == 4 || col == 10) }, eyesClosed: blink)
+            if glance && !blink {                       // the pupils slide outwards
+                for (col, ink) in [(4, CatInk.blue), (10, CatInk.blue), (3, CatInk.eye), (11, CatInk.eye)] {
+                    c.fill(Path(CGRect(x: o.x + CGFloat(col) * cell, y: o.y + 5 * cell, width: cell, height: cell)), with: .color(ink))
                 }
             }
-            .frame(width: width, height: 7 * cell)
-            .offset(x: -(width - 2 * cell) * v)
-            .opacity(v > 0.001 ? 1 : 0)
+            // Paws on the edge.
+            func rect(_ x: CGFloat, _ y: CGFloat, _ ink: Color) {
+                c.fill(Path(CGRect(x: x, y: y, width: cell, height: cell)), with: .color(ink))
+            }
+            switch side {
+            case .left, .right:
+                for row in [6, 8] {
+                    rect(o.x + hw, o.y + CGFloat(row) * cell, CatInk.fur)
+                    rect(o.x + hw + cell, o.y + CGFloat(row) * cell, CatInk.fur)
+                    rect(o.x + hw + 2 * cell, o.y + CGFloat(row) * cell, CatInk.pink)
+                }
+            case .bottom:
+                for col in [3, 4, 10, 11] {
+                    rect(o.x + CGFloat(col) * cell, o.y - 3 * cell, CatInk.pink)
+                    rect(o.x + CGFloat(col) * cell, o.y - 2 * cell, CatInk.fur)
+                    rect(o.x + CGFloat(col) * cell, o.y - cell, CatInk.fur)
+                }
+            case .top:
+                for col in [3, 4, 10, 11] {
+                    rect(o.x + CGFloat(col) * cell, o.y + hh, CatInk.fur)
+                    rect(o.x + CGFloat(col) * cell, o.y + hh + cell, CatInk.fur)
+                    rect(o.x + CGFloat(col) * cell, o.y + hh + 2 * cell, CatInk.pink)
+                }
+            }
         }
+        .frame(width: win.width, height: win.height)
+        .position(center)
     }
 
     /// 0 hidden, 1 fully out: slide out (0.5 s), stay (2 s), slide back (0.5 s).
