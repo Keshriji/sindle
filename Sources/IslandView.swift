@@ -133,6 +133,9 @@ struct IslandView: View {
                         .allowsHitTesting(false)
                 }
             }
+            .background(alignment: .leading) {
+                if catPeekOn { PixelCatPeek(cell: 1.5).allowsHitTesting(false) }
+            }
             .offset(y: lift)
             .scaleEffect(settings.islandScale, anchor: .top)
             .opacity(settings.hideWhenIdle && player.track == nil && !catShown && status.toast == nil && !open ? 0.0 : 1.0)
@@ -750,14 +753,15 @@ struct IslandView: View {
         }
     }
 
-    /// Closed island while nothing plays: the cat sits where the record sits, and sleeps where the bars would be.
+    /// Closed island while no music is playing. No player at all: the cat sleeps. A player that is paused or stopped:
+    /// the cat walks about. (While music plays the cat only peeks round the island's edge, see `catPeek`.)
     private var catIsland: some View {
         let inner: CGFloat = Self.closedHeight - 12
         let sleepy = player.track == nil
         return HStack(spacing: 0) {
-            PixelCat(cell: 1.5, asleep: sleepy)
-                .frame(width: Self.wing, height: inner, alignment: .leading)
-                .padding(.leading, 5)
+            PixelCat(mode: sleepy ? .sleep : .walk, cell: 1.5, travel: sleepy ? 0 : 6)
+                .frame(width: Self.wing, height: inner, alignment: .bottomLeading)
+                .padding(.leading, 8)                         // 3 pt nearer the camera than before
             Spacer(minLength: 0)
             Group { if sleepy { PixelZZ(cell: 1.2) } }
                 .frame(width: Self.wing, height: inner, alignment: .center)
@@ -766,6 +770,9 @@ struct IslandView: View {
         }
         .frame(height: Self.closedHeight)
     }
+
+    /// Music is playing: every 10 seconds the cat's head slides out from behind the island's left edge, looks about, and goes back.
+    private var catPeekOn: Bool { settings.catOn && !open && status.toast == nil && (player.track?.isPlaying ?? false) }
 
     private func compact(_ t: Track) -> some View {
         // Closed notch: the record turns on the left and the bars on the right, both vertically centred

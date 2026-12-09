@@ -1,66 +1,121 @@
 import SwiftUI
 
-/// A little pixel-art cat. It sits, swishes its tail, blinks, and falls asleep when nothing has played for a while.
-/// Drawn from a character grid so it stays crisp at any size: one grid cell = `cell` points.
+/// What the cat is doing in the closed island.
+enum CatMode { case sleep, walk }
+
+private enum CatInk {
+    static let fur   = Color(red: 0.98, green: 0.98, blue: 1.0)
+    static let pink  = Color(red: 1.0, green: 0.55, blue: 0.68)
+    static let eye   = Color(red: 0.10, green: 0.09, blue: 0.14)
+    static let shade = Color(red: 0.84, green: 0.86, blue: 0.92)
+}
+
+/// Draws a character grid: w white fur, s soft shade, p pink, e eye, c closed eye.
+private func paint(_ ctx: GraphicsContext, _ rows: [String], cell: CGFloat, dx: CGFloat = 0, dy: CGFloat = 0,
+                   skip: (Int, Int) -> Bool = { _, _ in false }, eyesClosed: Bool = false) {
+    for (r, line) in rows.enumerated() {
+        for (c, ch) in line.enumerated() where !skip(c, r) {
+            let color: Color?
+            switch ch {
+            case "w": color = CatInk.fur
+            case "s": color = CatInk.shade
+            case "p": color = CatInk.pink
+            case "e": color = eyesClosed ? CatInk.shade : CatInk.eye
+            case "c": color = CatInk.eye.opacity(0.7)
+            default:  color = nil
+            }
+            if let color {
+                ctx.fill(Path(CGRect(x: dx + CGFloat(c) * cell, y: dy + CGFloat(r) * cell, width: cell, height: cell)), with: .color(color))
+            }
+        }
+    }
+}
+
+/// A little white pixel cat with pink paws. Asleep it is curled up and breathing; walking it paces to and fro,
+/// legs stepping, tail swishing, blinking now and then. `travel` is how far it may roam, in points.
 struct PixelCat: View {
+    var mode: CatMode
     var cell: CGFloat = 1.5
-    var asleep = false
+    var travel: CGFloat = 8
 
-    private static let body: [String] = [
-        "..o.......o..",
-        "..op.....po..",
-        "..ooooooooo..",
-        ".ooooooooooo.",
-        ".ooeoooooeoo.",
-        ".ooooopooooo.",
-        "..ooooooooo..",
-        "..ooooooooo..",
-        ".ooooooooooo.",
-        ".ooooooooooo.",
-        ".ooooooooooo.",
-        "..ooo.o.ooo.."
+    // Facing right (towards the camera). Ears on row 0, pink cheek and nose on row 3.
+    private static let walking: [String] = [
+        ".........w.w.",
+        "........wwwww",
+        "........wwwew",
+        ".wwwwwwwwpwwp",
+        ".wwwwwwwwwww.",
+        ".wwwwwwwwwww.",
+        ".wsssssssss..",
     ]
-    // Tail pixels (column, row), three poses; it swings between them.
     private static let tails: [[(Int, Int)]] = [
-        [(12, 10), (13, 9), (13, 8), (13, 7)],
-        [(12, 10), (13, 10), (13, 9), (13, 8)],
-        [(12, 10), (13, 10), (14, 10), (14, 9)]
+        [(0, 5), (0, 4), (0, 3), (0, 2)],
+        [(0, 5), (0, 4), (0, 3), (1, 2)],
+        [(0, 5), (0, 4), (0, 3), (1, 2), (2, 2)],
+        [(0, 5), (0, 4), (0, 3), (1, 2)],
     ]
-    static let columns = 15, rows = 12
-
-    var width: CGFloat { CGFloat(Self.columns) * cell }
-    var height: CGFloat { CGFloat(Self.rows) * cell }
+    // Curled up, head on its paws.
+    private static let sleeping: [String] = [
+        "........w.w.",
+        ".wwwwwwwwwww",
+        ".wwwwwwwwcww",
+        ".wwwwwwwwwwp",
+        ".wwwwwwwwwww",
+        "..wwwwwwwwpw",
+        "..pwwwwwwwp.",
+    ]
+    private var cols: Int { mode == .walk ? 13 : 12 }
+    private var rows: Int { mode == .walk ? 9 : 7 }
+    var width: CGFloat { CGFloat(cols) * cell }
+    var height: CGFloat { CGFloat(rows) * cell }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.12)) { tl in
+        TimelineView(.periodic(from: .now, by: 0.1)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
-            let blink = !asleep && t.truncatingRemainder(dividingBy: 4.2) < 0.18
-            let pose = Int((t * 1.6).truncatingRemainder(dividingBy: 3))
-            let breathe: CGFloat = asleep ? CGFloat(sin(t * 1.4)) * 0.25 * cell : 0
-            Canvas { ctx, _ in
-                func px(_ c: Int, _ r: Int, _ color: Color) {
-                    ctx.fill(Path(CGRect(x: CGFloat(c) * cell, y: CGFloat(r) * cell + breathe, width: cell, height: cell)), with: .color(color))
-                }
-                let fur = Color(red: 1.0, green: 0.62, blue: 0.26)
-                let dark = Color(red: 0.16, green: 0.10, blue: 0.08)
-                let pink = Color(red: 1.0, green: 0.55, blue: 0.65)
-                for (r, line) in Self.body.enumerated() {
-                    for (c, ch) in line.enumerated() {
-                        switch ch {
-                        case "o": px(c, r, fur)
-                        case "p": px(c, r, pink)
-                        case "e": px(c, r, (blink || asleep) ? fur : dark)
-                        default: break
-                        }
-                    }
-                }
-                if blink || asleep { for c in [3, 9] { px(c, 4, dark.opacity(0.55)) } }        // closed eyes: a thin line
-                for (c, r) in Self.tails[asleep ? 2 : pose] { px(c, r, fur) }
-                px(6, 5, pink)                                                                // nose
-                for r in [8, 10] where !asleep { px(3, r, fur.opacity(0.7)); px(9, r, fur.opacity(0.7)) }
-                px(4, 9, dark.opacity(0.35)); px(7, 9, dark.opacity(0.35))                    // stripes
+            Canvas { ctx, size in
+                if mode == .sleep { drawSleeping(ctx, t) } else { drawWalking(ctx, t, size) }
             }
-            .frame(width: width, height: height)
+            .frame(width: width + (mode == .walk ? travel : 0), height: height)
+        }
+    }
+
+    private func drawSleeping(_ ctx: GraphicsContext, _ t: Double) {
+        let breathe = (CGFloat(sin(t * 1.6)) * 0.5).rounded() * cell * 0.5          // a slow rise and fall
+        paint(ctx, Self.sleeping, cell: cell, dy: breathe)
+    }
+
+    private func drawWalking(_ ctx: GraphicsContext, _ t: Double, _ size: CGSize) {
+        // Paces back and forth, with a short rest at each end.
+        let speed = 5.0
+        let span = max(Double(travel), 1)
+        let cycle = (span / speed + 0.8) * 2
+        let u = t.truncatingRemainder(dividingBy: cycle)
+        let leg = span / speed + 0.8
+        let forward = u < leg
+        let local = forward ? u : u - leg
+        let moving = local < span / speed
+        let along = moving ? local * speed : span
+        let x = CGFloat(forward ? along : span - along)
+        let step = moving ? Int(t * 5) % 2 : 0
+        let blink = t.truncatingRemainder(dividingBy: 3.7) < 0.15
+        let tail = Int(t * 3) % Self.tails.count
+
+        var c = ctx
+        if !forward {                                          // heading back: mirror the cat
+            c.translateBy(x: 2 * x + width, y: 0)
+            c.scaleBy(x: -1, y: 1)
+        }
+        let bob: CGFloat = moving && step == 1 ? -cell * 0.5 : 0
+        paint(c, Self.walking, cell: cell, dx: x, dy: bob, eyesClosed: blink)
+        for (col, row) in Self.tails[tail] {
+            c.fill(Path(CGRect(x: x + CGFloat(col) * cell, y: CGFloat(row) * cell + bob, width: cell, height: cell)), with: .color(CatInk.fur))
+        }
+        // Four legs with pink paws. Diagonal pairs step together; the lifted pair shows only its paws.
+        for (i, col) in [2, 4, 8, 10].enumerated() {
+            let lifted = moving && ((i == 1 || i == 2) == (step == 0))
+            let lx = x + CGFloat(col) * cell
+            c.fill(Path(CGRect(x: lx, y: 7 * cell, width: cell, height: cell)), with: .color(lifted ? CatInk.pink : CatInk.fur))
+            if !lifted { c.fill(Path(CGRect(x: lx, y: 8 * cell, width: cell, height: cell)), with: .color(CatInk.pink)) }
         }
     }
 }
@@ -89,5 +144,51 @@ struct PixelZZ: View {
             }
             .frame(width: 12 * cell, height: 12 * cell)
         }
+    }
+}
+
+/// While music plays the cat stays out of the way, and only peeks round the left edge of the island every 10 seconds:
+/// the head slides out from behind it, looks about, blinks, and slips back. Draw this BEHIND the island so the
+/// island covers the part that is still hiding.
+struct PixelCatPeek: View {
+    var cell: CGFloat = 1.5
+    private static let head: [String] = [
+        "w.......w",
+        "wp.....pw",
+        "wwwwwwwww",
+        "wwewwwewp",
+        "wwwwpwwww",
+        "wwwwwwwww",
+        "pp.....pp",
+    ]
+    static let cols = 9
+    var width: CGFloat { CGFloat(Self.cols) * cell }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.07)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            let p = t.truncatingRemainder(dividingBy: 10)            // one peek per 10 seconds
+            let v = Self.visible(p)
+            let look = p > 1.2 && p < 2.2 ? (Int((p - 1.2) * 4) % 2 == 0 ? 0 : 1) : 0
+            let blink = p > 2.0 && p < 2.15
+            Canvas { ctx, _ in
+                // Pupils glance left, then forward, while the head is out.
+                let eyes: Set<Int> = look == 0 ? [2, 6] : [1, 5]
+                paint(ctx, Self.head, cell: cell, skip: { c, r in r == 3 && (c == 2 || c == 6) && !eyes.contains(c) }, eyesClosed: blink)
+                if look == 1 && !blink {
+                    for c in [1, 5] { ctx.fill(Path(CGRect(x: CGFloat(c) * cell, y: 3 * cell, width: cell, height: cell)), with: .color(CatInk.eye)) }
+                }
+            }
+            .frame(width: width, height: 7 * cell)
+            .offset(x: -(width - 2 * cell) * v)
+            .opacity(v > 0.001 ? 1 : 0)
+        }
+    }
+
+    /// 0 hidden, 1 fully out: slide out (0.5 s), stay (2 s), slide back (0.5 s).
+    private static func visible(_ p: Double) -> CGFloat {
+        let x: Double
+        if p < 0.5 { x = p / 0.5 } else if p < 2.5 { x = 1 } else if p < 3.0 { x = 1 - (p - 2.5) / 0.5 } else { x = 0 }
+        return CGFloat(x * x * (3 - 2 * x))
     }
 }
