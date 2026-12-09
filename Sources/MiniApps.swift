@@ -114,6 +114,7 @@ struct MiniAppsPage: View {
             Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
                 .padding(.horizontal, 12).padding(.vertical, 5)
                 .background(Capsule().fill(.white.opacity(0.15)))
+                .lineLimit(1).minimumScaleFactor(0.7)
         }.buttonStyle(.plain)
     }
 }

@@ -180,18 +180,24 @@ struct DiaryPage: View {
     }
 }
 
-/// The heart from the island: one tap keeps the song in the Diary, newest first.
+/// The heart from the island: one tap keeps the song in the Diary, newest first,
+/// and also loves/unloves it in Spotify or Apple Music.
 struct LikeButton: View {
     @ObservedObject var diary: DiaryStore
+    @ObservedObject var player: NowPlaying
     let track: Track
     var body: some View {
-        Button { diary.toggleLike(track) } label: {
-            Image(systemName: diary.isLiked(track) ? "heart.fill" : "heart")
+        let alreadyLiked = diary.isLiked(track)
+        Button {
+            diary.toggleLike(track)
+            player.likeCurrentTrack(!alreadyLiked)
+        } label: {
+            Image(systemName: alreadyLiked ? "heart.fill" : "heart")
                 .font(.system(size: 12))
-                .foregroundStyle(diary.isLiked(track) ? Color.pink : Color.white.opacity(0.45))
+                .foregroundStyle(alreadyLiked ? Color.pink : Color.white.opacity(0.45))
         }
         .buttonStyle(.plain)
-        .help(diary.isLiked(track) ? "Remove from Liked" : "Add to Liked in your Diary")
+        .help(alreadyLiked ? "Remove from Liked Songs" : "Add to Liked Songs")
     }
 }
 

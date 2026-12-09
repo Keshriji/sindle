@@ -101,10 +101,19 @@ final class NowPlaying: ObservableObject {
 
     private func spotify() -> Track? {
         let r = run("""
-        tell application "Spotify"
+        tell application id "com.spotify.client"
           if player state is stopped then return ""
           set t to current track
-          return (name of t) & "||" & (artist of t) & "||" & (artwork url of t) & "||" & (player position as text) & "||" & ((duration of t) / 1000 as text) & "||" & (player state as text)
+          set n to name of t
+          if n is missing value then set n to ""
+          set a to artist of t
+          if a is missing value then set a to ""
+          set art to artwork url of t
+          if art is missing value then set art to ""
+          set pos to player position
+          set dur to (duration of t) / 1000
+          set pls to player state
+          return n & "||" & a & "||" & art & "||" & (pos as text) & "||" & (dur as text) & "||" & (pls as text)
         end tell
         """)
         return r.flatMap { parse($0, source: "Spotify") }
@@ -112,10 +121,17 @@ final class NowPlaying: ObservableObject {
 
     private func music() -> Track? {
         let r = run("""
-        tell application "Music"
+        tell application id "com.apple.Music"
           if player state is stopped then return ""
           set t to current track
-          return (name of t) & "||" & (artist of t) & "||" & "||" & (player position as text) & "||" & (duration of t as text) & "||" & (player state as text)
+          set n to name of t
+          if n is missing value then set n to ""
+          set a to artist of t
+          if a is missing value then set a to ""
+          set pos to player position
+          set dur to duration of t
+          set pls to player state
+          return n & "||" & a & "||" & "" & "||" & (pos as text) & "||" & (dur as text) & "||" & (pls as text)
         end tell
         """)
         return r.flatMap { parse($0, source: "Music") }
@@ -230,11 +246,21 @@ final class NowPlaying: ObservableObject {
         return out
     }
 
-    /// Records whether macOS let Spindle talk to the player in `src` ("tell application \"Spotify\"...").
+    /// Records whether macOS let Spindle talk to the player in `src`.
+    /// Handles both `tell application "Spotify"` and `tell application id "com.spotify.client"` forms.
     private func noteOutcome(of src: String, error: NSDictionary?) {
-        guard let q1 = src.range(of: "tell application \""),
-              let q2 = src[q1.upperBound...].firstIndex(of: "\"") else { return }
-        let app = String(src[q1.upperBound..<q2])
+        let app: String?
+        if let q1 = src.range(of: "tell application id \""),
+           let q2 = src[q1.upperBound...].firstIndex(of: "\"") {
+            let bundle = String(src[q1.upperBound..<q2])
+            app = bundle == "com.spotify.client" ? "Spotify" : (bundle == "com.apple.Music" ? "Music" : bundle)
+        } else if let q1 = src.range(of: "tell application \""),
+                  let q2 = src[q1.upperBound...].firstIndex(of: "\"") {
+            app = String(src[q1.upperBound..<q2])
+        } else {
+            app = nil
+        }
+        guard let app else { return }
         let blocked = (error?[NSAppleScript.errorNumber] as? Int) == -1743
         DispatchQueue.main.async {
             if blocked, !self.denied.contains(app) { self.denied.insert(app) }
@@ -351,11 +377,27 @@ final class NowPlaying: ObservableObject {
             return
         }
         if Self.browsers.contains(where: { $0.app == app }) { sendBrowser(app, command); return }
+        // Map the display name to a bundle ID for reliable AppleScript targeting.
+        let bundle = app == "Spotify" ? "com.spotify.client" : (app == "Music" ? "com.apple.Music" : app)
         commandQueue.async {
             var err: NSDictionary?
-            let src = "tell application \"\(app)\" to \(command)"
+            let src = "tell application id \"\(bundle)\" to \(command)"
             _ = NSAppleScript(source: src)?.executeAndReturnError(&err)
             self.noteOutcome(of: src, error: err)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.poll() }
+        }
+    }
+
+    /// Loves or unloves the current track in Spotify or Apple Music so it appears in
+    /// the user's Liked Songs library.
+    func likeCurrentTrack(_ loved: Bool) {
+        guard let app = track?.source, !app.isEmpty else { return }
+        let bundle = app == "Spotify" ? "com.spotify.client" : (app == "Music" ? "com.apple.Music" : nil)
+        guard let bundle else { return }
+        commandQueue.async {
+            var err: NSDictionary?
+            let src = "tell application id \"\(bundle)\" to set loved of current track to \(loved)"
+            _ = NSAppleScript(source: src)?.executeAndReturnError(&err)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.poll() }
         }
     }

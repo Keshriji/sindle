@@ -51,8 +51,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var widget: DesktopWidgetPanel?
     var glow: GlowPanel?
     var lyricsWidget: DesktopLyricsPanel?
-    var edges: [EdgePanel] = []
     var lockLyrics: LockLyrics?
+    var edges: [EdgePanel] = []
     var bag = Set<AnyCancellable>()
     let player = NowPlaying(), weather = WeatherStore(), lyrics = LyricsStore()
     let system = SystemControls(), status = StatusStore(), tools = Tools(), audio = AudioLevel()

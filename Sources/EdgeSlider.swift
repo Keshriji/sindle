@@ -72,9 +72,13 @@ final class EdgePanel: NSPanel {
     }
 
     func reposition() {
-        guard let f = NSScreen.main?.frame else { return }
+        guard let screen = NSScreen.main else { return }
+        let f = screen.frame
         let w: CGFloat = 44, h: CGFloat = 200
-        setFrame(NSRect(x: side == .left ? f.minX : f.maxX - w, y: f.midY - h / 2, width: w, height: h), display: true)
+        // Position outward by 7px so sliders sit clear of the camera notch / screen edge.
+        let offset: CGFloat = 7
+        let x: CGFloat = side == .left ? f.minX - offset : f.maxX - w + offset
+        setFrame(NSRect(x: x, y: f.midY - h / 2, width: w, height: h), display: true)
     }
     override var canBecomeKey: Bool { false }
 }

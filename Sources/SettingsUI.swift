@@ -25,7 +25,7 @@ enum SettingsWindow {
             let host = NSHostingController(rootView: SettingsView(player: player, preview: preview))
             host.sizingOptions = []
             let w = NSWindow(contentViewController: host)
-            w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+            w.styleMask = [.titled, .closable, .miniaturizable]
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
             w.isOpaque = false
@@ -424,9 +424,9 @@ struct SettingsView: View {
                     AsyncImage(url: player.track?.artworkURL) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.1) }
                         .frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(player.track?.title ?? "Nothing playing").font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                        Text(player.track?.title ?? "Nothing playing").font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
                         Text(player.track.map { "\($0.artist) · \($0.source)" } ?? "Play something in Spotify, Music or a browser")
-                            .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                            .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     Spacer()
                     HStack(spacing: 18) {

@@ -26,6 +26,15 @@ struct LockMetrics {
         }
     }
 
+    /// The record as drawn: in record mode it follows the size slider in Settings (lockRecordSize / 160, clamped).
+    func recordRect(_ m: LockMode, size: Double) -> CGRect {
+        let base = record(m)
+        guard m == .record else { return base }
+        let scale = min(max(CGFloat(size / 160), 0.6), 1.4)
+        let w = base.width * scale, h = base.height * scale
+        return CGRect(x: base.midX - w / 2, y: base.midY - h / 2, width: w, height: h)
+    }
+
     func cover(_ m: LockMode) -> CGRect {
         switch m {
         case .record: return rect(40.2, 42.9, 3.2, 3.2)
@@ -71,8 +80,8 @@ struct LockMetrics {
         let inner = c.height - p.top - p.bottom
         let gap = max(0, (inner - slot(m) - 0.9 * u - 1.3 * u) / 2)
         let y = c.minY + p.top + slot(m) + gap
-        let x0 = c.minX + p.side + 2.1 * u + 0.55 * u
-        let x1 = c.maxX - p.side - 2.1 * u - 0.55 * u
+        let x0 = c.minX + p.side + 2.1 * u + 0.55 * u - 1.5
+        let x1 = c.maxX - p.side - 2.1 * u - 0.55 * u + 1.5
         return CGRect(x: x0, y: y, width: max(1, x1 - x0), height: 0.9 * u)
     }
 
@@ -87,7 +96,8 @@ struct LockMetrics {
 /// controller watches mouse-downs globally and converts them with the same metrics the view uses.
 enum LockHit { case advance, previous, playpause, next, none }
 
-func lockHit(_ p: CGPoint, _ m: LockMetrics, _ mode: LockMode, controls: Bool) -> LockHit {
+func lockHit(_ p: CGPoint, _ m: LockMetrics, _ mode: LockMode, controls: Bool,
+             recordOn: Bool = true, recordSize: Double = 160) -> LockHit {
     if controls {
         let centers = m.controlCenters(mode)
         let r = 2.0 * m.u
@@ -100,7 +110,7 @@ func lockHit(_ p: CGPoint, _ m: LockMetrics, _ mode: LockMode, controls: Bool) -
         }
     }
     if m.cover(mode).insetBy(dx: -8, dy: -8).contains(p) { return .advance }
-    if mode == .record, m.record(mode).insetBy(dx: -8, dy: -8).contains(p) { return .advance }
+    if (mode == .record || recordOn), m.recordRect(mode, size: recordSize).insetBy(dx: -8, dy: -8).contains(p) { return .advance }
     let card = m.card(mode)
     if card.contains(p), p.y < card.minY + card.height * 0.55 { return .advance }
     return .none
@@ -263,18 +273,12 @@ struct LockScreenView: View {
                 .shadow(color: .black.opacity(0.4), radius: 0.8 * m.u, y: 0.4 * m.u)
                 .offset(x: r.minX, y: r.minY)
                 .animation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.8), value: mode)
+                .contentShape(Circle())
                 .onTapGesture { advance() }
         }
     }
 
-    private func recordRect(_ m: LockMetrics, _ mode: LockMode) -> CGRect {
-        let base = m.record(mode)
-        guard mode == .record else { return base }
-        let scale = min(max(CGFloat(s.lockRecordSize / 160), 0.6), 1.4)
-        let w = base.width * scale
-        let h = base.height * scale
-        return CGRect(x: base.midX - w / 2, y: base.midY - h / 2, width: w, height: h)
-    }
+    private func recordRect(_ m: LockMetrics, _ mode: LockMode) -> CGRect { m.recordRect(mode, size: s.lockRecordSize) }
 
     private func cover(_ m: LockMetrics, _ mode: LockMode) -> some View {
         let r = m.cover(mode)
@@ -373,10 +377,12 @@ struct LockCard: View {
                         .font(.system(size: 1.02 * u, weight: .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                     Text(track?.artist ?? "")
                         .font(.system(size: 0.88 * u))
                         .foregroundStyle(.white.opacity(0.62))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
             } else {
@@ -621,7 +627,7 @@ struct LockScreenLyrics: View {
     }
 
     private var progress: Double {
-        guard let t = track, let i = idx, i < lyrics.lines.count else { return 0 }
+        guard let _ = track, let i = idx, i < lyrics.lines.count else { return 0 }
         let start = lyrics.lines[i].t
         let end = i + 1 < lyrics.lines.count ? lyrics.lines[i + 1].t : start + 4
         return max(0, min(0.999, (livePos - start) / max(end - start, 0.5)))

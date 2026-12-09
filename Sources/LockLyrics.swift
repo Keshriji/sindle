@@ -85,8 +85,16 @@ struct LockHitView: View {
         let card = m.card(mode)
         ZStack(alignment: .topLeading) {
             Color.clear
-            region(m.cover(mode).insetBy(dx: -8, dy: -8)) { onAdvance() }
-            region(CGRect(x: card.minX, y: card.minY, width: card.width, height: m.paddings(mode).top + m.slot(mode))) { onAdvance() }
+            // Tapping the record, the cover, or the top of the card steps the stage (record, cover, lyrics) in EVERY mode.
+            // Before, this only existed in record mode, so the small record and cover did nothing in the other two.
+            // These sit under the controls and the progress bar, which are added after and win where they overlap.
+            if !s.mistClear || mode == .record {
+                if mode == .record || s.lockRecordOn {
+                    region(m.recordRect(mode, size: s.lockRecordSize).insetBy(dx: -8, dy: -8), tap: onAdvance)
+                }
+                region(m.cover(mode).insetBy(dx: -8, dy: -8), tap: onAdvance)
+                region(CGRect(x: card.minX, y: card.minY, width: card.width, height: card.height * 0.55), tap: onAdvance)
+            }
             if s.lockControlsOn && !s.mistClear {
                 let names = ["previous track", "playpause", "next track"]
                 ForEach(0..<3, id: \.self) { i in
@@ -115,7 +123,8 @@ struct LockHitView: View {
             .frame(width: r.width, height: r.height)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onEnded { v in
-                if let drag { drag(min(max((v.location.x) / max(r.width, 1), 0), 1)) } else { tap?() }
+                if let drag { drag(min(max((v.location.x) / max(r.width, 1), 0), 1)) }
+                else if abs(v.translation.width) < 12 && abs(v.translation.height) < 12 { tap?() }
             })
             .offset(x: r.minX, y: r.minY)
     }
@@ -126,6 +135,7 @@ struct LockHitView: View {
 final class LockHitPanel: NSPanel {
     private let player: NowPlaying
     private let onAdvance: () -> Void
+    private var lastKey = ""
 
     init(player: NowPlaying, onAdvance: @escaping () -> Void) {
         self.player = player; self.onAdvance = onAdvance
@@ -138,13 +148,19 @@ final class LockHitPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    /// Sizes the window to the card and cover and redraws the click regions for the current stage.
+    /// Sizes the window to the card, cover, and record (vinyl) so the clickable regions all fit inside.
     func place(animated: Bool) {
         guard let screen = NSScreen.main else { return }
         let m = LockMetrics(size: screen.frame.size)
         let mode = LockMode(rawValue: SettingsStore.shared.lockStage) ?? .lyrics
-        let box = m.card(mode).union(m.cover(mode)).insetBy(dx: -10, dy: -10)
+        let st = SettingsStore.shared
+        var box = m.card(mode).union(m.cover(mode))
+        if mode == .record || st.lockRecordOn { box = box.union(m.recordRect(mode, size: st.lockRecordSize)) }
+        box = box.insetBy(dx: -10, dy: -10)
         let frame = NSRect(x: screen.frame.minX + box.minX, y: screen.frame.maxY - box.maxY, width: box.width, height: box.height)
+        let key = "\(frame)|\(mode.rawValue)|\(st.lockRecordOn)|\(st.lockRecordSize)|\(st.lockControlsOn)|\(st.mistClear)"
+        guard key != lastKey || contentView == nil else { return }     // same layout: keep the view (and any click in progress)
+        lastKey = key
         contentView = FirstClickHostingView(rootView:
             LockHitView(player: player, screen: screen.frame.size, origin: box.origin, box: box.size, onAdvance: onAdvance))
         setFrame(frame, display: true, animate: animated)
@@ -243,7 +259,8 @@ final class LockLyrics {
             // Locked: the big panel is click-through, so a small clickable window carries the controls.
             if hitPanel == nil { hitPanel = LockHitPanel(player: player, onAdvance: { [weak self] in self?.advance(LockMode(rawValue: SettingsStore.shared.lockStage) ?? .lyrics) }) }
             hitPanel?.present()
-            stageWatch = SettingsStore.shared.$lockStage.dropFirst().sink { [weak self] _ in
+            (stageWatch as? AnyCancellable)?.cancel()
+            stageWatch = SettingsStore.shared.objectWillChange.sink { [weak self] _ in
                 DispatchQueue.main.async { self?.hitPanel?.place(animated: false) }
             }
         }
@@ -286,7 +303,8 @@ final class LockLyrics {
         let local = CGPoint(x: mouse.x - panel.frame.minX, y: panel.frame.maxY - mouse.y)
         let m = LockMetrics(size: panel.frame.size)
         let mode = LockMode(rawValue: SettingsStore.shared.lockStage) ?? .lyrics
-        switch lockHit(local, m, mode, controls: SettingsStore.shared.lockControlsOn && !SettingsStore.shared.mistClear) {
+        switch lockHit(local, m, mode, controls: SettingsStore.shared.lockControlsOn && !SettingsStore.shared.mistClear,
+                     recordOn: SettingsStore.shared.lockRecordOn, recordSize: SettingsStore.shared.lockRecordSize) {
         case .advance: advance(mode)
         case .previous: player.send("previous track")
         case .playpause: player.send("playpause")
