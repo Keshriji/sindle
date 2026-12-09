@@ -55,7 +55,7 @@ struct IslandView: View {
         if open { return expanded ? Self.dashWidth : compactWidth }
         let n = IslandPanel.notchWidth                    // wings sit either side of the camera housing
         // Pop-ups (volume, brightness, charging) stretch the closed island into both wings of the notch.
-        if let t = status.toast { return n + (t.battery != nil || t.level != nil ? 150 : 230) }
+        if let t = status.toast { return n + (Self.isCompactToast(t) ? Self.wing * 2 : 230) }   // volume, brightness, charging: exactly the size of the record + bars island
         return player.track == nil ? n : n + Self.wing * 2   // closed wings: the record on the left, the bars on the right
     }
     /// Closed, the island sits inside the notch's own band, so it has to be exactly as tall as the camera housing.
@@ -117,7 +117,7 @@ struct IslandView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
-                content.padding(.horizontal, open ? ear : (player.track != nil && status.toast == nil ? 0 : 12))
+                content.padding(.horizontal, open ? ear : (player.track != nil && status.toast == nil || status.toast.map(Self.isCompactToast) == true ? 0 : 12))
             }
             .frame(width: w, height: h)
             .clipShape(outline)
@@ -150,19 +150,10 @@ struct IslandView: View {
                 dropIntent = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: work)
             }
-            .onHover { hovering in
-                hoverIntent?.cancel()
-                if !hovering {
-                    if pinned || settings.keepOpen { return }
-                    if open { lastClose = Date() }
-                    withAnimation(spring) { open = false }
-                    return
-                }
-                // Hover mode only. Dragging a window or a file across the top of the screen must not open the island,
-                // and it must not pop straight back up the instant it has closed.
-                guard !settings.openOnClick, !open, NSEvent.pressedMouseButtons == 0 else { return }
-                guard Date().timeIntervalSince(lastClose) > 0.35 else { return }
-                scheduleHoverOpen()
+            .onHover { hoverChanged($0) }
+            // The window ignores the mouse while the pointer is away, so SwiftUI cannot see it arrive: the panel says so.
+            .onReceive(NotificationCenter.default.publisher(for: .spindlePointer)) { n in
+                if (n.object as? Bool) == true { hoverChanged(true) }
             }
             .onTapGesture {
                 if settings.openOnClick && !open { openIsland() }
@@ -216,7 +207,22 @@ struct IslandView: View {
         }
     }
 
-    /// How big the island is on screen right now; the window is resized to match.
+    private func hoverChanged(_ hovering: Bool) {
+        hoverIntent?.cancel()
+        if !hovering {
+            if pinned || settings.keepOpen { return }
+            if open { lastClose = Date() }
+            withAnimation(spring) { open = false }
+            return
+        }
+        // Hover mode only. Dragging a window or a file across the top of the screen must not open the island,
+        // and it must not pop straight back up the instant it has closed.
+        guard !settings.openOnClick, !open, NSEvent.pressedMouseButtons == 0 else { return }
+        guard Date().timeIntervalSince(lastClose) > 0.35 else { return }
+        scheduleHoverOpen()
+    }
+
+    /// How big the island is on screen right now (the window no longer resizes; it only learns this for hit-testing).
     private var panelSize: CGSize {
         CGSize(width: w * settings.islandScale, height: (h + lift) * settings.islandScale)
     }
@@ -690,29 +696,46 @@ struct IslandView: View {
         .rotationEffect(.degrees(spin ? 360 : 0))
     }
 
-    /// Pop-ups live on the two sides of the notch: icon on the left, value on the right.
-    /// Volume and brightness: icon + level bar. Charging: the animated battery + percentage.
-    private func toastView(_ toast: Toast) -> some View {
-        HStack(spacing: 0) {
-            if let b = toast.battery { BatteryView(percent: b, charging: toast.charging) }
-            else if let lv = toast.level {
-                Image(systemName: toast.icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                    .symbolEffect(.bounce, value: lv)
+    static func isCompactToast(_ t: Toast) -> Bool { t.battery != nil || t.level != nil }
+
+    /// Pop-ups live on the two sides of the notch. Volume, brightness and charging use exactly the frame of the
+    /// closed music island: the icon sits where the record sits, the level bar (or percentage) where the equaliser sits.
+    @ViewBuilder private func toastView(_ toast: Toast) -> some View {
+        if Self.isCompactToast(toast) {
+            let inner: CGFloat = Self.closedHeight - 12
+            HStack(spacing: 0) {
+                Group {
+                    if let b = toast.battery {
+                        BatteryView(percent: b, charging: toast.charging).scaleEffect(0.62)
+                    } else {
+                        Image(systemName: toast.icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                            .symbolEffect(.bounce, value: toast.level ?? 0)
+                    }
+                }
+                .frame(width: Self.wing, height: inner, alignment: .center)
+                Spacer(minLength: 0)
+                Group {
+                    if let b = toast.battery {
+                        Text("\(b)").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+                            .minimumScaleFactor(0.7).lineLimit(1).contentTransition(.numericText())
+                    } else if let lv = toast.level {
+                        HUDBar(level: lv, width: Self.wing - 10)
+                    }
+                }
+                .frame(width: Self.wing, height: inner, alignment: .center)
+                .clipped()
             }
-            else if toast.icon == "alarm.fill" { ShakeIcon(name: toast.icon) }
-            else { PopIcon(name: toast.icon) }
-            Spacer(minLength: 8)
-            if let b = toast.battery {
-                Text("\(b)%").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).contentTransition(.numericText())
-            } else if let lv = toast.level {
-                HUDBar(level: lv)
-            } else {
+            .frame(height: Self.closedHeight)
+        } else {
+            HStack(spacing: 0) {
+                if toast.icon == "alarm.fill" { ShakeIcon(name: toast.icon) } else { PopIcon(name: toast.icon) }
+                Spacer(minLength: 8)
                 Text(toast.text).font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
+            .padding(.horizontal, 12)
+            .frame(height: Self.closedHeight)
         }
-        .padding(.horizontal, 12)
-        .frame(height: Self.closedHeight)
     }
 
     private func compact(_ t: Track) -> some View {

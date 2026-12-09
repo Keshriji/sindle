@@ -8,6 +8,8 @@ import AppKit
 ///    which left the next, smaller card 50 points off-centre;
 ///  - a big transparent box over the menu bar caught the pointer when you only passed near the notch.
 /// Now the window is sized from the island itself (`fit`), kept centred, and SwiftUI is told not to resize it.
+extension Notification.Name { static let spindlePointer = Notification.Name("spindlePointer") }
+
 final class IslandPanel: NSPanel {
     static weak var current: IslandPanel?
 
@@ -19,9 +21,18 @@ final class IslandPanel: NSPanel {
         return s.frame.width - l.width - r.width
     }
 
-    private var target = CGSize(width: IslandPanel.notchWidth + 160, height: 70)
-    private var shrinkWork: DispatchWorkItem?
-    private var desired = CGSize.zero
+    /// The window NEVER changes size or position. It is as big as the largest island (dashboard at the biggest
+    /// Size setting, plus room for a pop-up) and pinned to the top-centre. Resizing it while the island animated
+    /// was what made the island swing left and right: the window jumped, the SwiftUI content sprang after it.
+    /// With a fixed window the island is simply centred inside it and nothing else can move it.
+    private static var fixedSize: CGSize {
+        let widest = max(IslandView.dashWidth, IslandView.compactWidth, notchWidth + 260)
+        let tallest = IslandView.dashHeight + 10
+        return CGSize(width: ceil(widest * 1.3 + 48), height: ceil(tallest * 1.3 + 28))
+    }
+    private var hit = CGSize(width: 200, height: 40)     // the island's own size on screen right now
+    private var pointerTimer: Timer?
+    private var pointerInside = false
 
     init(player: NowPlaying, weather: WeatherStore, lyrics: LyricsStore, status: StatusStore, tools: Tools, audio: AudioLevel) {
         super.init(contentRect: .zero,
@@ -33,42 +44,42 @@ final class IslandPanel: NSPanel {
         level = .statusBar
         collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
         isMovable = false
+        ignoresMouseEvents = true                // only the island itself takes the pointer (see `trackPointer`)
         let host = NSHostingView(rootView: IslandView(player: player, weather: weather, lyrics: lyrics, status: status, tools: tools, audio: audio))
         host.sizingOptions = []                 // the content must never resize this window
         contentView = host
         Self.current = self
         reposition()
+        pointerTimer = Timer(timeInterval: 0.03, repeats: true) { [weak self] _ in self?.trackPointer() }
+        RunLoop.main.add(pointerTimer!, forMode: .common)
     }
 
-    /// Resizes the window to hug the island plus room for its shadow, centred on the top edge. It grows at once
-    /// (so the opening animation is never clipped) and shrinks only after the closing animation has finished.
+    /// The island tells the window how big it is so that only that area catches the mouse. The window itself stays put.
     func fit(width: CGFloat, height: CGFloat) {
-        let new = CGSize(width: ceil(width + 48), height: ceil(height + 28))
-        desired = new
-        // Any shrink still waiting belongs to an older size. It must be cancelled before anything else:
-        // if the island re-opened inside the 0.75 s wait, the pending shrink used to fire anyway and
-        // cut the open island off at the edges.
-        shrinkWork?.cancel()
-        shrinkWork = nil
-        guard new != target else { return }
-        if new.width >= target.width && new.height >= target.height {
-            target = new
-            reposition()
-        } else {
-            let work = DispatchWorkItem { [weak self] in
-                guard let self, self.desired == new else { return }
-                self.target = new
-                self.reposition()
-            }
-            shrinkWork = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.75, execute: work)
+        hit = CGSize(width: width, height: height)
+        trackPointer()
+    }
+
+    /// The window is much bigger than a closed island, and a transparent window still blocks clicks to the menu bar
+    /// underneath. So it ignores the mouse except while the pointer is on the island, and a notification tells the
+    /// island when the pointer arrives (a window that ignores the mouse cannot report hovering by itself).
+    private func trackPointer() {
+        guard let screen = NSScreen.main else { return }
+        let f = screen.frame
+        let box = CGRect(x: f.midX - hit.width / 2, y: f.maxY - hit.height, width: hit.width, height: hit.height)
+            .insetBy(dx: -6, dy: -6)
+        let inside = box.contains(NSEvent.mouseLocation) || NSEvent.pressedMouseButtons != 0 && isKeyWindow
+        if ignoresMouseEvents == inside { ignoresMouseEvents = !inside }
+        if inside != pointerInside {
+            pointerInside = inside
+            NotificationCenter.default.post(name: .spindlePointer, object: inside)
         }
     }
 
     func reposition() {
         guard let screen = NSScreen.main else { return }
-        let f = screen.frame
-        setFrame(NSRect(x: f.midX - target.width / 2, y: f.maxY - target.height, width: target.width, height: target.height),
+        let f = screen.frame, size = Self.fixedSize
+        setFrame(NSRect(x: (f.midX - size.width / 2).rounded(), y: f.maxY - size.height, width: size.width, height: size.height),
                  display: true)
     }
 
