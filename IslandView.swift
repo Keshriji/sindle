@@ -54,7 +54,8 @@ struct IslandView: View {
     private var w: CGFloat {
         if open { return expanded ? Self.dashWidth : compactWidth }
         let n = IslandPanel.notchWidth                    // wings sit either side of the camera housing
-        if let t = status.toast { return n + (t.battery != nil || t.level != nil ? 130 : 230) }
+        // Pop-ups (volume, brightness, charging) stretch the closed island into both wings of the notch.
+        if let t = status.toast { return n + (Self.isCompactToast(t) ? Self.wing * 2 : 230) }   // volume, brightness, charging: exactly the size of the record + bars island
         return player.track == nil ? n : n + Self.wing * 2   // closed wings: the record on the left, the bars on the right
     }
     /// Closed, the island sits inside the notch's own band, so it has to be exactly as tall as the camera housing.
@@ -64,23 +65,27 @@ struct IslandView: View {
     private var compactWidth: CGFloat { Self.compactWidth }
     static var compactWidth: CGFloat { min(max(IslandPanel.notchWidth + 120, 310), 360) }
     static let compactHeight: CGFloat = 130
-    /// The wide dashboard: medium, not full-width, so it covers little of the menu bar.
-    static let dashWidth: CGFloat = 600
-    static let dashHeight: CGFloat = 220
+    /// The wide dashboard. It is laid out at about 570 x 220 and then drawn at `dashScale`, so everything in it
+    /// shrinks together: 0.6 means 40% smaller. 0.6 was 40% smaller; 0.72 is 20% bigger than that. Raise or lower it to taste.
+    static let dashScale: CGFloat = 0.72
+    static let dashWidth: CGFloat = 600 * IslandView.dashScale
+    static let dashHeight: CGFloat = 220 * IslandView.dashScale
     /// Room either side of the camera housing when closed. The record and the bars sit fully inside it.
-    static let wing: CGFloat = 30
+    static let wing: CGFloat = 28
     // Hovering never makes the island taller: it only stretches sideways, so nothing hangs below the menu bar.
     private var h: CGFloat { open ? (expanded ? Self.dashHeight : Self.compactHeight) : Self.closedHeight }
     /// How far the floating island sits below the notch, in points. Typed as CGFloat so adding it to
     /// other lengths never leaves the compiler guessing whether the literal is an Int.
     private var lift: CGFloat { settings.floatingIsland ? 10 : 0 }
     private var radius: CGFloat { open ? 24 : 14 }
-    /// How far the top corners flare out into the notch (see `NotchShape`). Only when attached to the notch.
-    private var ear: CGFloat { open && !settings.floatingIsland ? 10 : 0 }
-    private var outline: NotchShape { NotchShape(ear: ear, top: settings.floatingIsland ? radius : 0, bottom: radius) }
+    /// How far the top corners flare out into the notch (see `NotchShape`). Gives the island a small flare
+    /// even when closed so it looks attached to the camera housing corners rather than a box underneath.
+    private var ear: CGFloat { !settings.floatingIsland ? (open ? 10 : 4) : 0 }
+    private var outline: NotchShape { NotchShape(ear: ear, top: !settings.floatingIsland ? radius : 0, bottom: radius) }
     private var shape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(topLeadingRadius: settings.floatingIsland ? radius : 0, bottomLeadingRadius: radius,
-                               bottomTrailingRadius: radius, topTrailingRadius: settings.floatingIsland ? radius : 0)
+        let topRadius = settings.floatingIsland ? radius : (!open ? radius : 0)
+        return UnevenRoundedRectangle(topLeadingRadius: topRadius, bottomLeadingRadius: radius,
+                                       bottomTrailingRadius: radius, topTrailingRadius: topRadius)
     }
     private var spring: Animation { .spring(response: 0.42 / settings.animSpeed, dampingFraction: 0.74) }
 
@@ -112,7 +117,7 @@ struct IslandView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
-                content.padding(.horizontal, open ? ear : (player.track != nil && status.toast == nil ? 0 : 12))
+                content.padding(.horizontal, open ? ear : (player.track != nil && status.toast == nil || status.toast.map(Self.isCompactToast) == true ? 0 : 12))
             }
             .frame(width: w, height: h)
             .clipShape(outline)
@@ -145,19 +150,10 @@ struct IslandView: View {
                 dropIntent = work
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: work)
             }
-            .onHover { hovering in
-                hoverIntent?.cancel()
-                if !hovering {
-                    if pinned || settings.keepOpen { return }
-                    if open { lastClose = Date() }
-                    withAnimation(spring) { open = false }
-                    return
-                }
-                // Hover mode only. Dragging a window or a file across the top of the screen must not open the island,
-                // and it must not pop straight back up the instant it has closed.
-                guard !settings.openOnClick, !open, NSEvent.pressedMouseButtons == 0 else { return }
-                guard Date().timeIntervalSince(lastClose) > 0.35 else { return }
-                scheduleHoverOpen()
+            .onHover { hoverChanged($0) }
+            // The window ignores the mouse while the pointer is away, so SwiftUI cannot see it arrive: the panel says so.
+            .onReceive(NotificationCenter.default.publisher(for: .spindlePointer)) { n in
+                if (n.object as? Bool) == true { hoverChanged(true) }
             }
             .onTapGesture {
                 if settings.openOnClick && !open { openIsland() }
@@ -168,8 +164,13 @@ struct IslandView: View {
             })
             Spacer(minLength: 0)
         }
+        // The spring belongs to the island itself (its width and height) and must stop here. It used to sit after the
+        // frame below, so it also animated the island's placement inside the window. The window is resized and
+        // re-centred at once, so that placement jumped by half the size change and then sprang back: the island
+        // swung left and right whenever it was touched, hovered, or a pop-up appeared.
+        .animation(spring)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .animation(spring, value: status.toast)
+        .transaction { $0.animation = nil }
         .onChange(of: open) { _, o in
             if o {
                 if settings.hapticsOn { Haptics.open() }
@@ -181,12 +182,20 @@ struct IslandView: View {
                 stopWatching()
             }
         }
-        .onChange(of: panelSize) { _, size in IslandPanel.current?.fit(width: size.width, height: size.height) }
+        .onChange(of: panelSize) { _, size in
+            IslandPanel.current?.fit(width: size.width, height: size.height)
+            if let delegate = NSApp.delegate as? AppDelegate {
+                delegate.edges.forEach { $0.reposition() }
+            }
+        }
         // "Keep it open" in Settings takes effect straight away instead of waiting for the next hover.
         .onChange(of: settings.keepOpen) { _, on in withAnimation(spring) { open = on } }
         .onDisappear { stopWatching(); stopScroll() }
         .onAppear {
             IslandPanel.current?.fit(width: panelSize.width, height: panelSize.height)
+            if let delegate = NSApp.delegate as? AppDelegate {
+                delegate.edges.forEach { $0.reposition() }
+            }
             if settings.keepOpen { open = true }
             withAnimation(.linear(duration: 4).repeatForever(autoreverses: false)) { spin = true }
             startScroll()
@@ -198,7 +207,22 @@ struct IslandView: View {
         }
     }
 
-    /// How big the island is on screen right now; the window is resized to match.
+    private func hoverChanged(_ hovering: Bool) {
+        hoverIntent?.cancel()
+        if !hovering {
+            if pinned || settings.keepOpen { return }
+            if open { lastClose = Date() }
+            withAnimation(spring) { open = false }
+            return
+        }
+        // Hover mode only. Dragging a window or a file across the top of the screen must not open the island,
+        // and it must not pop straight back up the instant it has closed.
+        guard !settings.openOnClick, !open, NSEvent.pressedMouseButtons == 0 else { return }
+        guard Date().timeIntervalSince(lastClose) > 0.35 else { return }
+        scheduleHoverOpen()
+    }
+
+    /// How big the island is on screen right now (the window no longer resizes; it only learns this for hit-testing).
     private var panelSize: CGSize {
         CGSize(width: w * settings.islandScale, height: (h + lift) * settings.islandScale)
     }
@@ -433,8 +457,8 @@ struct IslandView: View {
             HStack(spacing: 10) {
                 cover(t, 44)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(t.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                    Text(t.artist).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    Text(t.title).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(t.artist).font(.system(size: 12)).foregroundStyle(.white.opacity(0.65)).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer()
                 eqView(t)
@@ -443,7 +467,7 @@ struct IslandView: View {
             ZStack {
                 controls(t, spacing: 30)
                 HStack {
-                    LikeButton(diary: tools.diary, track: t)
+                    LikeButton(diary: tools.diary, player: player, track: t)
                     Spacer()
                     Button { withAnimation(spring) { expanded = true } } label: {
                         Image(systemName: "laptopcomputer").font(.system(size: 14)).foregroundStyle(.white.opacity(0.75))
@@ -491,6 +515,14 @@ struct IslandView: View {
     }
 
     private func dashboard(_ t: Track) -> some View {
+        let avail: CGFloat = Self.dashWidth - ear * 2
+        return dashboardBody(t)
+            .frame(width: avail / Self.dashScale, height: Self.dashHeight / Self.dashScale)
+            .scaleEffect(Self.dashScale, anchor: .topLeading)
+            .frame(width: avail, height: Self.dashHeight, alignment: .topLeading)
+    }
+
+    private func dashboardBody(_ t: Track) -> some View {
         VStack(spacing: 4) {
             HStack(spacing: 8) {
                 tabPill("Now", "house.fill", 0)
@@ -510,13 +542,38 @@ struct IslandView: View {
                     railContent
                         .padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    railBar
                 }
-                .padding(.horizontal, 6).padding(.bottom, 10)
+                .padding(.horizontal, 11).padding(.bottom, 8)
+
+                // Rail buttons moved to the bottom, larger and easier to tap.
+                railBarBottom
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 6)
             } else {
                 gate(TrayPage(tray: tools.tray)).padding(.horizontal, 18).padding(.bottom, 12)
             }
         }
+    }
+
+    /// Rail icons laid out horizontally at the bottom of the dashboard so they are easy to tap.
+    private var railBarBottom: some View {
+        let items = railItems
+        return HStack(spacing: 10) {
+            ForEach(items) { item in
+                Button { withAnimation(spring) { rail = item } } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: item.icon).font(.system(size: 14, weight: .semibold))
+                        Text(item.title).font(.system(size: 8, weight: .medium))
+                    }
+                    .foregroundStyle(.white.opacity(activeRail == item ? 1 : 0.6))
+                    .frame(width: 52, height: 44)
+                    .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(activeRail == item ? 0.25 : 0.08)))
+                }
+                .buttonStyle(PressScale())
+                .help(item.title)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 
     private func musicColumn(_ t: Track) -> some View {
@@ -524,15 +581,15 @@ struct IslandView: View {
             HStack(spacing: 12) {
                 cover(t, 54)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(t.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                    Text(t.artist).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                    Text(t.title).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(t.artist).font(.system(size: 13)).foregroundStyle(.white.opacity(0.65)).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
                 eqView(t)
             }
             HStack(spacing: 22) {
                 controls(t, spacing: 24)
-                LikeButton(diary: tools.diary, track: t)
+                LikeButton(diary: tools.diary, player: player, track: t)
             }
             .padding(.leading, 66)
             progressRow(t)
@@ -585,30 +642,6 @@ struct IslandView: View {
     }
     private var activeRail: RailItem { railItems.contains(rail) ? rail : railItems[0] }
 
-    /// The icon column. It never scrolls: every icon shares the height, so none is cut off at the bottom.
-    private var railBar: some View {
-        let items = railItems
-        return GeometryReader { g in
-            let pitch: CGFloat = min(30, g.size.height / CGFloat(max(items.count, 1)))
-            let glyph: CGFloat = min(13, pitch * 0.52)
-            VStack(spacing: 0) {
-                ForEach(items) { item in
-                    Button { withAnimation(spring) { rail = item } } label: {
-                        Image(systemName: item.icon).font(.system(size: glyph, weight: .semibold))
-                            .foregroundStyle(.white.opacity(activeRail == item ? 1 : 0.6))
-                            .frame(width: 30, height: pitch - 2)
-                            .background(RoundedRectangle(cornerRadius: 7).fill(.white.opacity(activeRail == item ? 0.22 : 0)))
-                            .frame(width: 34, height: pitch)
-                    }
-                    .buttonStyle(PressScale())
-                    .help(item.title)
-                }
-            }
-            .frame(maxHeight: .infinity, alignment: .center)
-        }
-        .frame(width: 36)
-    }
-
     private var placeSuffix: String {
         guard let place = weather.place else { return "" }
         return "  ·  " + place
@@ -619,13 +652,13 @@ struct IslandView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 Image(systemName: weather.symbol).symbolRenderingMode(.multicolor).font(.system(size: 34))
-                Text(weather.now.map { "\(settings.temp($0))°" } ?? "–").font(.system(size: 30, weight: .bold)).foregroundStyle(.white)
+                Text(weather.now.map { "\(settings.temp($0))°" } ?? "–").font(.system(size: 30, weight: .bold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(weather.now == nil ? (weather.error ?? "Loading…") : weather.rainNote)
                         .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
                     if let hi = weather.high, let lo = weather.low {
                         Text("↑\(settings.temp(hi))°  ↓\(settings.temp(lo))°\(placeSuffix)")
-                            .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65)).lineLimit(1)
+                            .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65)).lineLimit(1).minimumScaleFactor(0.7)
                     }
                 }
             }
@@ -663,38 +696,58 @@ struct IslandView: View {
         .rotationEffect(.degrees(spin ? 360 : 0))
     }
 
-    /// Pop-ups live on the two sides of the notch: icon on the left, value on the right.
-    private func toastView(_ toast: Toast) -> some View {
-        HStack(spacing: 0) {
-            if let b = toast.battery { BatteryView(percent: b, charging: toast.charging) }
-            else if let lv = toast.level {
-                Image(systemName: toast.icon).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                    .symbolEffect(.bounce, value: lv)
+    static func isCompactToast(_ t: Toast) -> Bool { t.battery != nil || t.level != nil }
+
+    /// Pop-ups live on the two sides of the notch. Volume, brightness and charging use exactly the frame of the
+    /// closed music island: the icon sits where the record sits, the level bar (or percentage) where the equaliser sits.
+    @ViewBuilder private func toastView(_ toast: Toast) -> some View {
+        if Self.isCompactToast(toast) {
+            let inner: CGFloat = Self.closedHeight - 12
+            HStack(spacing: 0) {
+                Group {
+                    if let b = toast.battery {
+                        BatteryView(percent: b, charging: toast.charging).scaleEffect(0.62)
+                    } else {
+                        Image(systemName: toast.icon).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                            .symbolEffect(.bounce, value: toast.level ?? 0)
+                    }
+                }
+                .frame(width: Self.wing, height: inner, alignment: .center)
+                Spacer(minLength: 0)
+                Group {
+                    if let b = toast.battery {
+                        Text("\(b)").font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+                            .minimumScaleFactor(0.7).lineLimit(1).contentTransition(.numericText())
+                    } else if let lv = toast.level {
+                        HUDBar(level: lv, width: Self.wing - 10)
+                    }
+                }
+                .frame(width: Self.wing, height: inner, alignment: .center)
+                .clipped()
             }
-            else if toast.icon == "alarm.fill" { ShakeIcon(name: toast.icon) }
-            else { PopIcon(name: toast.icon) }
-            Spacer(minLength: 8)
-            if let b = toast.battery {
-                Text("\(b)%").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white).contentTransition(.numericText())
-            } else if let lv = toast.level {
-                HUDBar(level: lv)
-            } else {
+            .padding(.horizontal, 5)          // pulls both toast icons 5 pt in from the island's edges
+            .frame(height: Self.closedHeight)
+        } else {
+            HStack(spacing: 0) {
+                if toast.icon == "alarm.fill" { ShakeIcon(name: toast.icon) } else { PopIcon(name: toast.icon) }
+                Spacer(minLength: 8)
                 Text(toast.text).font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
+            .padding(.horizontal, 12)
+            .frame(height: Self.closedHeight)
         }
-        .padding(.horizontal, 12)
-        .frame(height: Self.closedHeight)
     }
 
     private func compact(_ t: Track) -> some View {
-        // Closed notch: the record turns in the left wing and the bars dance in the right wing. Both sit
-        // fully outside the camera housing (they used to run behind it, which is why they looked like dots).
-        // The heart now lives on the open card, under the progress bar.
+        // Closed notch: the record turns on the left and the bars on the right, both vertically centred
+        // and aligned with where the music controls sit in the open card. Both sit fully outside the
+        // camera housing. The heart now lives on the open card, under the progress bar.
         let inner: CGFloat = Self.closedHeight - 12                 // never taller than the notch band
         return HStack(spacing: 0) {
             MiniVinyl(url: t.artworkURL, size: min(18, inner), playing: t.isPlaying)
-                .frame(width: Self.wing, alignment: .center)
+                .frame(width: Self.wing, alignment: .leading)
+                .padding(.leading, 10)
             Spacer(minLength: 0)
             Group {
                 if settings.eqOn {
@@ -705,6 +758,7 @@ struct IslandView: View {
                 }
             }
             .frame(width: Self.wing, height: inner, alignment: .center)
+            .padding(.trailing, 10)
             .clipped()
         }
         .frame(height: Self.closedHeight)
