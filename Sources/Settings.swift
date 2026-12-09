@@ -43,6 +43,8 @@ final class SettingsStore: ObservableObject {
     // Equalizer, glass, lock screen, lyrics look
     @Published var eqOn: Bool           { didSet { put("eqOn", eqOn) } }
     @Published var eqBars: Int          { didSet { put("eqBars", eqBars) } }
+    @Published var eqStyle: Int         { didSet { put("eqStyle", eqStyle) } }              // 0 smooth bars, 1 pixel bars
+    @Published var catOn: Bool          { didSet { put("catOn", catOn) } }                  // pixel cat when nothing is playing
     @Published var eqColorMode: Int     { didSet { put("eqColorMode", eqColorMode) } }       // 0 white, 1 rainbow
     @Published var eqSensitivity: Double { didSet { put("eqSensitivity", eqSensitivity) } }
     @Published var glassMaterial: Int   { didSet { put("glassMaterial", glassMaterial) } }
@@ -131,7 +133,7 @@ final class SettingsStore: ObservableObject {
         glowThickness = Self.num("glowThickness", 6); glowBlur = Self.num("glowBlur", 12)
         
         glowBPM = Self.num("glowBPM", 100)
-        eqOn = Self.flag("eqOn", true); eqBars = Self.int("eqBars", 5); eqColorMode = Self.int("eqColorMode", 0)
+        eqOn = Self.flag("eqOn", true); eqBars = Self.int("eqBars", 5); eqStyle = Self.int("eqStyle", 0); catOn = Self.flag("catOn", true); eqColorMode = Self.int("eqColorMode", 0)
         eqSensitivity = Self.num("eqSensitivity", 1); glassMaterial = Self.int("glassMaterial", 0)
         glassTint = Self.num("glassTint", 0.3); glassLiquid = Self.flag("glassLiquid", true); glassFade = Self.flag("glassFade", true)
         keepOpen = Self.flag("keepOpen", false); hapticsOn = Self.flag("hapticsOn", true)

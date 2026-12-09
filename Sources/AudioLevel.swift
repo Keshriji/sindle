@@ -268,8 +268,40 @@ struct EqualizerBars: View {
     var maxHeight: CGFloat = 18
     var barWidth: CGFloat = 3
     var gap: CGFloat = 2
+    var pixel = false           // pixel bars: stacks of little squares instead of smooth capsules
 
     var body: some View {
+        if pixel { pixelBody } else { smoothBody }
+    }
+
+    private var pixelBody: some View {
+        let px: CGFloat = max(2.5, barWidth)
+        let step: CGFloat = px + 1
+        let rowsMax = max(2, Int((maxHeight + 1) / step))
+        return TimelineView(.periodic(from: .now, by: 1.0 / 20.0)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            let live = tl.date.timeIntervalSince(audio.lastSample) < 1.5
+            HStack(alignment: .bottom, spacing: 1.5) {
+                ForEach(0..<max(count, 1), id: \.self) { i in
+                    let raw: Double = barLevel(i, t, live) * (live ? max(0.3, min(gain, 3.0)) : 1)
+                    let v: Double = max(0.05, min(1, raw))
+                    let lit = max(1, min(rowsMax, Int((v * Double(rowsMax)).rounded(.up))))
+                    let colour: Color = rainbow ? Color(hue: Double(i) / Double(max(count, 1)), saturation: 0.8, brightness: 1) : .white
+                    VStack(spacing: 1) {
+                        ForEach(0..<rowsMax, id: \.self) { r in
+                            Rectangle()
+                                .fill(r >= rowsMax - lit ? colour : colour.opacity(0.0))
+                                .frame(width: px, height: px)
+                        }
+                    }
+                }
+            }
+            .frame(height: maxHeight, alignment: .bottom)
+            .clipped()
+        }
+    }
+
+    private var smoothBody: some View {
         let floorH: CGFloat = min(4, maxHeight)
         // 30 fps instead of the display's refresh rate: visually the same, a fraction of the work.
         TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in

@@ -25,7 +25,7 @@ enum SettingsWindow {
             let host = NSHostingController(rootView: SettingsView(player: player, preview: preview))
             host.sizingOptions = []
             let w = NSWindow(contentViewController: host)
-            w.styleMask = [.titled, .closable, .miniaturizable]
+            w.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
             w.isOpaque = false
@@ -39,6 +39,28 @@ enum SettingsWindow {
         }
         NSApp.activate(ignoringOtherApps: true)
         win?.makeKeyAndOrderFront(nil)
+        if let w = win { DispatchQueue.main.async { insetButtons(w) } }
+    }
+
+    private static var baseOrigins: [NSWindow.ButtonType: NSPoint] = [:]
+    private static var watching = false
+
+    /// The window is a rounded panel with a clear background, so the stock close / minimise buttons sat on the corner
+    /// and stuck out past the curve. They are moved in, to line up with the sidebar's margin.
+    private static func insetButtons(_ w: NSWindow) {
+        for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            guard let b = w.standardWindowButton(type) else { continue }
+            if baseOrigins[type] == nil { baseOrigins[type] = b.frame.origin }
+            if let o = baseOrigins[type] { b.setFrameOrigin(NSPoint(x: o.x + 10, y: o.y - 8)) }
+        }
+        w.standardWindowButton(.zoomButton)?.isHidden = true           // the window has a fixed size
+        guard !watching else { return }
+        watching = true
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didResizeNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: w, queue: .main) { _ in
+                DispatchQueue.main.async { insetButtons(w) }
+            }
+        }
     }
 }
 
@@ -105,6 +127,7 @@ struct SettingsView: View {
             }
         }
         .frame(width: 920, height: 640)
+        .ignoresSafeArea()
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         .environment(\.colorScheme, .dark)
@@ -489,6 +512,11 @@ struct SettingsView: View {
                 divider
                 toggleRow("Keep it open", "It will not close when you move away", $s.keepOpen)
             }
+            card("Music bars and pixel cat", footer: "The cat sits where the record sits, and sleeps when no music is open at all.") {
+                chipsRow("Bars style", ["Smooth", "Pixel"], $s.eqStyle)
+                divider
+                toggleRow("Pixel cat when nothing is playing", "A little cat sits in the island, swishes its tail and blinks", $s.catOn)
+            }
             card("Look") {
                 chipsRow("Background", ["Black", "Glass"], asInt($s.glassStyle))
                 if s.glassStyle {
@@ -791,6 +819,8 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             card("Equalizer", footer: "Moves with the real sound once macOS lets Spindle hear system audio. Until then the bars play a gentle demo pattern.") {
                 toggleRow("Show the equalizer in the island", nil, $s.eqOn)
+                divider
+                chipsRow("Style", ["Smooth", "Pixel"], $s.eqStyle)
                 divider
                 row("Bars") { Stepper("\(s.eqBars)", value: $s.eqBars, in: 3...8) }
                 divider

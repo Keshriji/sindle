@@ -29,7 +29,6 @@ enum WebSpec {
     static let tail: Double = 1.1              // the last word stays huge for this long
     static let outro: Double = 0.55            // and then the web fades for this long
     static let fadeIn: Double = 0.35
-    static let openTime: Double = 6.0          // the spider opens all its legs over this long, then keeps them open
     static let smallSize: CGFloat = 26
     static let bigSize: CGFloat = 42
     static let hugeSize: CGFloat = 114
@@ -310,21 +309,15 @@ final class WebStageModel {
         var cur: Int = -1
         for i in 0..<n where pos >= L.words[i].start { cur = i }
 
-        // The spider and the web belong to the whole song: they appear with the first line, stay between lines (the legs
-        // do not close and start again), and only fade a little after the last line. The words and threads come and go per line.
-        let firstLine: WebLine = lines[0]
-        let lastLine: WebLine = lines[lines.count - 1]
-        let presence: Double = clamp((pos - firstLine.origin) / 0.6) * (1 - clamp((pos - (lastLine.end + 3)) / 1.5))
-        let unfold: Double = clamp((pos - firstLine.origin) / WebSpec.openTime)
         let fadeIn: Double = clamp((pos - L.origin) / WebSpec.fadeIn)
         let fo: Double = clamp((pos - (L.end - WebSpec.outro)) / WebSpec.outro)
-        let a: Double = fadeIn * (1 - 0.85 * fo) * presence
+        let a: Double = fadeIn * (1 - 0.85 * fo)
         let s: CGFloat = min(size.width / 820, size.height / 760) * 0.95
 
         var c = ctx
         c.translateBy(x: size.width / 2 + 150 * s, y: size.height / 2 + 10 * s)
         c.scaleBy(x: s, y: s)
-        c.opacity = max(a, 0.5 * presence)
+        c.opacity = a
 
         // the web: rings sag a little towards the spider, spokes run in to the middle
         var rings = Path()
@@ -352,7 +345,6 @@ final class WebStageModel {
             let p: CGPoint = WebSpec.slots[k]
             c.fill(Path(ellipseIn: CGRect(x: p.x - 3, y: p.y - 3, width: 6, height: 6)), with: .color(WebSpec.cream.opacity(0.14)))
         }
-        c.opacity = a
         for i in 0..<n {
             let p: CGPoint = WebSpec.slots[L.slots[i]]
             let r: CGFloat = i <= cur ? 6 : 5
@@ -431,7 +423,8 @@ final class WebStageModel {
         sp.translateBy(x: 0, y: CGFloat(sin(clock * 1.7) * 4))
         let since: Double = cur >= 0 ? pos - L.words[cur].start : 9
         let wob: Double = cur >= 0 ? exp(-since * 9) * sin(since * 40) : 0
-        WebSpider.render(sp, progress: unfold, wob: wob + 0.4 * sin(clock * 1.3), alpha: presence)
+        let progress: Double = n > 1 ? Double(max(0, cur)) / Double(n - 1) : 0
+        WebSpider.render(sp, progress: progress, wob: wob, alpha: a)
     }
 }
 
@@ -532,7 +525,7 @@ enum WebGrain {
     }()
 }
 
-/// The Web style's background. On a Mac with Metal it is the shader in WebMetal.swift; the SwiftUI drawing below is the fallback.
+/// The album cover, softly blurred and drifting slowly, with six translucent washes of its own colours flowing over it.
 struct WebBackdrop: View {
     let url: URL?
     let audio: AudioLevel
@@ -543,18 +536,11 @@ struct WebBackdrop: View {
 
     var body: some View {
         GeometryReader { g in
-            if WebMetalView.isAvailable {
-                WebMetalView(image: hi.image, audio: audio)
-                    .frame(width: g.size.width, height: g.size.height)
-                    .clipped()
-            } else {
-                // no Metal on this Mac: the same look, drawn more simply
-                LockTimeline(every: 1.0 / 30.0) { tl in
-                    scene(g.size, tl.date.timeIntervalSinceReferenceDate * settings.webFlow)
-                }
-                .frame(width: g.size.width, height: g.size.height)
-                .clipped()
+            LockTimeline(every: 1.0 / 30.0) { tl in
+                scene(g.size, tl.date.timeIntervalSinceReferenceDate * settings.webFlow)
             }
+            .frame(width: g.size.width, height: g.size.height)
+            .clipped()
         }
         .task(id: url) { await hi.load(url) }
         .onChange(of: hi.image) { _, img in

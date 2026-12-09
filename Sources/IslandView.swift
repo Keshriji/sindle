@@ -51,11 +51,15 @@ struct IslandView: View {
     @State private var lastStep = Date.distantPast
     @State private var scrub: CGFloat?          // while the progress bar is being dragged: where it would land (0...1)
 
+    /// The pixel cat takes the record's place while nothing is playing (no track, or paused).
+    private var catShown: Bool { settings.catOn && !(player.track?.isPlaying ?? false) }
+
     private var w: CGFloat {
         if open { return expanded ? Self.dashWidth : compactWidth }
         let n = IslandPanel.notchWidth                    // wings sit either side of the camera housing
         // Pop-ups (volume, brightness, charging) stretch the closed island into both wings of the notch.
         if let t = status.toast { return n + (Self.isCompactToast(t) ? Self.wing * 2 : 230) }   // volume, brightness, charging: exactly the size of the record + bars island
+        if catShown { return n + Self.wing * 2 }
         return player.track == nil ? n : n + Self.wing * 2   // closed wings: the record on the left, the bars on the right
     }
     /// Closed, the island sits inside the notch's own band, so it has to be exactly as tall as the camera housing.
@@ -117,7 +121,7 @@ struct IslandView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
-                content.padding(.horizontal, open ? ear : (player.track != nil && status.toast == nil || status.toast.map(Self.isCompactToast) == true ? 0 : 12))
+                content.padding(.horizontal, open ? ear : ((player.track != nil || catShown) && status.toast == nil || status.toast.map(Self.isCompactToast) == true ? 0 : 12))
             }
             .frame(width: w, height: h)
             .clipShape(outline)
@@ -131,7 +135,7 @@ struct IslandView: View {
             }
             .offset(y: lift)
             .scaleEffect(settings.islandScale, anchor: .top)
-            .opacity(settings.hideWhenIdle && player.track == nil && status.toast == nil && !open ? 0.0 : 1.0)
+            .opacity(settings.hideWhenIdle && player.track == nil && !catShown && status.toast == nil && !open ? 0.0 : 1.0)
             .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
                 for p in providers {
                     _ = p.loadObject(ofClass: NSURL.self) { obj, _ in
@@ -329,6 +333,8 @@ struct IslandView: View {
             if expanded { dashboard(t) } else { compactCard(t) }
         } else if let toast = status.toast {
             toastView(toast)
+        } else if catShown {
+            catIsland
         } else if let t = player.track {
             compact(t)
         }
@@ -412,7 +418,7 @@ struct IslandView: View {
     private func eqView(_ t: Track) -> some View {
         Group {
             if settings.eqOn {
-                EqualizerBars(audio: audio, playing: t.isPlaying, count: settings.eqBars, rainbow: settings.eqColorMode == 1, gain: settings.eqSensitivity)
+                EqualizerBars(audio: audio, playing: t.isPlaying, count: settings.eqBars, rainbow: settings.eqColorMode == 1, gain: settings.eqSensitivity, pixel: settings.eqStyle == 1)
             }
         }
     }
@@ -744,6 +750,23 @@ struct IslandView: View {
         }
     }
 
+    /// Closed island while nothing plays: the cat sits where the record sits, and sleeps where the bars would be.
+    private var catIsland: some View {
+        let inner: CGFloat = Self.closedHeight - 12
+        let sleepy = player.track == nil
+        return HStack(spacing: 0) {
+            PixelCat(cell: 1.5, asleep: sleepy)
+                .frame(width: Self.wing, height: inner, alignment: .leading)
+                .padding(.leading, 5)
+            Spacer(minLength: 0)
+            Group { if sleepy { PixelZZ(cell: 1.2) } }
+                .frame(width: Self.wing, height: inner, alignment: .center)
+                .padding(.trailing, 10)
+                .clipped()
+        }
+        .frame(height: Self.closedHeight)
+    }
+
     private func compact(_ t: Track) -> some View {
         // Closed notch: the record turns on the left and the bars on the right, both vertically centred
         // and aligned with where the music controls sit in the open card. Both sit fully outside the
@@ -757,7 +780,7 @@ struct IslandView: View {
             Group {
                 if settings.eqOn {
                     EqualizerBars(audio: audio, playing: t.isPlaying, count: min(settings.eqBars, 4), rainbow: settings.eqColorMode == 1,
-                                  gain: settings.eqSensitivity, maxHeight: min(16, inner), barWidth: 2.5, gap: 2)
+                                  gain: settings.eqSensitivity, maxHeight: min(16, inner), barWidth: 2.5, gap: 2, pixel: settings.eqStyle == 1)
                 } else {
                     Image(systemName: "waveform").font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
                 }
