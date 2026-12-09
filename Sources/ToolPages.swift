@@ -4,8 +4,8 @@ import AppKit
 /// Everything the island's tool pages need: file tray, notes, tasks, alarm and counter.
 final class Tools {
     let tray = TrayStore(), notes = NotesStore(), tasks = TaskStore(), clock = ClockStore()
-    let typing = TypingStore(), diary = DiaryStore(), mini = MiniStore()
-    func start() { tray.start(); clock.start(); typing.start(); mini.start(); KeySoundEngine.shared.start() }
+    let typing = TypingStore(), diary = DiaryStore(), mini = MiniStore(), clip = ClipboardStore()
+    func start() { tray.start(); clip.start(); clock.start(); typing.start(); mini.start(); KeySoundEngine.shared.start() }
 }
 
 // MARK: Tray (drop files in, or copy files in Finder; drag them out again)

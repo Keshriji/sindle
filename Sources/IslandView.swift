@@ -4,13 +4,13 @@ import UniformTypeIdentifiers
 
 /// The icons down the right edge of the wide dashboard. Each one swaps what the right-hand column shows.
 enum RailItem: CaseIterable, Identifiable {
-    case weather, calendar, clock, tasks, notes, status, diary, typing, wallpapers, mini
+    case weather, calendar, clock, tasks, notes, clipboard, status, diary, typing, wallpapers, mini
     var id: Self { self }
     var key: String { String(describing: self) }
     var title: String {
         switch self {
         case .weather: return "Weather"; case .calendar: return "Calendar"; case .clock: return "Timer"
-        case .tasks: return "Tasks"; case .notes: return "Notes"; case .status: return "Headphones"
+        case .tasks: return "Tasks"; case .notes: return "Notes"; case .clipboard: return "Clipboard"; case .status: return "Headphones"
         case .diary: return "Listening diary"; case .typing: return "Typing speed"; case .wallpapers: return "Wallpapers"
         case .mini: return "Mini apps"
         }
@@ -18,7 +18,7 @@ enum RailItem: CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .weather: return "cloud.sun.fill"; case .calendar: return "calendar"; case .clock: return "timer"
-        case .tasks: return "checklist"; case .notes: return "note.text"; case .status: return "headphones"
+        case .tasks: return "checklist"; case .notes: return "note.text"; case .clipboard: return "doc.on.clipboard"; case .status: return "headphones"
         case .diary: return "chart.bar.fill"; case .typing: return "keyboard"; case .wallpapers: return "photo.on.rectangle"
         case .mini: return "square.grid.2x2"
         }
@@ -40,7 +40,7 @@ struct IslandView: View {
     @State private var spin = false
     @State private var coverBump = false
     @State private var expanded = false        // false: the compact card, true: the wide dashboard
-    @State private var cardPage = 0            // compact card pages: 0 music, 1 weather, 2 mirror
+    @State private var cardPage = 0            // compact card pages: 0 music, 1 weather, 2 mirror, 3 clipboard
     @State private var tab = 0                 // dashboard tabs: 0 Now, 1 Tray
     @State private var rail = RailItem.weather
     @State private var mirrorOn = false
@@ -319,7 +319,7 @@ struct IslandView: View {
             let n = max(0, min(all.count - 1, i + d))
             withAnimation(spring) { rail = all[n] }
         } else {
-            withAnimation(spring) { cardPage = max(0, min(2, cardPage + d)) }
+            withAnimation(spring) { cardPage = max(0, min(3, cardPage + d)) }
         }
     }
 
@@ -429,7 +429,7 @@ struct IslandView: View {
         VStack(spacing: 0) {
             HStack {
                 HStack(spacing: 5) {
-                    ForEach(0..<3, id: \.self) { i in
+                    ForEach(0..<4, id: \.self) { i in
                         Capsule().fill(.white.opacity(cardPage == i ? 0.95 : 0.35))
                             .frame(width: cardPage == i ? 18 : 6, height: 6)
                             .onTapGesture { withAnimation(spring) { cardPage = i } }
@@ -444,6 +444,7 @@ struct IslandView: View {
                 switch cardPage {
                 case 1:  weatherMini
                 case 2:  MirrorPage()
+                case 3:  ClipboardPage(clip: tools.clip, compact: true)
                 default: musicMini(t)
                 }
             }
@@ -535,10 +536,13 @@ struct IslandView: View {
 
             if tab == 0 {
                 HStack(spacing: 0) {
-                    musicColumn(t).frame(width: 218)
-                    columnDivider
-                    mirrorColumn.frame(width: 96)
-                    columnDivider
+                    // The music player and the mirror live on the first page only. Every other page gets the whole width.
+                    if activeRail == railItems[0] {
+                        musicColumn(t).frame(width: 218)
+                        columnDivider
+                        mirrorColumn.frame(width: 96)
+                        columnDivider
+                    }
                     railContent
                         .padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -558,15 +562,15 @@ struct IslandView: View {
     /// Rail icons laid out horizontally at the bottom of the dashboard so they are easy to tap.
     private var railBarBottom: some View {
         let items = railItems
-        return HStack(spacing: 10) {
+        return HStack(spacing: 6) {
             ForEach(items) { item in
                 Button { withAnimation(spring) { rail = item } } label: {
                     VStack(spacing: 4) {
                         Image(systemName: item.icon).font(.system(size: 14, weight: .semibold))
-                        Text(item.title).font(.system(size: 8, weight: .medium))
+                        Text(item.title).font(.system(size: 8, weight: .medium)).lineLimit(1).minimumScaleFactor(0.6)
                     }
                     .foregroundStyle(.white.opacity(activeRail == item ? 1 : 0.6))
-                    .frame(width: 52, height: 44)
+                    .frame(width: 46, height: 44)
                     .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(activeRail == item ? 0.25 : 0.08)))
                 }
                 .buttonStyle(PressScale())
@@ -627,6 +631,7 @@ struct IslandView: View {
         case .clock:      ClockPage(clock: tools.clock)
         case .tasks:      gate(TasksPage(tasks: tools.tasks))
         case .notes:      gate(NotesPage(notes: tools.notes))
+        case .clipboard:  ClipboardPage(clip: tools.clip)
         case .status:     statusPage
         case .diary:      gate(DiaryPage(diary: tools.diary))
         case .typing:     TypingPage(typing: tools.typing)

@@ -407,20 +407,53 @@ final class NowPlaying: ObservableObject {
         case "Music":
             commandQueue.async {
                 let v = loved ? "true" : "false"
+                // Each way is checked by reading the value back, because Music accepts some writes and ignores them
+                // (a streamed song that is not in the library). Last resort: the Song > Favorite menu item, which is what
+                // a click in Music does, and which also adds a streamed song to the library.
                 let src = """
                 tell application id "com.apple.Music"
+                    set want to \(v)
                     try
-                        set favorited of current track to \(v)
-                    on error
-                        set loved of current track to \(v)
+                        set favorited of current track to want
+                        if (favorited of current track) is want then return "ok"
+                    end try
+                    try
+                        set loved of current track to want
+                        if (loved of current track) is want then return "ok"
                     end try
                 end tell
+                tell application "System Events"
+                    tell process "Music"
+                        set songMenu to menu 1 of menu bar item "Song" of menu bar 1
+                        set names to name of every menu item of songMenu
+                        repeat with n in names
+                            set nm to n as text
+                            if my want_item(nm, \(v)) then
+                                click menu item nm of songMenu
+                                return "menu"
+                            end if
+                        end repeat
+                    end tell
+                end tell
+                error "Music has no Favorite action for this song"
+                on want_item(nm, wantLike)
+                    if wantLike then return (nm is "Favorite") or (nm is "Love")
+                    return (nm is "Unfavorite") or (nm is "Undo Favorite") or (nm is "Unlove") or (nm is "Undo Love")
+                end want_item
                 """
                 var err: NSDictionary?
                 _ = NSAppleScript(source: src)?.executeAndReturnError(&err)
                 self.noteOutcome(of: src, error: err)
-                if err != nil {
-                    DispatchQueue.main.async { self.onLikeIssue?("Couldn't like in Music") }
+                if let err {
+                    let code = err[NSAppleScript.errorNumber] as? Int ?? 0
+                    let msg: String
+                    if code == -1743 { msg = "Allow Automation for Music" }
+                    else if code == -25211 || code == -1719 { msg = "Allow Accessibility to like" }
+                    else { msg = "Couldn't like in Music" }
+                    DispatchQueue.main.async {
+                        if code == -25211 { _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) }
+                        self.onLikeIssue?(msg)
+                    }
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.poll() }
             }
