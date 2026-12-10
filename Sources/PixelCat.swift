@@ -320,6 +320,7 @@ struct PetView: View {
         case 2: PixelBear(kind: .panda, mode: mode, travel: travel)
         case 3: PixelBear(kind: .polar, mode: mode, travel: travel)
         case 4: PixelBearStack(mode: mode, travel: mode == .sleep ? 0 : travel + 4)
+        case 5: GokuPet(mode: mode)
         default: PixelCat(mode: mode, cell: 1.5, travel: travel)
         }
     }
@@ -392,6 +393,15 @@ struct PixelCatPeek: View {
             case .left, .right: o = CGPoint(x: (hw + pd) * (1 - v), y: 0)
             case .bottom:       o = CGPoint(x: 0, y: -hh + (hh + pd) * v)
             case .top:          o = CGPoint(x: 0, y: (hh + pd) * (1 - v))
+            }
+            if pet == 5 {                                // the artwork itself, not pixels
+                let t = Date().timeIntervalSinceReferenceDate
+                var art = c
+                if side == .right {                      // the whole window is mirrored for the right edge: flip the picture back
+                    art.translateBy(x: o.x + hw / 2, y: 0); art.scaleBy(x: -1, y: 1); art.translateBy(x: -(o.x + hw / 2), y: 0)
+                }
+                Aura.draw(art, image: GokuArt.wide, rect: CGRect(x: o.x, y: o.y, width: hw, height: hh), t: t, intensity: 1, circle: false)
+                return
             }
             let face = bear == nil ? Self.head : BearArt.head
             paint(c, face, cell: cell, dx: o.x, dy: o.y,

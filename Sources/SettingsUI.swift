@@ -518,7 +518,7 @@ struct SettingsView: View {
                 toggleRow("Pixel pet when nothing is playing", "Sleeps with no player open, walks when music stops, peeks every 10 s while it plays", $s.catOn)
                 if s.catOn {
                     divider
-                    chipsRow("Pet", ["Cat", "Brown bear", "Panda", "Polar bear", "All 3 bears"], $s.petChoice)
+                    chipsRow("Pet", ["Cat", "Brown bear", "Panda", "Polar bear", "All 3 bears", "Goku"], $s.petChoice)
                 }
             }
             card("Look") {

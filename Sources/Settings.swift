@@ -64,7 +64,7 @@ final class SettingsStore: ObservableObject {
     @Published var lockSoundsOn: Bool   { didSet { put("lockSoundsOn", lockSoundsOn) } }
     @Published var lockCardOnMist: Bool { didSet { put("lockCardOnMist", lockCardOnMist) } }   // card over the Mist style
     @Published var mistFog: Double      { didSet { put("mistFog", mistFog) } }                // how much fog the Mist style shows
-    @Published var mistCamera: Double   { didSet { put("mistCamera", mistCamera) } }              // how strongly the Mist camera follows the words
+    @Published var mistCamera: Double   { didSet { put("mistCameraV2", mistCamera) } }              // how strongly the Mist camera follows the words
     @Published var mistWeight: Double   { didSet { put("mistWeight", mistWeight) } }              // Mist word weight, AppKit scale (0.56 heavy, 0.62 black)
     @Published var lockCardOnLens: Bool { didSet { put("lockCardOnLens", lockCardOnLens) } }      // card over the Lens style
     @Published var lensFog: Double      { didSet { put("lensFog", lensFog) } }                    // how much fog the Lens style shows
@@ -142,7 +142,7 @@ final class SettingsStore: ObservableObject {
         lockTitleOn = Self.flag("lockTitleOn", true); lockNextLineOn = Self.flag("lockNextLineOn", true); constellationBehind = Self.flag("constellationBehind", false)
         lockControlsOn = Self.flag("lockControlsOn", true); lockSoundsOn = Self.flag("lockSoundsOn", true)
         lockCardOnMist = Self.flag("lockCardOnMist", false); mistFog = Self.num("mistFog", 0.5)
-        mistCamera = Self.num("mistCamera", 1.0); mistWeight = Self.num("mistWeight", 0.59)
+        mistCamera = Self.num("mistCameraV2", 0.5); mistWeight = Self.num("mistWeight", 0.59)
         lockCardOnLens = Self.flag("lockCardOnLens", false); lensFog = Self.num("lensFog", 0.7); lensWeight = Self.num("lensWeight", 0.6); lensShake = Self.num("lensShake", 1.0)
         lockCardOnWeb = Self.flag("lockCardOnWeb", false); webFlow = Self.num("webFlow", 1.0)
         lockGlass = Self.int("lockGlass", 0); lensBend = Self.num("lensBend", 0.5)

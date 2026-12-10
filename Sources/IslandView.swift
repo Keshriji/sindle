@@ -134,7 +134,7 @@ struct IslandView: View {
                 }
             }
             .overlay {
-                if catPeekOn { PixelCatPeek(cell: 1.5, floating: settings.floatingIsland, pet: settings.petChoice) }
+                if catPeekOn { PixelCatPeek(cell: settings.petChoice == 5 ? 2.4 : 1.5, floating: settings.floatingIsland, pet: settings.petChoice) }
             }
             .offset(y: lift)
             .scaleEffect(settings.islandScale, anchor: .top)
@@ -761,7 +761,7 @@ struct IslandView: View {
         return HStack(spacing: 0) {
             PetView(choice: settings.petChoice, mode: sleepy ? .sleep : .walk, travel: sleepy ? 0 : 5)
                 .frame(width: Self.wing, height: inner, alignment: .bottomLeading)
-                .padding(.leading, sleepy ? 8 : 3)            // asleep it sits 3 pt nearer the camera; walking it needs the room to roam
+                .padding(.leading, sleepy && settings.petChoice != 5 ? 8 : 3)            // asleep it sits 3 pt nearer the camera; walking it needs the room to roam
             Spacer(minLength: 0)
             Group { if sleepy { PixelZZ(cell: 1.2) } }
                 .frame(width: Self.wing, height: inner, alignment: .center)

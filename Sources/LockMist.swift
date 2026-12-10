@@ -17,28 +17,78 @@ import MetalKit
 // MARK: - the numbers
 
 enum MistSpec {
+    static let loop: Double = 19.6                // the fog schedule below repeats on this clock
     static let bigFont: CGFloat = 0.17            // big word height, as a share of the screen height
     static let smallScale: CGFloat = 0.34         // the next word, relative to the big one
     static let small2Scale: CGFloat = 0.27        // the one after
-    static let smallAlpha: Double = 0.55
-    static let small2Alpha: Double = 0.36
-    static let enterDur: Double = 0.30            // a word flies from far to full size in this long, ease-in-out
-    static let exitDur: Double = 0.10             // the old word passes under the camera in this long
-    static let enterShutter: Double = 0.05        // motion blur: how long the "shutter" stays open
-    static let exitShutter: Double = 0.09
+    static let smallAlpha: Double = 0.72
+    static let small2Alpha: Double = 0.50
+    // A new word waits `enterDelay` after the old one starts to leave, then flies down to full size in `enterDur`,
+    // along this measured curve: [share of the time, share of the way].
+    static let enterDelay: Double = 0.13
+    static let enterDur: Double = 0.35
+    static let enterShutter: Double = 0.022       // motion blur: how long the "shutter" stays open
+    static let enterCurve: [(Double, Double)] = [(0, 0), (0.06, 0.03), (0.14, 0.08), (0.23, 0.18), (0.34, 0.33), (0.45, 0.52),
+                                                 (0.57, 0.72), (0.66, 0.85), (0.77, 0.94), (0.86, 0.98), (0.94, 1), (1, 1)]
+    // The word in front is not still: it creeps closer, speeding up (the camera moves toward it).
+    static let holdPush: Double = 0.13
+    static let holdTime: Double = 1.0
+    static let holdCap: Double = 1.2
+    static let exitDur: Double = 0.10             // the old word keeps coming, gets huge and drops out of the bottom
     static let exitRot: Double = 6                // degrees
+    static let exitShutter: Double = 0.13
+    static let exitNear: CGFloat = 0.22           // how close the old word gets as it passes under the camera
+    static let exitDrop: CGFloat = 0.35           // how far (share of the height) it drops while passing under
+    static let exitSide: CGFloat = 0.15           // and how far to the side (share of its width)
+    // Where words wait: ABOVE their final spot, in the top band of the screen.
+    static let bigY: CGFloat = 0.06
+    static let smallY: CGFloat = 0.24
+    static let smallYv: CGFloat = 0.05
+    static let small2Y: CGFloat = 0.17
+    static let lateral: CGFloat = 0.40
+    static let lateral2: CGFloat = 0.20
+    // The camera.
     static let camFollow: CGFloat = 0.55          // the camera goes this share of the way to the front word
     static let camGlide: Double = 0.5             // seconds to glide to a new front word
     static let camRoll: CGFloat = 0.30            // radians of roll per screen width of camera offset
     static let push: Double = 0.035               // push-in when a word takes the front
     static let pushTime: Double = 0.45            // seconds for the push to ease back
-    static let zSmall: CGFloat = 2.94             // distance of the next word (1 = full size)
-    static let zSmall2: CGFloat = 3.7             // distance of the one after
-    static let exitNear: CGFloat = 0.22           // how close the old word gets as it passes the camera
-    static let exitDrop: CGFloat = 0.35           // how far (share of the height) it drops while passing under
-    static let exitSide: CGFloat = 0.15           // and how far to the side (share of its width)
+    // The cover slides slowly down, only while the long fog is not there.
+    static let driftPerSec: Double = 0.007
+    static let driftStart: Double = 5.5
+    static let driftEnd: Double = 12.5
+    static let driftRelease: Double = 14.2
+    static let driftPush: Double = 0.004
+    static let mistBase: Double = 0.16            // the always-present drifting mist
+    static let mistBreathe: Double = 0.08
+    static let focusSmooth: Double = 0.35         // the fog glow glides to each new word in about this long
     static let tracking: CGFloat = -0.04          // letter spacing in em: the reference letters almost touch
     static let shadowAlpha: Double = 0.35
+}
+
+/// The fog runs by itself on a schedule measured in the reference (it does not follow the music): an opening haze
+/// that clears by 5.2 s, then a long fog from 10.3 s that starts dark and turns bright, gone by 16.7 s. Repeats every 19.6 s.
+enum MistSchedule {
+    static func fog(_ t: Double) -> (fog: Double, veil: Double, bank: Double) {
+        let tt: Double = ((t.truncatingRemainder(dividingBy: MistSpec.loop)) + MistSpec.loop).truncatingRemainder(dividingBy: MistSpec.loop)
+        var a: Double = 0
+        if tt >= 0.75 {
+            if tt < 3.0 { a = mistSstep(0.75, 0.95, tt) } else if tt < 5.2 { a = exp(-(tt - 3.0) / 0.9) }
+        }
+        let b: Double = mistSstep(10.3, 11.8, tt) * (1 - mistSstep(16.3, 16.7, tt))
+        let bright: Double = mistSstep(12.0, 13.5, tt)
+        let veilB: Double = 0.24 + (0.55 - 0.24) * bright
+        let bankA: Double = a > 0.05 ? mistSstep(0.8, 2.2, tt) : 0
+        let bankB: Double = b > 0.05 ? 0.5 + 0.5 * bright : 0
+        return (max(a * 0.92, b * 0.97), b > a * 0.9 ? veilB : 0.62, max(bankA, bankB))
+    }
+
+    static func drift(_ t: Double) -> Double {
+        let tt: Double = ((t.truncatingRemainder(dividingBy: MistSpec.loop)) + MistSpec.loop).truncatingRemainder(dividingBy: MistSpec.loop)
+        let d: Double = MistSpec.driftPerSec * min(max(tt - MistSpec.driftStart, 0), MistSpec.driftEnd - MistSpec.driftStart)
+            + MistSpec.driftPush * mistSstep(9.5, 10.5, tt)
+        return tt < MistSpec.driftStart ? 0 : d * (1 - mistSstep(MistSpec.driftEnd, MistSpec.driftRelease, tt))
+    }
 }
 
 func mistSmooth(_ u: Double) -> Double {
@@ -164,6 +214,7 @@ struct MistSpot {
     let fs: CGFloat
     let width: CGFloat
     let icon: String?
+    let exitSign: CGFloat       // most old words leave to the right, some to the left
 }
 
 enum MistLayout {
@@ -177,44 +228,30 @@ enum MistLayout {
         min(max(v, lo), max(lo, hi))
     }
 
-    /// Directions (degrees) around the word in front where the next word may wait: 0 is right, 90 is down, -90 is up.
-    private static let angles: [Double] = [-150, -125, -90, -55, -30, 0, 28, 62, 90, 118, 152, 180]
-
     static func build(_ chunks: [AuraChunk], _ size: CGSize, weight: Double) -> [MistSpot] {
         var out: [MistSpot] = []
-        var prev = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+        let W: CGFloat = size.width
+        let H: CGFloat = size.height
         for (k, c) in chunks.enumerated() {
             let chars: CGFloat = CGFloat(max(c.text.count, 2))
-            let fs: CGFloat = min(size.height * MistSpec.bigFont, size.width * 0.6 / (chars * 0.6))
+            // 0.17 of the height; a word fills 82 to 95 percent of the width
+            let fs: CGFloat = min(H * MistSpec.bigFont, W * 0.92 / (chars * 0.6))
             let icon: String? = MistIcon.symbol(for: c.text)
             var width: CGFloat = MistFont.width(c.text, size: fs, weight: weight)
             if icon != nil { width += fs * 0.7 }
             let half: CGFloat = width / 2 + fs * 0.1
 
-            let spreadX: CGFloat = CGFloat(unit(k, 1) - 0.5) * 0.26
-            let spreadY: CGFloat = CGFloat(unit(k, 2) - 0.5) * 0.14
-            let bx: CGFloat = clamp(size.width * (0.5 + spreadX), size.width * 0.05 + half, size.width * 0.95 - half)
-            let by: CGFloat = size.height * (0.5 + spreadY)
-            let big = CGPoint(x: bx, y: by)
-
-            // The next word waits on a different side of the word in front each time.
-            let pick: Int = Int(unit(k, 3) * Double(angles.count)) % angles.count
-            let ang: Double = angles[pick] * Double.pi / 180
-            let dist: CGFloat = size.width * CGFloat(0.20 + 0.14 * unit(k, 4))
-            let sHalf: CGFloat = chars * fs * MistSpec.smallScale * 0.3
-            let sx: CGFloat = clamp(prev.x + CGFloat(cos(ang)) * dist, size.width * 0.07 + sHalf, size.width * 0.93 - sHalf)
-            let sy: CGFloat = clamp(prev.y + CGFloat(sin(ang)) * dist * 0.8, size.height * 0.13, size.height * 0.87)
-            let small = CGPoint(x: sx, y: sy)
-
-            // The one after waits a little further out.
-            let ang2: Double = ang + (unit(k, 8) - 0.5) * 1.6
-            let d2: CGFloat = size.width * CGFloat(0.05 + 0.06 * unit(k, 9))
-            let s2x: CGFloat = clamp(sx + CGFloat(cos(ang2)) * d2, size.width * 0.07 + sHalf, size.width * 0.93 - sHalf)
-            let s2y: CGFloat = clamp(sy + CGFloat(sin(ang2)) * d2 * 0.8, size.height * 0.11, size.height * 0.89)
-            let small2 = CGPoint(x: s2x, y: s2y)
-
-            out.append(MistSpot(big: big, small: small, small2: small2, fs: fs, width: width, icon: icon))
-            prev = big
+            let big = CGPoint(x: clamp(W * (0.5 + CGFloat(unit(k, 1) - 0.5) * 0.26), W * 0.05 + half, W * 0.95 - half),
+                              y: H * (0.5 + CGFloat(unit(k, 2) - 0.5) * MistSpec.bigY))
+            // The next word waits high up, roughly above where it will end up, small and dim: it drops toward you.
+            let sHalf: CGFloat = width * MistSpec.smallScale / 2
+            let small = CGPoint(x: clamp(big.x + CGFloat(unit(k, 3) - 0.5) * MistSpec.lateral * W, W * 0.06 + sHalf, W * 0.94 - sHalf),
+                                y: H * (MistSpec.smallY + CGFloat(unit(k, 4) - 0.5) * MistSpec.smallYv))
+            let s2h: CGFloat = width * MistSpec.small2Scale / 2
+            let small2 = CGPoint(x: clamp(small.x + CGFloat(unit(k, 8) - 0.5) * MistSpec.lateral2 * W, W * 0.06 + s2h, W * 0.94 - s2h),
+                                 y: H * (MistSpec.small2Y + CGFloat(unit(k, 9) - 0.5) * MistSpec.smallYv))
+            out.append(MistSpot(big: big, small: small, small2: small2, fs: fs, width: width, icon: icon,
+                                exitSign: unit(k, 6) < 0.7 ? 1 : -1))
         }
         return out
     }
@@ -293,7 +330,7 @@ final class MistTimeline {
         if k0 + 1 <= c {
             for k in (k0 + 1)...c {
                 let tt: Double = k == c ? t : times[k + 1]
-                let u: CGFloat = CGFloat(mistSmooth((tt - times[k]) / MistSpec.camGlide))
+                let u: CGFloat = CGFloat(mistSmooth((tt - times[k] - MistSpec.enterDelay) / MistSpec.camGlide))
                 let tg: CGPoint = target(k)
                 cam = CGPoint(x: cam.x + (tg.x - cam.x) * u, y: cam.y + (tg.y - cam.y) * u)
             }
@@ -301,32 +338,53 @@ final class MistTimeline {
         return CGPoint(x: cam.x * strength, y: cam.y * strength)
     }
 
-    /// A small push-in each time a word takes the front, easing back after.
+    /// A small push-in each time a word starts to fly in, easing back after.
     func pushAt(_ t: Double, _ strength: CGFloat) -> Double {
         let c: Int = curIndex(t)
         if c < 0 { return 0 }
-        let age: Double = t - times[c]
-        return Double(strength) * MistSpec.push * exp(-age / MistSpec.pushTime) * min(1.0, age / 0.06)
+        let a: Double = max(t - times[c] - MistSpec.enterDelay, 0)
+        return Double(strength) * MistSpec.push * exp(-a / MistSpec.pushTime) * min(1.0, a / 0.06)
     }
 
-    /// Where the "front of the list" is: it moves one word along at each word's start, ease-in-out.
-    /// A word k is then k - p words away from the front: 0 is in front, 1 the next, 2 the one after.
+    /// The measured fly-in curve: share of the time -> share of the way.
+    private func curve(_ u: Double) -> Double {
+        if u <= 0 { return 0 }
+        if u >= 1 { return 1 }
+        let c = MistSpec.enterCurve
+        for i in 1..<c.count where u <= c[i].0 {
+            let a = c[i - 1], b = c[i]
+            return a.1 + (b.1 - a.1) * (u - a.0) / (b.0 - a.0)
+        }
+        return 1
+    }
+
+    /// The word in front is not still: it grows about 13 percent over its first second, speeding up.
+    private func holdScale(_ tau: Double) -> CGFloat {
+        let x: Double = min(max(tau, 0), MistSpec.holdCap) / MistSpec.holdTime
+        return CGFloat(1 + MistSpec.holdPush * x * x)
+    }
+
+    private func landed(_ k: Int) -> Double { times[k] + MistSpec.enterDelay + MistSpec.enterDur }
+
+    /// Where the "front of the list" is: it moves one word along at each word's start (after the old word has begun to
+    /// leave), along the measured curve. A word k is then r = k - p words away: 0 in front, 1 the next, 2 the one after.
     private func front(_ t: Double) -> (c: Int, p: Double) {
         let c: Int = curIndex(t)
         if c < 0 { return (c, -1) }
-        return (c, Double(c - 1) + mistSmooth((t - times[c]) / MistSpec.enterDur))
+        return (c, Double(c - 1) + curve((t - times[c] - MistSpec.enterDelay) / MistSpec.enterDur))
     }
 
-    /// A world point (pixels at distance 1) seen through the moving, pushing, rolling camera.
-    private func project(_ X: CGFloat, _ Y: CGFloat, _ Z: CGFloat, _ t: Double, _ strength: CGFloat) -> (x: CGFloat, y: CGFloat, rollDeg: Double, g: CGFloat) {
+    /// A point on screen as seen through the moving camera: nearer things (bigger s) follow the camera more, then a
+    /// push-in and a small roll.
+    private func place(_ x: CGFloat, _ y: CGFloat, _ s: CGFloat, _ t: Double, _ strength: CGFloat) -> (x: CGFloat, y: CGFloat, rollDeg: Double, g: CGFloat) {
         let cam: CGPoint = camAt(t, strength)
         let g: CGFloat = 1 + CGFloat(pushAt(t, strength))
         let roll: CGFloat = -cam.x / max(size.width, 1) * MistSpec.camRoll
-        let sx: CGFloat = (X - cam.x) / Z * g
-        let sy: CGFloat = (Y - cam.y) / Z * g
+        let dx: CGFloat = (x - cx - cam.x * s) * g
+        let dy: CGFloat = (y - cy - cam.y * s) * g
         let cr: CGFloat = cos(roll)
         let sr: CGFloat = sin(roll)
-        return (cx + sx * cr - sy * sr, cy + sx * sr + sy * cr, Double(roll) * 180 / Double.pi, g)
+        return (cx + dx * cr - dy * sr, cy + dx * sr + dy * cr, Double(roll) * 180 / Double.pi, g)
     }
 
     func pose(_ k: Int, _ t: Double, _ strength: CGFloat) -> MistPose? {
@@ -334,31 +392,27 @@ final class MistTimeline {
         let sp: MistSpot = spots[k]
         let f = front(t)
         let c: Int = f.c
-        let zs: CGFloat = MistSpec.zSmall
-        let zs2: CGFloat = MistSpec.zSmall2
-        let xb: CGFloat = sp.big.x - cx
-        let yb: CGFloat = sp.big.y - cy
-        let xs: CGFloat = (sp.small.x - cx) * zs
-        let ys: CGFloat = (sp.small.y - cy) * zs
-        let x2: CGFloat = (sp.small2.x - cx) * zs2
-        let y2: CGFloat = (sp.small2.y - cy) * zs2
-        var X: CGFloat
-        var Y: CGFloat
-        var Z: CGFloat
+        var x: CGFloat
+        var y: CGFloat
+        var s: CGFloat
         var a: Double = 1
         var rot: Double = 0
         var moving: Bool = false
         var pale: Bool = false
         if c >= 1 && k == c - 1 {
-            // The old word keeps coming, gets huge and passes under the camera.
+            // The old word keeps coming toward the camera, gets huge and passes UNDER it.
             let u: Double = (t - times[c]) / MistSpec.exitDur
             if u >= 1 { return nil }
             let e: CGFloat = CGFloat(u * u)
-            X = xb + MistSpec.exitSide * sp.width * e
-            Y = yb + MistSpec.exitDrop * size.height * e
-            Z = 1 - (1 - MistSpec.exitNear) * e
-            a = 1 - mistSstep(0.6, 1, u)
-            rot = MistSpec.exitRot * u
+            let s0: CGFloat = holdScale(times[c] - landed(k))
+            let Z: CGFloat = 1 - (1 - MistSpec.exitNear) * e
+            let wx: CGFloat = (sp.big.x - cx) + MistSpec.exitSide * sp.exitSign * sp.width * e
+            let wy: CGFloat = (sp.big.y - cy) + MistSpec.exitDrop * size.height * e
+            x = cx + wx * s0 / Z
+            y = cy + wy * s0 / Z
+            s = s0 / Z
+            a = 1 - mistSstep(0.75, 1, u)
+            rot = MistSpec.exitRot * u * Double(sp.exitSign)
             moving = true
         } else if k <= c - 2 {
             return nil
@@ -366,27 +420,28 @@ final class MistTimeline {
             let rank: Double = Double(k) - f.p
             if rank > 2.3 { return nil }
             if rank >= 1 {
-                // Far away behind: glides from "the one after" to "the next" as the front moves on.
+                // Waiting high up and small: the next word, then the one after.
                 let q: CGFloat = CGFloat(min(rank - 1, 1))
-                X = xs + (x2 - xs) * q
-                Y = ys + (y2 - ys) * q
-                Z = zs + (zs2 - zs) * q
+                x = sp.small.x + (sp.small2.x - sp.small.x) * q
+                y = sp.small.y + (sp.small2.y - sp.small.y) * q
+                s = MistSpec.smallScale + (MistSpec.small2Scale - MistSpec.smallScale) * q
                 a = MistSpec.smallAlpha + (MistSpec.small2Alpha - MistSpec.smallAlpha) * Double(q)
                 if rank > 2 { a *= max(0.0, (2.3 - rank) / 0.3) }
                 pale = true
             } else {
-                // Flies toward the camera from where it waited, whichever side that was.
-                let q: CGFloat = CGFloat(max(rank, 0))
-                X = xb + (xs - xb) * q
-                Y = yb + (ys - yb) * q
-                Z = 1 + (zs - 1) * q
-                a = MistSpec.smallAlpha + (1 - MistSpec.smallAlpha) * min(1.0, (1 - Double(q)) * 1.6)
-                moving = q > 0.001 && c >= 0 && (t - times[c]) < MistSpec.enterDur
+                // Flies down toward you from where it waited, growing to full size.
+                let p: CGFloat = CGFloat(1 - max(rank, 0))
+                x = sp.small.x + (sp.big.x - sp.small.x) * p
+                y = sp.small.y + (sp.big.y - sp.small.y) * p
+                s = MistSpec.smallScale + (1 - MistSpec.smallScale) * p
+                a = MistSpec.smallAlpha + (1 - MistSpec.smallAlpha) * min(1.0, Double(p) * 1.6)
+                if p >= 1 { s *= holdScale(t - landed(k)) }     // and then keeps creeping closer, until it is the old word
+                moving = p > 0.001 && p < 1
                 pale = rank >= 0.5
             }
         }
-        let pr = project(X, Y, Z, t, strength)
-        return MistPose(x: pr.x, y: pr.y, s: pr.g / Z, a: a, r: rot + pr.rollDeg, moving: moving, pale: pale)
+        let pr = place(x, y, s, t, strength)
+        return MistPose(x: pr.x, y: pr.y, s: s * pr.g, a: a, r: rot + pr.rollDeg, moving: moving, pale: pale)
     }
 
     /// Where the fog glow sits (0...1, y up): around the front word, gliding to the next one.
@@ -395,7 +450,7 @@ final class MistTimeline {
         let c: Int = max(curIndex(t), 0)
         let a: MistSpot = spots[max(c - 1, 0)]
         let b: MistSpot = spots[min(c, spots.count - 1)]
-        let u: CGFloat = CGFloat(mistSstep(0, 0.35, t - times[min(c, times.count - 1)]))
+        let u: CGFloat = CGFloat(mistSstep(0, MistSpec.focusSmooth, t - times[min(c, times.count - 1)]))
         let x: CGFloat = (a.big.x + (b.big.x - a.big.x) * u) / max(size.width, 1)
         let y: CGFloat = (a.big.y + (b.big.y - a.big.y) * u) / max(size.height, 1)
         return CGPoint(x: x, y: 1 - y)
@@ -451,7 +506,7 @@ final class MistStageModel {
 
         // Moving: the word is drawn at many instants inside the shutter time and the copies add up, so it smears
         // along its own path. One sample is the word itself; they are not separate "ghost" copies.
-        let samples: Int = 14
+        let samples: Int = 18
         let exiting: Bool = tl.curIndex(pos) >= 1 && k == tl.curIndex(pos) - 1
         let shutter: Double = exiting ? MistSpec.exitShutter : MistSpec.enterShutter
         for i in 0..<samples {
@@ -501,35 +556,10 @@ struct MistStage: View {
 
 // MARK: - the fog
 
-/// Turns the music into "how much fog": none while it is steady, full during a sustained build-up.
-/// It compares how loud the music is now (about 1 second of memory) with the last several seconds.
-/// To make fog rarer raise `quiet`; to make it come in more gently raise `span`.
-final class MistFog {
-    private var fast: Double = 0
-    private var slow: Double = 0
-    private var primed = false
-    private let quiet: Double = 1.08
-    private let span: Double = 0.4
-
-    func step(energy: Double) -> Double {
-        if !primed {
-            fast = energy
-            slow = energy
-            primed = true
-        }
-        fast = fast * 0.955 + energy * 0.045
-        slow = slow * 0.995 + energy * 0.005
-        let ratio: Double = fast / max(slow, 0.05)
-        return min(1.0, max(0.0, (ratio - quiet) / span))
-    }
-}
-
 /// Everything the background needs each frame, worked out from the music and the word timeline.
 final class MistBackdropModel {
     let born = Date()
-    private let fog = MistFog()
     private let head = MistPlayhead()
-    private var veil: Double = 0.62
     private var timeline: MistTimeline?
     private var track: Track?
     private var audio: AudioLevel?
@@ -547,40 +577,19 @@ final class MistBackdropModel {
     }
 
     /// 16 floats in the order the shader's MistU struct expects.
+    /// The fog does NOT follow the music: it runs on `MistSchedule`, counted from when the screen opened.
     func uniforms(res: CGSize, aspect: Float) -> [Float] {
         let now = Date()
         let since: Double = now.timeIntervalSince(born)
         let t: Double = since.truncatingRemainder(dividingBy: 3600)
         let pos: Double = head.filtered(lockLivePos(track, now))
-        var live = false
-        var level: Double = 0
-        var raw: Double = 0.5 + 0.5 * sin(t * 0.7)
-        if let a = audio, now.timeIntervalSince(a.lastSample) < 1.5 {
-            live = true
-            level = a.level
-            raw = max(a.level, a.bands.first ?? 0)
-        }
-        let music: Double = fog.step(energy: raw)
 
-        // The opening haze: wipes in, holds, then drains. It also hides the switch from the cover view.
-        var intro: Double = 0
-        if since >= 0.2 {
-            if since < 0.4 {
-                intro = mistSstep(0.2, 0.4, since)
-            } else if since < 2.4 {
-                intro = 1
-            } else {
-                intro = exp(-(since - 2.4) / 0.9)
-            }
-        }
-        let fogScale: Double = min(1.5, amount * 2)
-        let fogVal: Double = min(1.0, max(intro * 0.92, music * 0.97) * fogScale)
-        let veilTarget: Double = (music > 0.05 && music > intro * 0.9) ? 0.24 : 0.62
-        veil += (veilTarget - veil) * 0.1
-        let bank: Double = intro > 0.05 ? mistSstep(0.3, 1.7, since) : (music > 0.05 ? 0.5 : 0)
-        let breath: Double = sin(t * 2 * Double.pi * 0.22) * 0.5 + (live ? level - 0.3 : 0)
-        let mistAmount: Double = min(1.0, (0.16 + 0.08 * sin(t * 2 * Double.pi * 0.2) + (live ? level * 0.4 : 0)) * min(1.5, fogScale))
-        let drift: Double = 0.03 * (0.5 - 0.5 * cos(2 * Double.pi * since / 12)) * Double(min(1, camera))
+        let f = MistSchedule.fog(since)
+        let fogScale: Double = min(1.5, amount * 2)                  // the "Fog" slider: 0.5 is the reference amount
+        let fogVal: Double = min(1.0, f.fog * fogScale)
+        let breath: Double = sin(t * 2 * Double.pi * 0.22) * 0.5
+        let mistAmount: Double = min(1.0, (MistSpec.mistBase + MistSpec.mistBreathe * sin(t * 2 * Double.pi * 0.2)) * min(1.5, fogScale))
+        let drift: Double = MistSchedule.drift(since)
 
         var focus = CGPoint(x: 0.5, y: 0.5)
         var cam = CGPoint.zero
@@ -593,7 +602,7 @@ final class MistBackdropModel {
             roll = Double(-cam.x / max(tl.size.width, 1) * MistSpec.camRoll)
             cam = CGPoint(x: cam.x / max(tl.size.width, 1), y: cam.y / max(tl.size.height, 1))
         }
-        return [Float(res.width), Float(res.height), aspect, Float(t), Float(fogVal), Float(veil), Float(bank), Float(breath),
+        return [Float(res.width), Float(res.height), aspect, Float(t), Float(fogVal), Float(f.veil), Float(f.bank), Float(breath),
                 Float(drift), Float(roll), Float(mistAmount), Float(push), Float(focus.x), Float(focus.y), Float(cam.x), Float(cam.y)]
     }
 }
