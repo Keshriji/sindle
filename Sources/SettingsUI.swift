@@ -519,6 +519,10 @@ struct SettingsView: View {
                 if s.catOn {
                     divider
                     chipsRow("Pet", ["Cat", "Brown bear", "Panda", "Polar bear", "All 3 bears", "Goku"], $s.petChoice)
+                    if s.petChoice == 5 {
+                        divider
+                        toggleRow("Goku warms up when the music stops", "Bouncing on his toes, stretching and throwing jabs while nothing plays. While music plays he throws a ball of sunlight from the side every 10 s.", $s.gokuWarmup)
+                    }
                 }
             }
             card("Look") {
