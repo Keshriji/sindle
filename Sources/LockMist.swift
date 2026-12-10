@@ -790,25 +790,23 @@ final class MistRenderer: NSObject, MTKViewDelegate {
         guard let device, let img else { return }
         if let cur = currentImage, cur === img { return }
         currentImage = img
-        // Some NSImages (e.g. ones produced via lockFocus) do not expose a CGImage directly;
-        // draw into a bitmap context so the cover texture is never silently missing.
-        let cg: CGImage? = img.cgImage(forProposedRect: nil, context: nil, hints: nil) ?? {
-            let size = img.size
-            guard size.width > 0, size.height > 0 else { return nil }
-            let w = Int(size.width.rounded())
-            let h = Int(size.height.rounded())
-            guard w > 0, h > 0,
-                  let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
-                                      bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-            img.draw(in: NSRect(x: 0, y: 0, width: size.width, height: size.height),
-                     from: .zero, operation: .copy, fraction: 1.0)
-            NSGraphicsContext.restoreGraphicsState()
-            return ctx.makeImage()
-        }()
-        guard let cg else { return }
+        // NSImage.cgImage can return a CGImage that Metal's texture loader cannot decode
+        // ("Image decoding failed"), e.g. for covers produced via lockFocus. Draw the image
+        // into a plain 8-bit RGBA bitmap context so the texture always loads.
+        let baseCG = img.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        let scale: CGFloat = baseCG.map { CGFloat($0.width) / max(img.size.width, 1) } ?? 1.0
+        let w: Int = Int((img.size.width * scale).rounded())
+        let h: Int = Int((img.size.height * scale).rounded())
+        guard w > 0, h > 0 else { return }
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                                  bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        img.draw(in: NSRect(x: 0, y: 0, width: CGFloat(w), height: CGFloat(h)),
+                 from: .zero, operation: .copy, fraction: 1.0)
+        NSGraphicsContext.restoreGraphicsState()
+        guard let cg = ctx.makeImage() else { return }
         let loader = MTKTextureLoader(device: device)
         let options: [MTKTextureLoader.Option: Any] = [
             .generateMipmaps: true,
