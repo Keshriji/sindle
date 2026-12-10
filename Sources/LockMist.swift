@@ -724,8 +724,9 @@ fragment float4 mist_fragment(VOut in [[stage_in]], constant MistU& u [[buffer(0
     float2 warp = (w - 0.5) * 0.07 * thick;
 
     float mipBias = 2.0 + 1.2 * (0.5 + 0.5 * sin(u.time * 1.3)) + u.breath;
-    float3 sharp = tex.sample(smp, cuv).rgb;
-    float3 soft = tex.sample(smp, cuv + warp, bias(mipBias)).rgb;
+    // The album cover is intentionally not shown in the Mist effect: only fog over black.
+    float3 sharp = float3(0.0);
+    float3 soft = float3(0.0);
     float l = dot(soft, float3(0.299, 0.587, 0.114));
     soft = mix(float3(l), soft, 0.85);
     float3 veil = float3(u.veil) + 0.20 * lobe * u.fog;
