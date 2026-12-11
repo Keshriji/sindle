@@ -175,7 +175,16 @@ enum FluidPaletteExtractor {
 
         func binColour(_ b: Int) -> SIMD3<Double>? { wbin[b] > 0 ? sbin[b] / wbin[b] : nil }
         func hueDistance(_ a: Int, _ b: Int) -> Int { let d: Int = abs(a - b) % bins; return min(d, bins - d) }
-        let smooth: [Double] = (0..<bins).map { wbin[$0] + 0.5 * (wbin[($0 + bins - 1) % bins] + wbin[($0 + 1) % bins]) }
+        // Split into steps: the one-line map took too long for the type checker to solve.
+        var smooth: [Double] = []
+        smooth.reserveCapacity(bins)
+        for b in 0..<bins {
+            let prev: Int = (b + bins - 1) % bins
+            let next: Int = (b + 1) % bins
+            let neighbours: Double = wbin[prev] + wbin[next]
+            let value: Double = wbin[b] + 0.5 * neighbours
+            smooth.append(value)
+        }
 
         var dom: SIMD3<Double>
         var sec: SIMD3<Double>
