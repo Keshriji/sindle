@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import MetalKit
+import ImageIO
 
 // Mist: lock-screen lyric style 5. A port of the reference test page (mist-test.html), which holds the same numbers
 // and the same maths. It shares no code with Big Words, so Big Words stays as it was.
@@ -152,14 +153,27 @@ final class HiResCover: ObservableObject {
         if already { return }
         let better: URL = Self.upgraded(url)
         var data: Data? = nil
-        if let got = try? await URLSession.shared.data(from: better) { data = got.0 }
-        if data == nil, better != url, let got = try? await URLSession.shared.data(from: url) { data = got.0 }
-        guard let bytes = data, let img = NSImage(data: bytes) else { return }
+        if url.isFileURL {
+            data = try? Data(contentsOf: url)                      // Apple Music covers are saved to a local file
+        } else {
+            if let got = try? await URLSession.shared.data(from: better) { data = got.0 }
+            if data == nil, better != url, let got = try? await URLSession.shared.data(from: url) { data = got.0 }
+        }
+        guard let bytes = data, let img = NSImage(data: bytes) ?? Self.decode(bytes) else {
+            print("Mist: the cover could not be loaded from \(url)")
+            return
+        }
         let out: NSImage = Self.limit(img, side: 1400)
         await MainActor.run {
             self.loaded = url
             self.image = out
         }
+    }
+
+    /// A second way to decode, for formats NSImage will not open.
+    private static func decode(_ data: Data) -> NSImage? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, nil), let cg = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return nil }
+        return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
     }
 
     /// Apple's artwork links carry their size in the name ("100x100bb.jpg"); ask for the big one.
@@ -786,6 +800,7 @@ final class MistRenderer: NSObject, MTKViewDelegate {
     }
 
     /// Hands the renderer a new cover. It becomes a texture with a mip chain, which the shader uses for the soft copy.
+    /// MTKTextureLoader is tried first; if it refuses (it fails silently on some images), the pixels are uploaded by hand.
     func setImage(_ img: NSImage?) {
         guard let device, let img else { return }
         if let cur = currentImage, cur === img { return }
@@ -797,7 +812,10 @@ final class MistRenderer: NSObject, MTKViewDelegate {
         let scale: CGFloat = baseCG.map { CGFloat($0.width) / max(img.size.width, 1) } ?? 1.0
         let w: Int = Int((img.size.width * scale).rounded())
         let h: Int = Int((img.size.height * scale).rounded())
-        guard w > 0, h > 0 else { return }
+        guard w > 0, h > 0 else {
+            print("Mist: the cover has no bitmap")
+            return
+        }
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
                                   bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
@@ -806,17 +824,55 @@ final class MistRenderer: NSObject, MTKViewDelegate {
         img.draw(in: NSRect(x: 0, y: 0, width: CGFloat(w), height: CGFloat(h)),
                  from: .zero, operation: .copy, fraction: 1.0)
         NSGraphicsContext.restoreGraphicsState()
-        guard let cg = ctx.makeImage() else { return }
+        guard let cg = ctx.makeImage() else {
+            print("Mist: the cover has no bitmap")
+            return
+        }
         let loader = MTKTextureLoader(device: device)
         let options: [MTKTextureLoader.Option: Any] = [
             .generateMipmaps: true,
             .SRGB: false,
             .textureUsage: NSNumber(value: MTLTextureUsage.shaderRead.rawValue)
         ]
-        if let tex = try? loader.newTexture(cgImage: cg, options: options) {
+        do {
+            let tex = try loader.newTexture(cgImage: cg, options: options)
+            texture = tex
+            aspect = Float(tex.width) / Float(max(tex.height, 1))
+            return
+        } catch {
+            print("Mist: texture loader failed (\(error)); uploading by hand")
+        }
+        if let tex = manualTexture(cg, device) {
             texture = tex
             aspect = Float(tex.width) / Float(max(tex.height, 1))
         }
+    }
+
+    private func manualTexture(_ cg: CGImage, _ device: MTLDevice) -> MTLTexture? {
+        let w: Int = cg.width
+        let h: Int = cg.height
+        guard w > 0, h > 0, let queue else { return nil }
+        var bytes = [UInt8](repeating: 0, count: w * h * 4)
+        let info: UInt32 = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+        let drew: Bool = bytes.withUnsafeMutableBytes { raw -> Bool in
+            guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info) else { return false }
+            ctx.interpolationQuality = .high
+            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard drew else { return nil }
+        let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: w, height: h, mipmapped: true)
+        td.usage = [.shaderRead]
+        guard let tex = device.makeTexture(descriptor: td) else { return nil }
+        tex.replace(region: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0, withBytes: bytes, bytesPerRow: w * 4)
+        if let cb = queue.makeCommandBuffer(), let blit = cb.makeBlitCommandEncoder() {
+            blit.generateMipmaps(for: tex)
+            blit.endEncoding()
+            cb.commit()
+            cb.waitUntilCompleted()
+        }
+        return tex
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}

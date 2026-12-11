@@ -88,9 +88,9 @@ enum Aura {
     }
 }
 
-// MARK: - Standing, warming up, throwing
+// MARK: - Standing, warming up, attacking
 
-/// How the figure is moved this instant, about its feet.
+/// How the still figure is moved this instant, about its feet.
 struct GokuMotion {
     var dx: CGFloat = 0
     var dy: CGFloat = 0
@@ -108,47 +108,10 @@ enum GokuPose {
         m.rot = sin(t * 0.9) * 0.8
         return m
     }
-
-    /// Warming up before a fight, in a 12 second loop: bouncing on the toes, leaning into long side stretches,
-    /// a few quick shadow-boxing jabs, then a breather. The whole figure moves (the picture is a single still), so the
-    /// "arms" are suggested by lean, lunge and the aura flaring on each jab.
-    static func warmUp(_ t: Double) -> GokuMotion {
-        let tt: Double = t.truncatingRemainder(dividingBy: 12)
-        var m = calm(t)
-        if tt < 4 {                                              // bounce on the toes
-            let ph: Double = tt * 1.7 * Double.pi
-            let hop: CGFloat = CGFloat(abs(sin(ph)))
-            let land: CGFloat = 1 - hop
-            m.dy = -hop * 2.4
-            m.sy = 1 - 0.04 * land
-            m.sx = 1 + 0.025 * land
-            m.rot = sin(ph * 0.5) * 2.0
-            m.energy = 0.70
-        } else if tt < 7 {                                       // long stretches, left then right
-            let u: Double = (tt - 4) / 3
-            m.rot = sin(u * 2 * Double.pi) * 8
-            m.dx = CGFloat(m.rot) * 0.10
-            m.sy = 1 + 0.02 * CGFloat(abs(sin(u * 2 * Double.pi)))
-            m.energy = 0.60
-        } else if tt < 9.5 {                                     // quick jabs
-            let beat: Double = (tt - 7) * 2.4
-            let fr: Double = beat - floor(beat)
-            let jab: CGFloat = fr < 0.28 ? CGFloat(sin(fr / 0.28 * Double.pi)) : 0
-            let side: CGFloat = Int(floor(beat)) % 2 == 0 ? 1 : -1
-            m.dx = jab * 2.6 * side
-            m.sx = 1 + 0.06 * jab
-            m.sy = 1 + 0.02 * jab
-            m.rot = Double(jab * side) * 3
-            m.energy = 0.70 + 0.30 * Double(jab)
-        } else {
-            m.energy = 0.50                                      // breather
-        }
-        return m
-    }
 }
 
 extension Aura {
-    /// The figure with its aura: glow behind, the picture moved by `m` about its feet, sparks over it.
+    /// The still figure with its aura: glow behind, the picture moved by `m` about its feet, sparks over it.
     static func drawFigure(_ ctx: GraphicsContext, rect: CGRect, t: Double, m: GokuMotion) {
         glow(ctx, rect: rect.insetBy(dx: -rect.width * 0.1, dy: -rect.height * 0.04), t: t, intensity: 0.35 + 0.75 * m.energy)
         if let body = GokuArt.body {
@@ -159,20 +122,13 @@ extension Aura {
             c.scaleBy(x: m.sx, y: m.sy)
             c.translateBy(x: -pivot.x, y: -pivot.y)
             c.draw(ctx.resolve(Image(nsImage: body).interpolation(.high)), in: rect)
-            // a flash on the body when the energy surges
-            let surge: Double = max(0, sin(t * 2.6)) * 0.10 * m.energy
-            if surge > 0.005 {
-                c.blendMode = .plusLighter
-                c.opacity = surge
-                c.draw(ctx.resolve(Image(nsImage: body).interpolation(.high)), in: rect)
-            }
         }
         sparks(ctx, rect: rect, t: t, intensity: m.energy)
     }
 }
 
-/// Goku standing in the left of the closed island, full length, no frame round him. Music stopped: he warms up (if the
-/// setting is on), otherwise he just stands with his aura burning.
+/// Goku in the left of the closed island, full length, no frame round him. Music not playing: your warm-up clip loops
+/// (when the setting is on), otherwise he stands with his aura burning.
 struct GokuPet: View {
     var mode: CatMode
     var warmUp = true
@@ -180,12 +136,18 @@ struct GokuPet: View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
-                let h: CGFloat = 29
-                let w: CGFloat = h * GokuArt.aspect
-                let rect = CGRect(x: (size.width - w) / 2, y: size.height - h - 3, width: w, height: h)
-                var m = warmUp ? GokuPose.warmUp(t) : GokuPose.calm(t)
-                if mode == .sleep && !warmUp { m.energy = 0.30 }
-                Aura.drawFigure(ctx, rect: rect, t: t, m: m)
+                let h: CGFloat = 30
+                if warmUp, let frame = GokuClips.warmUp.frame(at: t, loop: true) {
+                    let w: CGFloat = h * GokuClips.warmUp.aspect
+                    let rect = CGRect(x: (size.width - w) / 2, y: size.height - h - 2, width: w, height: h)
+                    ctx.draw(ctx.resolve(frame), in: rect)
+                } else {
+                    let w: CGFloat = (h - 1) * GokuArt.aspect
+                    let rect = CGRect(x: (size.width - w) / 2, y: size.height - h - 2, width: w, height: h - 1)
+                    var m = GokuPose.calm(t)
+                    if mode == .sleep { m.energy = 0.30 }
+                    Aura.drawFigure(ctx, rect: rect, t: t, m: m)
+                }
             }
             .frame(width: 36, height: 36)
         }
@@ -194,104 +156,27 @@ struct GokuPet: View {
 
 // MARK: - The side attack (music playing)
 
-/// While music plays, every 10 seconds Goku steps out from behind the left edge of the island, powers up, and throws a
-/// ball of sunlight out across the menu bar, then steps back. Draw this as an overlay on the island, same size.
+/// While music plays, every 10 seconds your attack clip flies out from behind the left edge of the island and across
+/// the menu bar. The clip's own right edge is lined up with the island's left edge, because that is where he comes in from.
+/// Draw this as an overlay on the island, same size.
 struct GokuAttack: View {
+    private let height: CGFloat = 58
+
     var body: some View {
         GeometryReader { geo in
             TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { tl in
                 let t = tl.date.timeIntervalSinceReferenceDate
                 let p: Double = t.truncatingRemainder(dividingBy: 10)
-                if p < 3.7 { scene(p, t, geo.size) }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-
-    private func scene(_ p: Double, _ t: Double, _ size: CGSize) -> some View {
-        let winW: CGFloat = 210
-        let winH: CGFloat = size.height + 16
-        return Canvas { ctx, sz in
-            let figH: CGFloat = 40
-            let figW: CGFloat = figH * GokuArt.aspect
-            let feet: CGFloat = size.height + 8
-            let edge: CGFloat = sz.width                                    // the island's left edge, in this window
-
-            // slide out from behind the island, hold, slide back
-            let out: Double = p < 0.5 ? mistSmooth(p / 0.5) : (p < 3.0 ? 1 : 1 - mistSmooth((p - 3.0) / 0.5))
-            let hiddenX: CGFloat = edge
-            let shownX: CGFloat = edge - figW - 1
-            var m = GokuMotion()
-            m.energy = 0.55
-            // power up (0.5 ... 1.3), then the throw
-            if p > 0.5 && p < 1.3 {
-                let u = (p - 0.5) / 0.8
-                m.energy = 0.55 + 0.45 * u
-                m.sy = 1 - 0.05 * CGFloat(sin(u * Double.pi))               // crouches into it
-                m.dx = CGFloat(sin(t * 60)) * 0.4 * CGFloat(u)              // trembles
-            }
-            let throwAt: Double = 1.3
-            if p >= throwAt && p < throwAt + 0.25 {
-                let k = CGFloat(sin((p - throwAt) / 0.25 * Double.pi))
-                m.dx = -3.0 * k                                             // lunges out toward the throw
-                m.rot = Double(-6 * k)
-                m.sx = 1 + 0.05 * k
-                m.energy = 1
-            } else if p >= throwAt + 0.25 && p < 2.4 {
-                m.energy = 0.55 + 0.45 * max(0, 1 - (p - throwAt - 0.25) / 1.0)
-            }
-            let x: CGFloat = hiddenX + (shownX - hiddenX) * CGFloat(out)
-            let rect = CGRect(x: x, y: feet - figH, width: figW, height: figH)
-            Aura.drawFigure(ctx, rect: rect, t: t, m: m)
-
-            // the ball of sunlight
-            let hand = CGPoint(x: shownX - 3, y: feet - figH * 0.52)
-            if p >= 0.7 && p < throwAt {                                    // gathering in front of him
-                let u = (p - 0.7) / (throwAt - 0.7)
-                drawSun(ctx, at: hand, r: 1.5 + 5.5 * CGFloat(u), t: t, alpha: 0.4 + 0.6 * u, trail: 0)
-            } else if p >= throwAt && p < 2.8 {                             // flying out to the left
-                let u = (p - throwAt) / 1.3
-                let run = CGFloat(pow(min(u, 1), 1.5))
-                let pos = CGPoint(x: hand.x - 6 - (hand.x - 14) * run, y: hand.y - 3 * CGFloat(sin(u * 5)))
-                let fade = u < 0.8 ? 1.0 : max(0, 1 - (u - 0.8) / 0.2)
-                if u <= 1 { drawSun(ctx, at: pos, r: 7 + 1.5 * CGFloat(u), t: t, alpha: fade, trail: 38 * CGFloat(min(u * 4, 1))) }
-                if u > 0.96 && u < 1.3 {                                    // it bursts at the end
-                    let b = CGFloat((u - 0.96) / 0.34)
-                    var c = ctx
-                    c.blendMode = .plusLighter
-                    c.fill(Path(ellipseIn: CGRect(x: pos.x - 14 * b, y: pos.y - 14 * b, width: 28 * b, height: 28 * b)),
-                           with: .color(Color(red: 1, green: 0.85, blue: 0.5).opacity(0.6 * Double(1 - b))))
+                if let frame = GokuClips.attack.frame(at: p) {
+                    let w: CGFloat = height * GokuClips.attack.aspect
+                    Canvas { ctx, sz in
+                        ctx.draw(ctx.resolve(frame), in: CGRect(origin: .zero, size: sz))
+                    }
+                    .frame(width: w, height: height)
+                    .position(x: -w / 2, y: geo.size.height / 2 + 8)
                 }
             }
         }
-        .frame(width: winW, height: winH)
-        .position(x: -winW / 2, y: winH / 2)
-    }
-
-    /// A small sun: white-hot core, yellow and orange body, a soft corona, and turning rays. `trail` streaks it to the right.
-    private func drawSun(_ ctx: GraphicsContext, at c: CGPoint, r: CGFloat, t: Double, alpha: Double, trail: CGFloat) {
-        var g = ctx
-        g.blendMode = .plusLighter
-        if trail > 1 {
-            let tr = CGRect(x: c.x, y: c.y - r * 0.55, width: trail, height: r * 1.1)
-            g.fill(Path(roundedRect: tr, cornerRadius: r * 0.5),
-                   with: .linearGradient(Gradient(colors: [Color(red: 1, green: 0.78, blue: 0.35).opacity(0.55 * alpha), .clear]),
-                                         startPoint: CGPoint(x: tr.minX, y: tr.midY), endPoint: CGPoint(x: tr.maxX, y: tr.midY)))
-        }
-        let corona = Gradient(colors: [Color(red: 1, green: 0.72, blue: 0.25).opacity(0.55 * alpha), .clear])
-        g.fill(Path(ellipseIn: CGRect(x: c.x - r * 2.4, y: c.y - r * 2.4, width: r * 4.8, height: r * 4.8)),
-               with: .radialGradient(corona, center: c, startRadius: 0, endRadius: r * 2.4))
-        for i in 0..<8 {                                                    // rays
-            let a = Double(i) / 8 * 2 * Double.pi + t * 3.0
-            let len: CGFloat = r * (1.7 + 0.5 * CGFloat(sin(t * 9 + Double(i))))
-            var ray = Path()
-            ray.move(to: CGPoint(x: c.x + CGFloat(cos(a)) * r * 0.8, y: c.y + CGFloat(sin(a)) * r * 0.8))
-            ray.addLine(to: CGPoint(x: c.x + CGFloat(cos(a)) * len, y: c.y + CGFloat(sin(a)) * len))
-            g.stroke(ray, with: .color(Color(red: 1, green: 0.88, blue: 0.5).opacity(0.7 * alpha)), style: StrokeStyle(lineWidth: max(0.8, r * 0.13), lineCap: .round))
-        }
-        let body = Gradient(colors: [.white.opacity(alpha), Color(red: 1, green: 0.93, blue: 0.55).opacity(alpha),
-                                      Color(red: 1, green: 0.62, blue: 0.15).opacity(0.9 * alpha), Color(red: 1, green: 0.45, blue: 0.1).opacity(0)])
-        g.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
-               with: .radialGradient(body, center: c, startRadius: 0, endRadius: r))
+        .allowsHitTesting(false)
     }
 }
