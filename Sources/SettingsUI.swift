@@ -690,85 +690,8 @@ struct SettingsView: View {
         .padding(.horizontal, 14).padding(.vertical, 12)
     }
 
-    /// On picks Mist (the effect from the reference video) and remembers the style you had; off goes back to it.
-    private var mistOn: Binding<Bool> {
-        Binding(
-            get: { s.lyricStyle == 5 },
-            set: { on in
-                if on {
-                    if s.lyricStyle != 5 { UserDefaults.standard.set(s.lyricStyle, forKey: "s.lyricStylePrev") }
-                    s.lyricStyle = 5
-                } else if s.lyricStyle == 5 {
-                    let prev: Int = UserDefaults.standard.object(forKey: "s.lyricStylePrev") as? Int ?? 0
-                    s.lyricStyle = prev == 5 ? 0 : prev
-                }
-            }
-        )
-    }
-
-    /// Same idea as `mistOn`: on picks Lens and remembers the style you had; off goes back to it.
-    private var lensOn: Binding<Bool> {
-        Binding(
-            get: { s.lyricStyle == 6 },
-            set: { on in
-                if on {
-                    if s.lyricStyle != 6 { UserDefaults.standard.set(s.lyricStyle, forKey: "s.lyricStylePrevLens") }
-                    s.lyricStyle = 6
-                } else if s.lyricStyle == 6 {
-                    let prev: Int = UserDefaults.standard.object(forKey: "s.lyricStylePrevLens") as? Int ?? 0
-                    s.lyricStyle = prev == 6 ? 0 : prev
-                }
-            }
-        )
-    }
-
-    /// Same idea as `lensOn`: on picks Web and remembers the style you had; off goes back to it.
-    private var webOn: Binding<Bool> {
-        Binding(
-            get: { s.lyricStyle == 7 },
-            set: { on in
-                if on {
-                    if s.lyricStyle != 7 { UserDefaults.standard.set(s.lyricStyle, forKey: "s.lyricStylePrevWeb") }
-                    s.lyricStyle = 7
-                } else if s.lyricStyle == 7 {
-                    let prev: Int = UserDefaults.standard.object(forKey: "s.lyricStylePrevWeb") as? Int ?? 0
-                    s.lyricStyle = prev == 7 ? 0 : prev
-                }
-            }
-        )
-    }
-
     private var lyricsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
-            card("Lens effect", footer: "Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak, and the last word of a line cracks and shatters. The cover sits dim behind a soft round lens of fog. Fog: 0 shows the cover through the lens, 1 is thick. Font weight: 0.56 is heavy, 0.62 is black. Text shake: how hard each new word wobbles as it lands (1 is the reference, 0 is off).") {
-                toggleRow("Lens effect", "On the lock screen", lensOn)
-                divider
-                sliderRow("Fog", $s.lensFog, 0...1)
-                divider
-                sliderRow("Font weight", $s.lensWeight, 0.4...0.62)
-                divider
-                sliderRow("Text shake", $s.lensShake, 0...3)
-                divider
-                toggleRow("Show the card over Lens", "Off hides it, so only the cover and the words show", $s.lockCardOnLens)
-            }
-            card("Web effect", footer: "A white spider hangs beside a spider's web. Each word of the line lands on its own spot with a bright thread and a ring, and the last word swells huge. The cover fills the screen, softly blurred, with slow translucent colour from the cover drifting across it. Flow: how fast the colour drifts (1 is the preview).") {
-                toggleRow("Web effect", "On the lock screen", webOn)
-                divider
-                sliderRow("Flow", $s.webFlow, 0.2...2)
-                divider
-                toggleRow("Show the card over Web", "Off hides it, so only the cover and the words show", $s.lockCardOnWeb)
-            }
-            card("Mist effect", footer: "The cover stays sharp under a drifting mist, with a wipe of fog when the music builds. Words fly in from far away on any side and the camera follows the one in front. Turn it off to go back to the style you had before. Fog: 0 is none, 1 is a lot. Camera: 0 is still, 2 is strong. Font weight: 0.56 is heavy, 0.62 is black.") {
-                toggleRow("Mist effect", "On the lock screen", mistOn)
-                divider
-                sliderRow("Fog", $s.mistFog, 0...1)
-                divider
-                sliderRow("Camera", $s.mistCamera, 0...2)
-                divider
-                sliderRow("Font weight", $s.mistWeight, 0.4...0.62)
-                divider
-                toggleRow("Show the card over Mist", "Off hides it, so only the cover and the words show", $s.lockCardOnMist)
-            }
             card("Style", footer: styleNote(s.lyricStyle)) {
                 tiles(lyricStyleTiles, $s.lyricStyle)
             }
@@ -786,16 +709,7 @@ struct SettingsView: View {
                     colourPicker("Custom colour", $s.lyricR, $s.lyricG, $s.lyricB)
                 }
             }
-            card("Backdrop", footer: "What the word styles (Chrome, Flythrough, Tunnel, Spiral, Globe, Waveform, Collage) sit on: the cover drifting in slow motion with a smear behind it, and ripples widening out across it.") {
-                sliderRow("Blur", $s.backdropBlur, 0...1)
-                divider
-                sliderRow("Motion blur", $s.backdropMotion, 0...1)
-                divider
-                sliderRow("Ripple", $s.backdropRipple, 0...1)
-            }
-            card("Background") {
-                chipsRow("Behind the words", ["Dark", "Album cover"], $s.lyricBackground)
-                divider
+            card("Background", footer: "Every lyric style sits on the same background: slow, soft colour drawn from the album cover, which changes with each song.") {
                 toggleRow("Constellation behind Aura and Big Words", nil, $s.constellationBehind)
                 divider
                 toggleRow("Twinkling stars", nil, $s.starsOn)
@@ -811,13 +725,13 @@ struct SettingsView: View {
     private func styleNote(_ style: Int) -> String {
         switch style {
         case 0:  return "Constellation: every word of the song becomes a point; thin lines join them into a growing network, with a ring on the word being sung. Fills the lock screen."
-        case 5:  return "Mist: the cover fills the screen, sharp, with a grey fog that drifts across it when the music builds. One huge word at a time flies in from its small spot and smears away as the next arrives, while the next two wait small above it. Hides the card unless you turn it back on. Fills the lock screen."
+        case 5:  return "Mist: one huge word at a time flies in from its small spot and smears away as the next arrives, while the next two wait small above it. Fills the lock screen."
         case 1:  return "Big Words: the word being sung is huge, the one before it small above, the next one small and italic below, with a little picture beside words like \"lights\" or \"down\". Fills the lock screen."
         case 2:  return "Focus: the current line is sharp, the lines around it blur away."
-        case 6:  return "Lens: the cover sits dim behind a big soft round lens of fog. Three words at a time: the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak; the last word of a line cracks and shatters. Hides the card unless you turn it back on. Fills the lock screen."
-        case 7:  return "Web: a white spider hangs beside a web. Each word of the line lands on its own spot with a bright thread and a ring, the earlier words stay as small labels, and the last word swells huge. The spider's horns unfold as the line goes on. The cover fills the screen, softly blurred, with slow translucent colour drifting over it. Hides the card unless you turn it back on. Fills the lock screen."
+        case 6:  return "Lens: three words at a time, the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak; the last word of a line cracks and shatters. Fills the lock screen."
+        case 7:  return "Web: a white spider hangs beside a web. Each word of the line lands on its own spot with a bright thread and a ring, the earlier words stay as small labels, and the last word swells huge. The spider's horns unfold as the line goes on. Fills the lock screen."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
-        default: return "Aura: one huge word at a time on a turning 3D drum, over a dark heart ringed with the cover's colours. Fills the lock screen."
+        default: return "Aura: one huge word at a time on a turning 3D drum, at the heart of the screen. Fills the lock screen."
         }
     }
 

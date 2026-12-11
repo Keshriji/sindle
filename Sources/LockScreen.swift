@@ -208,25 +208,14 @@ struct LockScreenView: View {
         }
     }
 
+    /// One background for every lyric style: the fluid album gradient. The full-screen styles (Constellation, Big Words,
+    /// Aura, Mist, Lens, Web) sit straight on it; Focus and Terminal sit on it beside the cover. Cover and record
+    /// stages keep the softly blurred cover.
     @ViewBuilder
     private func backdrop(_ m: LockMetrics, _ mode: LockMode, _ full: Bool) -> some View {
         if full {
-            Group {
-                if s.lyricStyle == 7 {
-                    WebBackdrop(url: track?.artworkURL, audio: audio)
-                } else if s.lyricStyle == 6 {
-                    LensBackdrop(url: track?.artworkURL, audio: audio)
-                } else if s.lyricStyle == 5 {
-                    MistBackdrop(url: track?.artworkURL, tint: tint, audio: audio, amount: s.mistFog, lyrics: lyrics, track: track)
-                } else if s.lyricStyle == 4 {
-                    AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
-                } else if s.lyricStyle == 1 {
-                    BigWordsBackdrop(url: track?.artworkURL)
-                } else {
-                    SmokyBackdrop(url: track?.artworkURL, audio: audio, tint: tint)
-                }
-            }
-            .frame(width: m.size.width, height: m.size.height)
+            LyricsFluidBackdrop(url: track?.artworkURL)
+                .frame(width: m.size.width, height: m.size.height)
         } else {
             classicBackdrop(m, mode)
         }
@@ -244,13 +233,21 @@ struct LockScreenView: View {
             .saturation(1.25)                            // Needle's backdrop: blur 3.2cqw, saturate 1.25
             .brightness(-0.38)
             .position(x: m.size.width / 2, y: m.size.height / 2)
-            .opacity(mode == .record ? 0 : 1)
+            .opacity(mode == .cover ? 1 : 0)
             .animation(.easeInOut(duration: 1.6), value: mode)
+
+            // Lyrics: the fluid gradient fades in over the cover backdrop, and stops drawing when it is not showing.
+            LyricsFluidBackdrop(url: track?.artworkURL, paused: mode != .lyrics)
+                .frame(width: m.size.width, height: m.size.height)
+                .opacity(mode == .lyrics ? 1 : 0)
+                .animation(.easeInOut(duration: 1.6), value: mode)
 
             if s.starsOn && mode == .lyrics {
                 StarField().opacity(0.7)
             }
             Color.black.opacity(0.30 + s.lockDim * 0.2)
+                .opacity(mode == .lyrics ? 0 : 1)
+                .animation(.easeInOut(duration: 1.6), value: mode)
         }
         .frame(width: m.size.width, height: m.size.height)
         .clipped()
@@ -450,26 +447,22 @@ struct LockCard: View {
         .buttonStyle(.plain)
     }
 
+    /// The card is a pane of liquid glass in all three modes (record, cover, lyrics): the same `LiquidGlassBackground` the
+    /// island uses (the system glass on macOS 26, drawn from layers elsewhere), with a sheen across the top, light
+    /// gathering along the lower and right edges, and a bright rim. "Liquid" is the full effect, "Clear" the same pane
+    /// with less frost, and "Solid" a plain dark card.
     private var cardBackground: some View {
-        // Needle's three glasses: Liquid is a thin see-through pane, Clear is thinner still, and Off
-        // drops the material for a solid card that sits on its own.
         let glass = SettingsStore.shared.lockGlass
-        return RoundedRectangle(cornerRadius: 1.3 * u, style: .continuous)
-            .fill(glass == 2 ? AnyShapeStyle(Color(white: 0.10).opacity(0.96))
-                             : AnyShapeStyle(glass == 1 ? Material.thin : Material.ultraThin))
-            // A little ink under the white so the card reads on a bright cover too.
-            .overlay(RoundedRectangle(cornerRadius: 1.3 * u, style: .continuous).fill(Color.black.opacity(glass == 2 ? 0 : 0.10)))
-            .overlay(
-                RoundedRectangle(cornerRadius: 1.3 * u, style: .continuous)
-                    .fill(LinearGradient(colors: [.white.opacity(0.17), .white.opacity(0.11)],
-                                         startPoint: .top, endPoint: .bottom))
-            )
-            .overlay(RoundedRectangle(cornerRadius: 1.3 * u, style: .continuous)
-                .strokeBorder(.white.opacity(0.13), lineWidth: 1))
-            .overlay(RoundedRectangle(cornerRadius: 1.3 * u, style: .continuous)
-                .strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .clear],
-                                             startPoint: .top, endPoint: .bottom), lineWidth: 1))
-            .shadow(color: .black.opacity(0.22), radius: 0.6 * u, y: 0.3 * u)
+        let shape = RoundedRectangle(cornerRadius: 1.3 * u, style: .continuous)
+        return Group {
+            if glass == 2 {
+                shape.fill(Color(white: 0.10).opacity(0.96))
+                    .overlay(shape.strokeBorder(.white.opacity(0.13), lineWidth: 1))
+            } else {
+                LiquidGlassBackground(shape: shape, frost: glass == 1 ? 0 : 1, darkness: glass == 1 ? 0.10 : 0.22, tint: .white, notchFade: false)
+            }
+        }
+        .shadow(color: .black.opacity(0.22), radius: 0.6 * u, y: 0.3 * u)
     }
 
     private func fmt(_ value: Double) -> String {
