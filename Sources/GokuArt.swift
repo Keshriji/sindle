@@ -160,20 +160,19 @@ struct GokuPet: View {
 /// the menu bar. The clip's own right edge is lined up with the island's left edge, because that is where he comes in from.
 /// Draw this as an overlay on the island, same size.
 struct GokuAttack: View {
-    private let height: CGFloat = 58
-
     var body: some View {
         GeometryReader { geo in
             TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { tl in
                 let t = tl.date.timeIntervalSinceReferenceDate
                 let p: Double = t.truncatingRemainder(dividingBy: 10)
                 if let frame = GokuClips.attack.frame(at: p) {
+                    let height: CGFloat = geo.size.height                    // exactly as tall as the notch
                     let w: CGFloat = height * GokuClips.attack.aspect
                     Canvas { ctx, sz in
                         ctx.draw(ctx.resolve(frame), in: CGRect(origin: .zero, size: sz))
                     }
                     .frame(width: w, height: height)
-                    .position(x: -w / 2, y: geo.size.height / 2 + 8)
+                    .position(x: -w / 2 + 2, y: geo.size.height / 2)
                 }
             }
         }
