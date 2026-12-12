@@ -289,7 +289,6 @@ struct LockScreenView: View {
             }
             .frame(width: m.size.width, height: m.size.height)
         } else {
-        } else {
             classicBackdrop(m, mode)
         }
     }

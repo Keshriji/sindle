@@ -38,7 +38,13 @@ struct AuroraBackdrop: View {
         TimelineView(.animation) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let level = CGFloat(audio.level)
-            ZStack {
+            return content(t: t, level: level)
+        }
+    }
+
+    @ViewBuilder
+    private func content(t: Double, level: CGFloat) -> some View {
+        ZStack {
                 AsyncImage(url: url) { img in img.resizable().scaledToFill() }
                     placeholder: { Color.black }
                     .blur(radius: 24)
@@ -66,7 +72,6 @@ struct AuroraBackdrop: View {
                 Color.black.opacity(0.25)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
     }
 }
 
@@ -80,7 +85,13 @@ struct RainBackdrop: View {
         TimelineView(.animation) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let level = CGFloat(audio.level)
-            ZStack {
+            return content(t: t, level: level)
+        }
+    }
+
+    @ViewBuilder
+    private func content(t: Double, level: CGFloat) -> some View {
+        ZStack {
                 AsyncImage(url: url) { img in img.resizable().scaledToFill() }
                     placeholder: { Color.black }
                     .blur(radius: 18).brightness(-0.3)
@@ -101,7 +112,6 @@ struct RainBackdrop: View {
                 Color.black.opacity(0.3)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
     }
 }
 
@@ -115,7 +125,13 @@ struct TideBackdrop: View {
         TimelineView(.animation) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let level = CGFloat(audio.level)
-            ZStack {
+            return content(t: t, level: level)
+        }
+    }
+
+    @ViewBuilder
+    private func content(t: Double, level: CGFloat) -> some View {
+        ZStack {
                 AsyncImage(url: url) { img in img.resizable().scaledToFill() }
                     placeholder: { Color.black }
                     .blur(radius: 20).brightness(-0.35)
@@ -139,7 +155,6 @@ struct TideBackdrop: View {
                 Color.black.opacity(0.25)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
     }
 }
 /// Silk: flowing ribbons that sway with the beat.
@@ -152,7 +167,13 @@ struct SilkBackdrop: View {
         TimelineView(.animation) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let level = CGFloat(audio.level)
-            ZStack {
+            return content(t: t, level: level)
+        }
+    }
+
+    @ViewBuilder
+    private func content(t: Double, level: CGFloat) -> some View {
+        ZStack {
                 AsyncImage(url: url) { img in img.resizable().scaledToFill() }
                     placeholder: { Color.black }
                     .blur(radius: 22).brightness(-0.3)
@@ -177,7 +198,6 @@ struct SilkBackdrop: View {
                 Color.black.opacity(0.2)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
     }
 }
 
@@ -191,7 +211,13 @@ struct VeilBackdrop: View {
         TimelineView(.animation) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let level = CGFloat(audio.level)
-            ZStack {
+            return content(t: t, level: level)
+        }
+    }
+
+    @ViewBuilder
+    private func content(t: Double, level: CGFloat) -> some View {
+        ZStack {
                 AsyncImage(url: url) { img in img.resizable().scaledToFill() }
                     placeholder: { Color.black }
                     .blur(radius: 30).brightness(-0.2)
@@ -208,7 +234,6 @@ struct VeilBackdrop: View {
                 Color.black.opacity(0.35)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
     }
 }
 
@@ -222,7 +247,13 @@ struct FallBackdrop: View {
         TimelineView(.animation) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let level = CGFloat(audio.level)
-            ZStack {
+            return content(t: t, level: level)
+        }
+    }
+
+    @ViewBuilder
+    private func content(t: Double, level: CGFloat) -> some View {
+        ZStack {
                 AsyncImage(url: url) { img in img.resizable().scaledToFill() }
                     placeholder: { Color.black }
                     .blur(radius: 16).brightness(-0.25)
@@ -241,7 +272,6 @@ struct FallBackdrop: View {
                 Color.black.opacity(0.2)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
     }
 }
 
@@ -255,7 +285,13 @@ struct ShoalBackdrop: View {
         TimelineView(.animation) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let level = CGFloat(audio.level)
-            ZStack {
+            return content(t: t, level: level)
+        }
+    }
+
+    @ViewBuilder
+    private func content(t: Double, level: CGFloat) -> some View {
+        ZStack {
                 AsyncImage(url: url) { img in img.resizable().scaledToFill() }
                     placeholder: { Color.black }
                     .blur(radius: 20).brightness(-0.3)
@@ -275,7 +311,6 @@ struct ShoalBackdrop: View {
                 Color.black.opacity(0.3)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
     }
 }
 
@@ -289,7 +324,13 @@ struct CityBackdrop: View {
         TimelineView(.animation) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let level = CGFloat(audio.level)
-            ZStack {
+            return content(t: t, level: level)
+        }
+    }
+
+    @ViewBuilder
+    private func content(t: Double, level: CGFloat) -> some View {
+        ZStack {
                 AsyncImage(url: url) { img in img.resizable().scaledToFill() }
                     placeholder: { Color.black }
                     .blur(radius: 24).brightness(-0.4)
@@ -314,6 +355,5 @@ struct CityBackdrop: View {
                 Color.black.opacity(0.4)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
     }
 }
