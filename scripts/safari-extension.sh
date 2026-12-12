@@ -31,7 +31,46 @@ find "$OUT" -name Info.plist -not -path "*/build/*" | while read -r plist; do
   fi
 done
 
+# The converter derives the parent app bundle id from the app name (e.g. com.example.spindle.Spindle-Bridge)
+# but the extension id from --bundle-identifier (e.g. com.example.spindle.bridge.Extension). The
+# mismatch fails embedded-binary validation. Align the parent id to the extension's base id.
 PROJ="$(find "$OUT" -maxdepth 2 -name '*.xcodeproj' | head -1)"
+python3 - "$PROJ/project.xcproj" <<'PY'
+import re, sys
+path = sys.argv[1]
+s = open(path).read()
+ids = set(re.findall(r'"PRODUCT_BUNDLE_IDENTIFIER":\s*"([^"]+)"', s))
+ext_base = None
+parent_id = None
+for i in ids:
+    if i.endswith(".Extension"):
+        ext_base = i[:-len(".Extension")]
+    else:
+        parent_id = i
+if ext_base and parent_id and parent_id != ext_base:
+    s = s.replace(parent_id, ext_base)
+    open(path, "w").write(s)
+    print("patched bundle id:", parent_id, "->", ext_base)
+PY
+
+# Safari MV3 service workers are subject to CORS for fetch() (WebKit bug). Use the background page
+# (scripts) instead, which is CORS-exempt when the host is listed in host_permissions.
+python3 - "$OUT" <<'PY'
+import json, glob, os, sys
+root = sys.argv[1]
+for p in glob.glob(os.path.join(root, "*", "* Extension", "Resources", "manifest.json")):
+    with open(p) as f:
+        m = json.load(f)
+    bg = m.get("background", {})
+    if "service_worker" in bg:
+        del bg["service_worker"]
+        m["background"] = bg
+        with open(p, "w") as f:
+            json.dump(m, f, indent=2)
+            f.write("\n")
+        print("patched manifest:", p)
+PY
+
 xcodebuild -project "$PROJ" -scheme "$NAME" -configuration Release \
   -derivedDataPath "$OUT/derived" CODE_SIGN_IDENTITY="-" CODE_SIGNING_ALLOWED=YES build
 
