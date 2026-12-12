@@ -61,6 +61,7 @@ final class SettingsStore: ObservableObject {
     @Published var lockTitleOn: Bool    { didSet { put("lockTitleOn", lockTitleOn) } }
     @Published var lockNextLineOn: Bool { didSet { put("lockNextLineOn", lockNextLineOn) } }
     @Published var constellationBehind: Bool { didSet { put("constellationBehind", constellationBehind) } }
+    @Published var lockClockOn: Bool    { didSet { put("lockClockOn", lockClockOn) } }          // the liquid-glass clock widget beside the lyrics
     @Published var lockControlsOn: Bool { didSet { put("lockControlsOn", lockControlsOn) } }
     @Published var lockSoundsOn: Bool   { didSet { put("lockSoundsOn", lockSoundsOn) } }
     @Published var lockCardOnMist: Bool { didSet { put("lockCardOnMist", lockCardOnMist) } }   // card over the Mist style
@@ -143,7 +144,7 @@ final class SettingsStore: ObservableObject {
         keepOpen = Self.flag("keepOpen", false); hapticsOn = Self.flag("hapticsOn", true)
         lockStage = Self.int("lockStage", 2); lockDim = Self.num("lockDim", 0.6); lockRecordSize = Self.num("lockRecordSize", 160)
         lockTitleOn = Self.flag("lockTitleOn", true); lockNextLineOn = Self.flag("lockNextLineOn", true); constellationBehind = Self.flag("constellationBehind", false)
-        lockControlsOn = Self.flag("lockControlsOn", true); lockSoundsOn = Self.flag("lockSoundsOn", true)
+        lockControlsOn = Self.flag("lockControlsOn", true); lockClockOn = Self.flag("lockClockOn", true); lockSoundsOn = Self.flag("lockSoundsOn", true)
         lockCardOnMist = Self.flag("lockCardOnMist", false); mistFog = Self.num("mistFog", 0.5)
         mistCamera = Self.num("mistCameraV2", 0.5); mistWeight = Self.num("mistWeight", 0.59)
         lockCardOnLens = Self.flag("lockCardOnLens", false); lensFog = Self.num("lensFog", 0.7); lensWeight = Self.num("lensWeight", 0.6); lensShake = Self.num("lensShake", 1.0)

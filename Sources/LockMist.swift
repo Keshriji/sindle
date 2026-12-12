@@ -926,9 +926,8 @@ struct MistMetalView: NSViewRepresentable {
 // MARK: - the card stays out of the way
 
 extension SettingsStore {
-    /// True while the Mist screen is up and the card (cover, title, buttons, bar) is hidden, as in the
-    /// reference video. A setting brings the card back.
-    var mistClear: Bool {
-        lockStage == LockMode.lyrics.rawValue && ((lyricStyle == 5 && !lockCardOnMist) || (lyricStyle == 6 && !lockCardOnLens) || (lyricStyle == 7 && !lockCardOnWeb))
-    }
+    /// Always false now: the music card (title, bar, buttons) shows on every lyric style. It used to be hidden over
+    /// Mist, Lens and Web unless a per-effect switch brought it back; those switches are gone from Settings, which left
+    /// the card hidden for good. Kept as a property because the card, record and click regions all read it.
+    var mistClear: Bool { false }
 }

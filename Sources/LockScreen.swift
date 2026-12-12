@@ -149,6 +149,7 @@ struct LockScreenView: View {
                 if s.glowOn && s.glowOnLock {
                     LockBeatGlow(audio: audio, tint: tint, playing: track?.isPlaying ?? false).zIndex(5)
                 }
+                clockWidget(m, mode).zIndex(9)
                 card(m, mode).opacity(s.mistClear ? 0 : 1).animation(.easeOut(duration: 0.5), value: s.mistClear).zIndex(10)      // always above the lyrics, whatever the lyric style
                 record(m, mode).opacity(s.mistClear ? 0 : 1).animation(.easeOut(duration: 0.5), value: s.mistClear).zIndex(11)    // and the small record peeks through the card's slot
             }
@@ -337,10 +338,105 @@ struct LockScreenView: View {
             .animation(.easeInOut(duration: 0.5).delay(mode == .lyrics ? 0.25 : 0), value: mode)
     }
 
+    /// The time and date in a pane of liquid glass with the same rounded corners and glass as the music card, above the
+    /// cover and in line with it. Only on the lyrics stage.
+    private func clockWidget(_ m: LockMetrics, _ mode: LockMode) -> some View {
+        let r = m.rect(13.7, 6.8, 25.8, 10.2)       // above the cover, in line with it (the screen is only ~56 units tall, so there is no room below the card)
+        let on: Bool = mode == .lyrics && s.lockClockOn
+        return LockClockWidget(u: m.u, size: r.size)
+            .offset(x: r.minX, y: r.minY)
+            .opacity(on ? 1 : 0)
+            .scaleEffect(on ? 1 : 0.96, anchor: .topLeading)
+            .allowsHitTesting(false)
+            .animation(.easeInOut(duration: 0.5).delay(on ? 0.3 : 0), value: on)
+    }
+
     private func advance() {
         let next = LockMode(rawValue: (mode.rawValue + 1) % 3) ?? .record
         withAnimation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.8)) {
             s.lockStage = next.rawValue
+        }
+    }
+}
+
+// MARK: - clock widget
+
+/// The same glass as the music card (Settings > Lock screen > Glass: Liquid, Clear or Solid).
+struct LockGlassPane: View {
+    let radius: CGFloat
+    let u: CGFloat
+
+    var body: some View {
+        let glass = SettingsStore.shared.lockGlass
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        Group {
+            if glass == 2 {
+                shape.fill(Color(white: 0.10).opacity(0.96))
+                    .overlay(shape.strokeBorder(.white.opacity(0.13), lineWidth: 1))
+            } else {
+                LiquidGlassBackground(shape: shape, frost: glass == 1 ? 0 : 1, darkness: glass == 1 ? 0.10 : 0.22, tint: .white, notchFade: false)
+            }
+        }
+        .shadow(color: .black.opacity(0.22), radius: 0.6 * u, y: 0.3 * u)
+    }
+}
+
+/// A rounded liquid-glass time widget: the weekday and date small on top, the time large beneath. It runs on
+/// `LockTimeline` (a plain timer) because SwiftUI's own clock-driven views stall on the lock screen.
+struct LockClockWidget: View {
+    let u: CGFloat
+    let size: CGSize
+
+    private static let twelveHour: Bool = {
+        let f: String = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: Locale.current) ?? ""
+        return f.contains("a")
+    }()
+
+    private func timeText(_ date: Date) -> (digits: String, suffix: String) {
+        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+        let hour: Int = c.hour ?? 0
+        let minute: Int = c.minute ?? 0
+        if Self.twelveHour {
+            let h12: Int = ((hour + 11) % 12) + 1
+            return (String(format: "%d:%02d", h12, minute), hour < 12 ? "AM" : "PM")
+        }
+        return (String(format: "%02d:%02d", hour, minute), "")
+    }
+
+    var body: some View {
+        LockTimeline(every: 1) { tl in
+            let t = timeText(tl.date)
+            let day: String = tl.date.formatted(.dateTime.weekday(.wide)).uppercased()
+            let date: String = tl.date.formatted(.dateTime.day().month(.wide))
+            VStack(alignment: .leading, spacing: 0.2 * u) {
+                HStack(spacing: 0.6 * u) {
+                    Text(day)
+                        .font(.system(size: 0.82 * u, weight: .semibold))
+                        .tracking(0.08 * u)
+                        .foregroundStyle(.white.opacity(0.72))
+                    Text(date)
+                        .font(.system(size: 0.82 * u, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.5))
+                    Spacer(minLength: 0)
+                }
+                Spacer(minLength: 0)
+                HStack(alignment: .firstTextBaseline, spacing: 0.5 * u) {
+                    Text(t.digits)
+                        .font(.system(size: 5.0 * u, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                    if !t.suffix.isEmpty {
+                        Text(t.suffix)
+                            .font(.system(size: 1.2 * u, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.6))
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            .padding(EdgeInsets(top: 1.0 * u, leading: 1.5 * u, bottom: 0.7 * u, trailing: 1.5 * u))
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .background(LockGlassPane(radius: 2.0 * u, u: u))
         }
     }
 }
