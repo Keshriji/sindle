@@ -365,12 +365,13 @@ struct WordOnScreen {
         base.textRect = art.rect
         base.uvRect = SIMD4<Float>(0, 0, 1, 1)
         base.misc = SIMD4<Float>(0.55, Float(pose.alpha), 0, 0)
-        base.stroke = SIMD4<Float>(0, 0.10, 0, 0)
+        base.stroke = SIMD4<Float>(Float(SettingsStore.shared.lensBend), 0.10, 0, 0)
+        base.barPad = SIMD2<Float>(Float(SettingsStore.shared.lensLean), 0)
         base.effect = SIMD4<Float>(Float(effect.rawValue), 0, 0, 0)
         base.barInk = SIMD4<Float>(Float(pose.defocus) * scale, 0, 0, 0)   // the zoom's defocus
         base.fx = SIMD4<Float>(grow.x, grow.y, shift.x * scale, shift.y * scale)
 
-        return effect.quads(base: base, art: art, pose: pose, scale: scale)
+        return effect.quads(base: base, art: art, scale: scale)
     }
 }
 

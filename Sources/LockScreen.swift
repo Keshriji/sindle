@@ -163,7 +163,20 @@ struct LockScreenView: View {
 
     /// Aura and Stars take over the whole screen while the lyrics are showing.
     private func fullStage(_ mode: LockMode) -> Bool {
-        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5 || s.lyricStyle == 6 || s.lyricStyle == 7)
+        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5
+            || s.lyricStyle == 6 || (s.lyricStyle >= 7 && s.lyricStyle <= 12) || s.lyricStyle == 13 || s.lyricStyle == 14)
+    }
+
+    /// Live playback position in seconds, including the lyric offset.
+    private func livePos() -> Double {
+        guard let t = track else { return 0 }
+        return t.position + (t.isPlaying ? Date().timeIntervalSince(t.polledAt) : 0) + s.lyricOffset
+    }
+
+    private var currentLineText: String {
+        guard let i = lyrics.index(at: livePos()) else { return "" }
+        guard i >= 0, i < lyrics.lines.count else { return "" }
+        return lyrics.lines[i].s
     }
 
     /// The network wants a lighter, creamier tone than the huge words do: the cover colour mixed with white.
@@ -190,6 +203,27 @@ struct LockScreenView: View {
         } else if s.lyricStyle == 5 {
             MistStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
                 .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 6 {
+            BloomStage(lines: lyrics.lines, livePosition: livePos, size: m.size, colourFor: wordColour)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle >= 7 && s.lyricStyle <= 12 {
+            EffectWordStage(effect: wordEffect(for: s.lyricStyle), lines: lyrics.lines,
+                           livePosition: livePos, size: m.size, colourFor: wordColour, audio: audio)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 13 {
+            LockScreenLyrics(lyrics: lyrics, track: track, size: m.size, u: m.u, style: 6, tint: tint,
+                             colorMode: s.lyricColorMode,
+                             custom: Color(red: s.lyricR, green: s.lyricG, blue: s.lyricB),
+                             nextOn: s.lockNextLineOn, scatter: s.lyricScatter, burst: burst)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 14 {
+            ZStack {
+                AsyncImage(url: track?.artworkURL) { img in img.resizable().scaledToFill() } placeholder: { Color.black }
+                Text(currentLineText).font(.system(size: 3.6 * m.u, weight: .black, design: .rounded))
+                    .foregroundStyle(.white).shadow(radius: 1.2 * m.u)
+                    .multilineTextAlignment(.center).padding(2 * m.u)
+            }
+            .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle == 4 || s.lyricStyle == 1 {
             ZStack {
                 if s.constellationBehind {
@@ -208,14 +242,53 @@ struct LockScreenView: View {
         }
     }
 
-    /// One background for every lyric style: the fluid album gradient. The full-screen styles (Constellation, Big Words,
-    /// Aura, Mist, Lens, Web) sit straight on it; Focus and Terminal sit on it beside the cover. Cover and record
-    /// stages keep the softly blurred cover.
+    private func wordEffect(for style: Int) -> WordEffect {
+        // map style index 7..13 to the word effects that exist
+        switch style {
+        case 7:  return .chrome
+        case 8:  return .flythrough
+        case 9:  return .tunnel
+        case 10: return .spiral
+        case 11: return .waveform
+        case 12: return .collage
+        default: return .zoom
+        }
+    }
+
     @ViewBuilder
     private func backdrop(_ m: LockMetrics, _ mode: LockMode, _ full: Bool) -> some View {
         if full {
-            LyricsFluidBackdrop(url: track?.artworkURL)
-                .frame(width: m.size.width, height: m.size.height)
+            Group {
+                if s.lyricStyle == 5 {
+                    MistBackdrop(url: track?.artworkURL, tint: tint, audio: audio, amount: s.mistFog, lyrics: lyrics, track: track)
+                } else if s.lyricStyle == 6 {
+                    BloomBackdrop(url: track?.artworkURL, tint: tint, audio: audio, lines: lyrics.lines, livePosition: livePos)
+                } else if s.lyricStyle == 4 {
+                    AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                } else if s.lyricStyle == 1 {
+                    BigWordsBackdrop(url: track?.artworkURL)
+                } else if s.lockScene == 1 {
+                    AuroraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                } else if s.lockScene == 2 {
+                    RainBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                } else if s.lockScene == 3 {
+                    TideBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                } else if s.lockScene == 4 {
+                    SilkBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                } else if s.lockScene == 5 {
+                    VeilBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                } else if s.lockScene == 6 {
+                    FallBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                } else if s.lockScene == 7 {
+                    ShoalBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                } else if s.lockScene == 8 {
+                    CityBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                } else {
+                    SmokyBackdrop(url: track?.artworkURL, audio: audio, tint: tint)
+                }
+            }
+            .frame(width: m.size.width, height: m.size.height)
+        } else {
         } else {
             classicBackdrop(m, mode)
         }
@@ -599,6 +672,7 @@ struct LockScreenLyrics: View {
                 case 2: lens
                 case 3: terminal
                 case 4: aura
+                case 6: scrolling
                 default: stars
                 }
             }

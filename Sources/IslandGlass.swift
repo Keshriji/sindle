@@ -215,10 +215,8 @@ struct IslandGlass<S: InsettableShape>: View {
     var notchFade: Bool
     var topRadius: CGFloat
     var bottomRadius: CGFloat
-    @ObservedObject private var settings = SettingsStore.shared
-
     var body: some View {
-        if settings.glassLiquid && frost < 3 && GlassRenderer.available {
+        if frost < 3 && GlassRenderer.available {
             ZStack {
                 // Medium and Heavy blur what is behind the island, a little more each step, and only in its lower part
                 // (the top is black anyway). Light does not blur at all, so it stays crystal clear.
@@ -232,7 +230,7 @@ struct IslandGlass<S: InsettableShape>: View {
                 LiquidGlassMetal(topRadius: topRadius, bottomRadius: bottomRadius, fade: notchFade, darkness: darkness, frost: frost)
             }
         } else {
-            LiquidGlassBackground(shape: shape, frost: frost, darkness: darkness, notchFade: notchFade)
+            LiquidGlassBackground(shape: shape, frost: frost, darkness: darkness)
         }
     }
 }

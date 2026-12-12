@@ -32,6 +32,19 @@ final class AudioLevel: NSObject, ObservableObject {
     private var lastPublish = Date.distantPast
     private var silentSince: Date?
     private var ring: [Float] = []             // touched on ioQueue only
+    private var eqChains: [EQChain] = []       // per-channel five-band biquad chains
+
+    // Virtual output path: mute original, process, replay.
+    private var eqEnabled: Bool = false        // mirror of Settings.eqOn; drives mute+replay
+    private var outputUnit: AudioUnit?
+    private var sampleRate: Double = 48000
+    private var ringChannels: Int = 2
+    private var ringCapacityFrames: Int = 4096
+    private var ringBuffer: [Float] = []       // interleaved, capacity frames*channels
+    private var ringWritePos: Int = 0          // frame index
+    private var ringReadPos: Int = 0
+    private var ringFrames: Int = 0            // frames available
+    private let ringLock = NSLock()
     private var energy: [Double] = []          // recent low-band energy, used to find beats
     private var lastBeat = Date.distantPast
     private lazy var fftSetup = vDSP_create_fftsetup(10, FFTRadix(kFFTRadix2))
@@ -63,6 +76,17 @@ final class AudioLevel: NSObject, ObservableObject {
         refreshState()
     }
 
+    /// Toggle the virtual mute+replay path to match Settings.eqOn.
+    func applyEQEnabled() {
+        let enabled = SettingsStore.shared.eqOn
+        guard enabled != eqEnabled else { return }
+        eqEnabled = enabled
+        if running {
+            stop()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.refreshState() }
+        }
+    }
+
     private func refreshState() {
         if wanted && hasMusic { start() } else if !wanted { stop() }
     }
@@ -70,6 +94,8 @@ final class AudioLevel: NSObject, ObservableObject {
     func stop() {
         guard running || starting else { return }
         running = false
+        eqChains.forEach { $0.reset() }
+        destroyOutputUnit()
         let agg = aggregateID, tap = tapID, proc = procID
         aggregateID = AudioObjectID(kAudioObjectUnknown)
         tapID = AudioObjectID(kAudioObjectUnknown)
@@ -85,11 +111,14 @@ final class AudioLevel: NSObject, ObservableObject {
 
     @available(macOS 14.2, *)
     private func startTap() -> Bool {
-        let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
+        // Exclude our own process so our replayed (processed) audio is not re-captured -> feedback loop.
+        let selfPID = ProcessInfo.processInfo.processIdentifier
+        let desc = CATapDescription(stereoGlobalTapButExcludeProcesses: [AudioObjectID(selfPID)])
         desc.name = "Spindle"
         desc.uuid = UUID()
         desc.isPrivate = true
-        desc.muteBehavior = .unmuted                      // the music keeps playing normally
+        // Mute the original stream only when we are shaping output; otherwise let it play normally.
+        desc.muteBehavior = eqEnabled ? CATapMuteBehavior(rawValue: 1)! : CATapMuteBehavior(rawValue: 0)!
 
         var tap = AudioObjectID(kAudioObjectUnknown)
         guard AudioHardwareCreateProcessTap(desc, &tap) == noErr else { return false }
@@ -125,6 +154,14 @@ final class AudioLevel: NSObject, ObservableObject {
         tapID = tap
         aggregateID = agg
         procID = proc
+
+        // Query device sample rate.
+        sampleRate = Self.defaultOutputSampleRate()
+        ringChannels = 2
+        ringBuffer = [Float](repeating: 0, count: ringCapacityFrames * ringChannels)
+        ringWritePos = 0; ringReadPos = 0; ringFrames = 0
+
+        if eqEnabled { _ = createOutputUnit() }
         return true
     }
 
@@ -159,6 +196,111 @@ final class AudioLevel: NSObject, ObservableObject {
         }
     }
 
+    // MARK: virtual output (mute + process + replay)
+
+    private static func defaultOutputSampleRate() -> Double {
+        var device = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr else { return 48000 }
+        var sr: Float64 = 48000
+        var srSize = UInt32(MemoryLayout<Float64>.size)
+        var srAddr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyNominalSampleRate,
+                                                mScope: kAudioObjectPropertyScopeGlobal,
+                                                mElement: kAudioObjectPropertyElementMain)
+        if AudioObjectGetPropertyData(device, &srAddr, 0, nil, &srSize, &sr) == noErr { return sr }
+        return 48000
+    }
+
+    private func createOutputUnit() -> Bool {
+        var desc = AudioComponentDescription(componentType: kAudioUnitType_Output,
+                                            componentSubType: kAudioUnitSubType_HALOutput,
+                                            componentManufacturer: kAudioUnitManufacturer_Apple,
+                                            componentFlags: 0, componentFlagsMask: 0)
+        guard let comp = AudioComponentFindNext(nil, &desc) else { return false }
+        var unit: AudioUnit?
+        guard AudioComponentInstanceNew(comp, &unit) == noErr, let u = unit else { return false }
+        // Set output device to default.
+        var device = AudioDeviceID(0)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+                                             mScope: kAudioObjectPropertyScopeGlobal,
+                                             mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &device) == noErr else {
+            AudioComponentInstanceDispose(u); return false
+        }
+        var dev = device
+        guard AudioUnitSetProperty(u, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+                                  &dev, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr else {
+            AudioComponentInstanceDispose(u); return false
+        }
+        // Stream format: interleaved float, device sample rate, 2 channels.
+        var asbd = AudioStreamBasicDescription(mSampleRate: sampleRate,
+            mFormatID: kAudioFormatLinearPCM,
+            mFormatFlags: kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
+            mBytesPerPacket: UInt32(ringChannels * MemoryLayout<Float>.size),
+            mFramesPerPacket: 1,
+            mBytesPerFrame: UInt32(ringChannels * MemoryLayout<Float>.size),
+            mChannelsPerFrame: UInt32(ringChannels),
+            mBitsPerChannel: 32, mReserved: 0)
+        guard AudioUnitSetProperty(u, kAudioUnitProperty_StreamFormat, kAudioUnitScope_Input, 0,
+                                  &asbd, UInt32(MemoryLayout<AudioStreamBasicDescription>.size)) == noErr else {
+            AudioComponentInstanceDispose(u); return false
+        }
+        // Render callback.
+        var cb = AURenderCallbackStruct(inputProc: AudioLevel.renderCallback,
+                                        inputProcRefCon: Unmanaged.passUnretained(self).toOpaque())
+        guard AudioUnitSetProperty(u, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input, 0,
+                                  &cb, UInt32(MemoryLayout<AURenderCallbackStruct>.size)) == noErr else {
+            AudioComponentInstanceDispose(u); return false
+        }
+        guard AudioUnitInitialize(u) == noErr else {
+            AudioComponentInstanceDispose(u); return false
+        }
+        guard AudioOutputUnitStart(u) == noErr else {
+            AudioUnitUninitialize(u); AudioComponentInstanceDispose(u); return false
+        }
+        outputUnit = u
+        return true
+    }
+
+    private func destroyOutputUnit() {
+        if let u = outputUnit {
+            AudioOutputUnitStop(u)
+            AudioUnitUninitialize(u)
+            AudioComponentInstanceDispose(u)
+            outputUnit = nil
+        }
+    }
+
+    // Static render callback trampoline.
+    private static let renderCallback: AURenderCallback = { (inRefCon, ioActionFlags, inTimeStamp, inBusNumber, inNumberFrames, ioData) -> OSStatus in
+        let self_ = Unmanaged<AudioLevel>.fromOpaque(inRefCon).takeUnretainedValue()
+        guard let data = ioData else { return noErr }
+        let abl = UnsafeMutableAudioBufferListPointer(data)
+        guard let buf = abl.first, let raw = buf.mData else { return noErr }
+        let channels = max(Int(buf.mNumberChannels), 1)
+        let out = raw.assumingMemoryBound(to: Float.self)
+        self_.ringLock.lock()
+        for i in 0..<Int(inNumberFrames) {
+            if self_.ringFrames > 0 {
+                let src = (self_.ringReadPos % self_.ringCapacityFrames) * self_.ringChannels
+                for c in 0..<channels {
+                    let ch = min(c, self_.ringChannels - 1)
+                    out[i * channels + c] = self_.ringBuffer[src + ch]
+                }
+                self_.ringReadPos = (self_.ringReadPos + 1) % self_.ringCapacityFrames
+                self_.ringFrames -= 1
+            } else {
+                for c in 0..<channels { out[i * channels + c] = 0 }
+            }
+        }
+        self_.ringLock.unlock()
+        return noErr
+    }
+
     // MARK: analysis (runs on the audio queue)
 
     private func handle(_ list: UnsafePointer<AudioBufferList>) {
@@ -168,11 +310,54 @@ final class AudioLevel: NSObject, ObservableObject {
         let frames = Int(first.mDataByteSize) / (MemoryLayout<Float>.size * channels)
         guard frames > 0 else { return }
         let p = raw.assumingMemoryBound(to: Float.self)
+
+        // Ensure per-channel chains exist.
+        if eqChains.count != channels {
+            eqChains = (0..<channels).map { _ in EQChain(sampleRate: sampleRate) }
+        }
+        let s = SettingsStore.shared
+        let gains = (sub: s.eqSub, low: s.eqLow, mid: s.eqMid,
+                     presence: s.eqPresence, air: s.eqAir)
+        for c in 0..<channels { eqChains[c].update(gains: gains) }
+
+        // Process the whole interleaved buffer through the chains (for replay + analysis).
         var peak: Float = 0
+        // We'll build an EQ'd copy for the ring buffer.
+        var eqd = [Float](repeating: 0, count: frames * channels)
         for i in 0..<frames {
-            let sample = p[i * channels]                   // left channel is enough for a beat
-            ring.append(sample)
-            peak = max(peak, abs(sample))
+            for c in 0..<channels {
+                let idx = i * channels + c
+                let x = Double(p[idx])
+                let y = eqChains[c].process(x)
+                eqd[idx] = Float(y)
+                if c == 0 { peak = max(peak, abs(p[idx])) }
+            }
+        }
+
+        // Write processed audio into the playback ring (only when replaying).
+        if eqEnabled {
+            ringLock.lock()
+            for i in 0..<frames {
+                if ringFrames >= ringCapacityFrames {
+                    // drop oldest
+                    ringReadPos = (ringReadPos + 1) % ringCapacityFrames
+                    ringFrames -= 1
+                }
+                let dst = (ringWritePos % ringCapacityFrames) * ringChannels
+                for c in 0..<ringChannels {
+                    let ch = min(c, channels - 1)
+                    ringBuffer[dst + c] = eqd[i * channels + ch]
+                }
+                ringWritePos = (ringWritePos + 1) % ringCapacityFrames
+                ringFrames += 1
+            }
+            ringLock.unlock()
+        }
+
+        // Analysis on left channel (EQ'd).
+        // Append left channel to mono ring for spectrum (reuse old `ring` array).
+        for i in 0..<frames {
+            ring.append(eqd[i * channels])
         }
         if ring.count > 4096 { ring.removeFirst(ring.count - 2048) }
 

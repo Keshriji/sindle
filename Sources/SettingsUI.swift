@@ -591,7 +591,8 @@ struct SettingsView: View {
                 divider
                 chipsRow("Card", ["Liquid", "Clear", "Solid"], $s.lockGlass)
                 divider
-                sliderRow("Lens bend", $s.lensBend, 0...1)
+                                 sliderRow("Lens bend", $s.lensBend, 0...1)
+                 sliderRow("Lens lean", $s.lensLean, 0...1)
             }
             card("Try it", footer: "The record turns under the clock. Click it to lift the cover, click the cover to fill the screen with lyrics, click the card to go back. Play a song first.") {
                 buttonRow("Preview for 10 seconds", preview)
@@ -628,8 +629,15 @@ struct SettingsView: View {
             Tile(title: "Terminal", caption: "Typed out in green", preview: AnyView(LyricStylePreview(style: 3))),
             Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4))),
             Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5))),
-            Tile(title: "Lens", caption: "Three words, glass-streak changes", preview: AnyView(LyricStylePreview(style: 6))),
-            Tile(title: "Web", caption: "A spider spins each line into a web", preview: AnyView(LyricStylePreview(style: 7)))
+            Tile(title: "Bloom", caption: "One enormous word in a warm room", preview: AnyView(LyricStylePreview(style: 6))),
+            Tile(title: "Chrome", caption: "Metallic word, mirrored", preview: AnyView(LyricStylePreview(style: 7))),
+            Tile(title: "Fly-through", caption: "Words fly in from the distance", preview: AnyView(LyricStylePreview(style: 8))),
+            Tile(title: "Tunnel", caption: "Words down a tunnel", preview: AnyView(LyricStylePreview(style: 9))),
+            Tile(title: "Spiral", caption: "A ribbon of words", preview: AnyView(LyricStylePreview(style: 10))),
+            Tile(title: "Waveform", caption: "Words on a wave", preview: AnyView(LyricStylePreview(style: 11))),
+            Tile(title: "Collage", caption: "Torn paper scraps", preview: AnyView(LyricStylePreview(style: 12))),
+            Tile(title: "Lines", caption: "Plain karaoke lines", preview: AnyView(LyricStylePreview(style: 13))),
+            Tile(title: "Cover", caption: "The album cover is the stage", preview: AnyView(LyricStylePreview(style: 14)))
         ]
     }
 
@@ -695,6 +703,9 @@ struct SettingsView: View {
             card("Style", footer: styleNote(s.lyricStyle)) {
                 tiles(lyricStyleTiles, $s.lyricStyle)
             }
+            card("Live scene", footer: "A live scene that reacts to the song, behind the lyrics. Off keeps the album cover backdrop.") {
+                chipsRow("Scene", LiveScene.allCases.map { $0.name }, $s.lockScene)
+            }
             card("Where") {
                 toggleRow("Open when locked", nil, $s.lockLyricsOn)
                 divider
@@ -731,7 +742,16 @@ struct SettingsView: View {
         case 6:  return "Lens: three words at a time, the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak; the last word of a line cracks and shatters. Fills the lock screen."
         case 7:  return "Web: a white spider hangs beside a web. Each word of the line lands on its own spot with a bright thread and a ring, the earlier words stay as small labels, and the last word swells huge. The spider's horns unfold as the line goes on. Fills the lock screen."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
-        default: return "Aura: one huge word at a time on a turning 3D drum, at the heart of the screen. Fills the lock screen."
+        case 6:  return "Bloom: one enormous word in a warm, foggy room, the cover ghosted behind in sliced bands. Fills the lock screen."
+        case 7:  return "Chrome: the word as polished metal, mirrored below. Fills the lock screen."
+        case 8:  return "Fly-through: the word flies in from the distance. Fills the lock screen."
+        case 9:  return "Tunnel: words travel down a tunnel. Fills the lock screen."
+        case 10: return "Spiral: a ribbon of words. Fills the lock screen."
+        case 11: return "Waveform: words ride a wave. Fills the lock screen."
+        case 12: return "Collage: torn paper scraps. Fills the lock screen."
+        case 13: return "Lines: plain karaoke lines scrolling by. Fills the lock screen."
+        case 14: return "Cover: the album cover itself is the stage. Fills the lock screen."
+        default: return "Aura: one huge word at a time on a turning 3D drum, over a dark heart ringed with the cover's colours. Fills the lock screen."
         }
     }
 
@@ -749,6 +769,16 @@ struct SettingsView: View {
                 chipsRow("Colour", ["White", "Rainbow"], $s.eqColorMode)
                 divider
                 sliderRow("Sensitivity", $s.eqSensitivity, 0.3...3.0)
+                divider
+                sliderRow("Sub", $s.eqSub, -12...12)
+                divider
+                sliderRow("Low", $s.eqLow, -12...12)
+                divider
+                sliderRow("Mid", $s.eqMid, -12...12)
+                divider
+                sliderRow("Presence", $s.eqPresence, -12...12)
+                divider
+                sliderRow("Air", $s.eqAir, -12...12)
             }
             card("Edge bars") {
                 toggleRow("Volume and brightness on the screen edges", "Hover a bar to widen it, drag to change", $s.edgeSlidersOn)
