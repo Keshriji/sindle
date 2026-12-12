@@ -66,6 +66,7 @@ struct LiquidGlassBackground<S: InsettableShape>: View {
     var tint: Color = .white
     /// Black at the top, clearing downwards (see above).
     var notchFade: Bool = false
+    var interactive: Bool = false
 
     /// How much of the backdrop is blurred, and how dark the pane is, per frost level. Each step is clearly different.
     private var level: Int { min(max(frost, 0), 3) }
@@ -108,7 +109,7 @@ struct LiquidGlassBackground<S: InsettableShape>: View {
                 Color.black.opacity(shade * 0.7)
             }
             .clipShape(shape)
-            .glassEffect(level == 0 ? .clear.tint(tint.opacity(0.08)) : .regular.tint(tint.opacity(0.10)), in: shape)
+            .glassEffect(level == 0 ? .clear.tint(tint.opacity(0.08)).interactive(interactive) : .regular.tint(tint.opacity(0.10)).interactive(interactive), in: shape)
             .overlay { if notchFade { fade.allowsHitTesting(false) } }
             .overlay(shape.strokeBorder(rim, lineWidth: notchFade ? 1.3 : 0.8))
             .overlay(LiquidGlassRings(shape: shape, strength: notchFade ? 0.6 : 1))

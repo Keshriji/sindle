@@ -364,6 +364,7 @@ struct LockScreenView: View {
 struct LockGlassPane: View {
     let radius: CGFloat
     let u: CGFloat
+    var interactive: Bool = false
 
     var body: some View {
         let glass = SettingsStore.shared.lockGlass
@@ -375,7 +376,7 @@ struct LockGlassPane: View {
             } else {
                 ZStack {
                     // blur, system glass and the library's edge layers all live in LiquidGlassBackground
-                    LiquidGlassBackground(shape: shape, frost: 0, darkness: glass == 1 ? 0.03 : 0.08, tint: .white, notchFade: false)
+                    LiquidGlassBackground(shape: shape, frost: 0, darkness: glass == 1 ? 0.03 : 0.08, tint: .white, notchFade: false, interactive: interactive)
                     shape.fill(LinearGradient(colors: [.white.opacity(glass == 1 ? 0.10 : 0.16), .white.opacity(0.03), .clear],
                                               startPoint: .topLeading, endPoint: UnitPoint(x: 0.6, y: 0.7)))
                         .blendMode(.plusLighter)
@@ -450,18 +451,21 @@ struct LockClockWidget: View {
 
     var body: some View {
         let h: CGFloat = size.height
+        let u: CGFloat = size.width / 100
         LockTimeline(every: 1) { tl in
-            ZStack {
+            VStack(spacing: 0.12 * u) {
                 Text(Self.dateFormatter.string(from: tl.date))
                     .font(.system(size: h * 0.022, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.82))
-                    .shadow(color: .black.opacity(0.25), radius: h * 0.004, y: h * 0.002)
-                    .position(x: size.width / 2, y: h * 0.112)
-                GlassText(text: timeText(tl.date), size: h * 0.15)
-                    .position(x: size.width / 2, y: h * 0.19)
+                    .foregroundStyle(.white.opacity(0.72))
+                Text(timeText(tl.date))
+                    .font(.system(size: h * 0.15, weight: .heavy, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white)
             }
-            .frame(width: size.width, height: size.height)
+            .padding(EdgeInsets(top: 0.6 * u, leading: 1.4 * u, bottom: 0.6 * u, trailing: 1.4 * u))
+            .background(LockGlassPane(radius: 1.4 * u, u: u))
+            .position(x: size.width / 2, y: h * 0.19)
         }
+        .frame(width: size.width, height: size.height)
     }
 }
 
@@ -600,7 +604,7 @@ struct LockCard: View {
     /// The card is the same clear glass as the clock's digits (`LockGlassPane`) in all three modes. "Liquid" is the full
     /// effect, "Clear" the same pane with less frost, and "Solid" a plain dark card.
     private var cardBackground: some View {
-        LockGlassPane(radius: 1.3 * u, u: u)
+        LockGlassPane(radius: 1.3 * u, u: u, interactive: true)
     }
 
     private func fmt(_ value: Double) -> String {
