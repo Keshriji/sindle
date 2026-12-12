@@ -149,7 +149,6 @@ struct LockScreenView: View {
                 if s.glowOn && s.glowOnLock {
                     LockBeatGlow(audio: audio, tint: tint, playing: track?.isPlaying ?? false).zIndex(5)
                 }
-                clockWidget(m, mode).zIndex(9)
                 card(m, mode).opacity(s.mistClear ? 0 : 1).animation(.easeOut(duration: 0.5), value: s.mistClear).zIndex(10)      // always above the lyrics, whatever the lyric style
                 record(m, mode).opacity(s.mistClear ? 0 : 1).animation(.easeOut(duration: 0.5), value: s.mistClear).zIndex(11)    // and the small record peeks through the card's slot
             }
@@ -338,16 +337,6 @@ struct LockScreenView: View {
             .animation(.easeInOut(duration: 0.5).delay(mode == .lyrics ? 0.25 : 0), value: mode)
     }
 
-    /// The system clock's place and look: the date small on top, the time huge beneath it, both centred at the top, in
-    /// translucent glass. Our backdrop covers the system clock on the lyrics stage, so this stands in for it.
-    private func clockWidget(_ m: LockMetrics, _ mode: LockMode) -> some View {
-        let on: Bool = mode == .lyrics && s.lockClockOn
-        return LockClockWidget(size: m.size)
-            .frame(width: m.size.width, height: m.size.height)
-            .opacity(on ? 1 : 0)
-            .allowsHitTesting(false)
-            .animation(.easeInOut(duration: 0.5).delay(on ? 0.3 : 0), value: on)
-    }
 
     private func advance() {
         let next = LockMode(rawValue: (mode.rawValue + 1) % 3) ?? .record
@@ -384,88 +373,6 @@ struct LockGlassPane: View {
             }
         }
         .shadow(color: .black.opacity(0.25), radius: 1.4 * u, y: 0.85 * u)          // the library's 0 12px 40px
-    }
-}
-
-/// Text drawn as a piece of glass, like the system clock: a frosted, see-through body, a faint white wash, a rim on the
-/// upper left and a brighter one on the lower right (the library's 135 degree edge gradient), and a soft shadow.
-struct GlassText: View {
-    let text: String
-    let size: CGFloat
-    var weight: Font.Weight = .heavy
-    var design: Font.Design = .rounded
-
-    private func glyph() -> some View {
-        Text(text)
-            .font(.system(size: size, weight: weight, design: design).monospacedDigit())
-            .lineLimit(1)
-            .fixedSize()
-    }
-
-    var body: some View {
-        let rim: CGFloat = max(0.8, size * 0.014)
-        ZStack {
-            glyph().foregroundStyle(Color.black.opacity(0.20)).blur(radius: size * 0.03).offset(y: size * 0.02)
-            glyph().foregroundStyle(.ultraThinMaterial)
-            glyph().foregroundStyle(LinearGradient(colors: [.white.opacity(0.60), .white.opacity(0.28)], startPoint: .top, endPoint: .bottom))
-            ZStack {
-                glyph().foregroundStyle(Color.white).offset(x: -rim, y: -rim)
-                glyph().foregroundStyle(Color.black).blendMode(.destinationOut)
-            }
-            .compositingGroup()
-            .opacity(0.55)
-            ZStack {
-                glyph().foregroundStyle(Color.white).offset(x: rim, y: rim)
-                glyph().foregroundStyle(Color.black).blendMode(.destinationOut)
-            }
-            .compositingGroup()
-            .opacity(0.85)
-        }
-        .environment(\.colorScheme, .dark)
-    }
-}
-
-/// The date and time at the top centre where the system puts them, smaller, drawn in glass. It runs on `LockTimeline` (a plain timer) because SwiftUI's own clock-driven
-/// views stall on the lock screen.
-struct LockClockWidget: View {
-    let size: CGSize
-
-    private static let twelveHour: Bool = {
-        let f: String = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: Locale.current) ?? ""
-        return f.contains("a")
-    }()
-
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.setLocalizedDateFormatFromTemplate("EEEdMMM")
-        return f
-    }()
-
-    private func timeText(_ date: Date) -> String {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: date)
-        let hour: Int = c.hour ?? 0
-        let minute: Int = c.minute ?? 0
-        if Self.twelveHour { return String(format: "%d:%02d", ((hour + 11) % 12) + 1, minute) }
-        return String(format: "%02d:%02d", hour, minute)
-    }
-
-    var body: some View {
-        let h: CGFloat = size.height
-        let u: CGFloat = size.width / 100
-        LockTimeline(every: 1) { tl in
-            VStack(spacing: 0.12 * u) {
-                Text(Self.dateFormatter.string(from: tl.date))
-                    .font(.system(size: h * 0.022, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.72))
-                Text(timeText(tl.date))
-                    .font(.system(size: h * 0.15, weight: .heavy, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white)
-            }
-            .padding(EdgeInsets(top: 0.6 * u, leading: 1.4 * u, bottom: 0.6 * u, trailing: 1.4 * u))
-            .background(LockGlassPane(radius: 1.4 * u, u: u))
-            .position(x: size.width / 2, y: h * 0.19)
-        }
-        .frame(width: size.width, height: size.height)
     }
 }
 
