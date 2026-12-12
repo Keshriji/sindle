@@ -98,6 +98,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // and the accessibility check all take time, and none of them may hold up the first frame.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             guard let self else { return }
+            Task { await Licensing.shared.sync() }      // the free days and the saved code come from the Spindle site
             BrowserBridge.shared.start()
             self.player.start(); self.weather.start(); self.system.start(); self.status.start(); self.tools.start()
             self.lockLyrics?.start()
@@ -105,6 +106,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.panel?.reposition(); self?.edges.forEach { $0.reposition() }
+        }
+        // A Mac that was offline checks again as soon as the app comes back to the front.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification,
+                                               object: nil, queue: .main) { _ in
+            Task { await Licensing.shared.sync() }
         }
     }
 

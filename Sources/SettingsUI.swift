@@ -107,6 +107,7 @@ struct SettingsView: View {
     @ObservedObject var player: NowPlaying
     @ObservedObject var bridge = BrowserBridge.shared
     @ObservedObject var keys = KeySoundEngine.shared
+    @ObservedObject var license = Licensing.shared
     var preview: () -> Void
     @State private var pane: Pane = .nowPlaying
     @State private var query = ""
@@ -128,6 +129,7 @@ struct SettingsView: View {
         }
         .frame(width: 920, height: 640)
         .ignoresSafeArea()
+        .onAppear { license.refresh(); Task { await license.sync() } }
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         .environment(\.colorScheme, .dark)
@@ -951,6 +953,28 @@ struct SettingsView: View {
                 permRow("Location", "Weather. Without it your approximate city is used", nil, "Privacy_LocationServices")
                 divider
                 permRow("Full Disk Access", "Focus mode pop-up", nil, "Privacy_AllFiles")
+            }
+            card("Licence", footer: "The code is checked with the Spindle site, so it must be a real one. One code works on two Macs. To move it, turn it off on the old Mac first. Turn off needs the internet; with no connection, Spindle keeps the last answer it got.") {
+                row("Spindle", license.summary) {
+                    if license.isLicensed {
+                        Button("Turn Off on This Mac") { Task { await license.deactivate() } }
+                            .disabled(license.busy)
+                    } else {
+                        Button("Enter code…") { CodeSheetController.show() }
+                    }
+                }
+                if let note = license.notice {
+                    divider
+                    row("Licence server", note) {
+                        Button("Try again") { Task { await license.sync() } }.disabled(license.busy)
+                    }
+                }
+                if license.isLicensed {
+                    divider
+                    row("Code", "Checked with the Spindle site") {
+                        Text(license.storedCode).font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+                    }
+                }
             }
             card("About", footer: "Spindle is an independent app and isn't affiliated with Spotify, Apple or Google. Weather: MET Norway. Lyrics: LRCLIB.") {
                 row("Version") { Text("0.1.0").foregroundStyle(.secondary) }
