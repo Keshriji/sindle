@@ -9,6 +9,55 @@ import SwiftUI
 /// the menu bar, and clears downwards into frosted, slightly desaturated glass with a bright rim along its lower and right
 /// edges. That is how the reference looks. With it off the pane is one even tint, with a rim bright on the upper left and
 /// lower right.
+/// The edge layers of rdev/liquid-glass-react (https://github.com/rdev/liquid-glass-react), drawn natively.
+///
+/// That library builds Apple's glass in a browser from an SVG displacement filter plus these edge layers, and the filter
+/// has no counterpart in SwiftUI (nothing here can bend the pixels behind a view), so the bending itself comes from the
+/// system glass on macOS 26 and from the blur and sheen elsewhere. What is ported is its recipe for the edge: two 1.5pt
+/// rings painted with a 135 degree gradient that is clear at both ends and brightest about two thirds of the way across
+/// (one screened at 20%, one overlaid), the 0.5pt white hairline and soft inner top light that sit in the ring, and the
+/// fringe of red and blue that chromatic aberration leaves along the rim (aberrationIntensity 2).
+struct LiquidGlassRings<S: InsettableShape>: View {
+    let shape: S
+    /// 0 off ... 1 as in the library; scales every layer.
+    var strength: Double = 1
+
+    private func ring(_ a: Double, _ b: Double) -> LinearGradient {
+        LinearGradient(stops: [
+            .init(color: .white.opacity(0.0), location: 0.0),
+            .init(color: .white.opacity(a), location: 0.33),
+            .init(color: .white.opacity(b), location: 0.66),
+            .init(color: .white.opacity(0.0), location: 1.0)
+        ], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    var body: some View {
+        ZStack {
+            // aberration: the red and blue channels sit a hair apart along the rim
+            shape.strokeBorder(Color(red: 1.0, green: 0.25, blue: 0.2).opacity(0.22 * strength), lineWidth: 1.0)
+                .offset(x: -0.7, y: -0.7)
+                .blendMode(.plusLighter)
+            shape.strokeBorder(Color(red: 0.2, green: 0.55, blue: 1.0).opacity(0.22 * strength), lineWidth: 1.0)
+                .offset(x: 0.7, y: 0.7)
+                .blendMode(.plusLighter)
+            // the two gradient rings
+            shape.strokeBorder(ring(0.12, 0.40), lineWidth: 1.5)
+                .opacity(0.2 * strength * 4)           // the library's 20% layer, lifted: SwiftUI's screen over a dark pane is fainter
+                .blendMode(.screen)
+            shape.strokeBorder(ring(0.32, 0.60), lineWidth: 1.5)
+                .opacity(strength)
+                .blendMode(.overlay)
+            // inset hairline and soft light along the top
+            shape.strokeBorder(Color.white.opacity(0.5 * strength), lineWidth: 0.5)
+            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.25 * strength), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.4)),
+                               lineWidth: 2)
+                .blur(radius: 1.2)
+        }
+        .clipShape(shape)
+        .allowsHitTesting(false)
+    }
+}
+
 struct LiquidGlassBackground<S: InsettableShape>: View {
     let shape: S
     /// 0 Light, 1 Medium, 2 Heavy, 3 Solid (Settings > Island > Look > Frost).
@@ -62,6 +111,7 @@ struct LiquidGlassBackground<S: InsettableShape>: View {
             .glassEffect(level == 0 ? .clear.tint(tint.opacity(0.08)) : .regular.tint(tint.opacity(0.10)), in: shape)
             .overlay { if notchFade { fade.allowsHitTesting(false) } }
             .overlay(shape.strokeBorder(rim, lineWidth: notchFade ? 1.3 : 0.8))
+            .overlay(LiquidGlassRings(shape: shape, strength: notchFade ? 0.6 : 1))
         } else {
             layered
         }
@@ -111,6 +161,7 @@ struct LiquidGlassBackground<S: InsettableShape>: View {
             }
             shape.strokeBorder(rim, lineWidth: notchFade ? 1.4 : 1)
             shape.strokeBorder(Color.white.opacity(0.06), lineWidth: 3).blur(radius: 1.5).clipShape(shape)
+            LiquidGlassRings(shape: shape, strength: notchFade ? 0.6 : 1)
         }
         .compositingGroup()
         .environment(\.colorScheme, .dark)

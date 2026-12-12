@@ -374,21 +374,20 @@ struct LockGlassPane: View {
                     .overlay(shape.strokeBorder(.white.opacity(0.13), lineWidth: 1))
             } else {
                 ZStack {
+                    // blur, system glass and the library's edge layers all live in LiquidGlassBackground
                     LiquidGlassBackground(shape: shape, frost: 0, darkness: glass == 1 ? 0.03 : 0.08, tint: .white, notchFade: false)
-                    shape.fill(LinearGradient(colors: [.white.opacity(glass == 1 ? 0.14 : 0.22), .white.opacity(0.04), .clear],
+                    shape.fill(LinearGradient(colors: [.white.opacity(glass == 1 ? 0.10 : 0.16), .white.opacity(0.03), .clear],
                                               startPoint: .topLeading, endPoint: UnitPoint(x: 0.6, y: 0.7)))
                         .blendMode(.plusLighter)
-                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.10), .white.opacity(0.45)],
-                                                      startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
                 }
             }
         }
-        .shadow(color: .black.opacity(0.22), radius: 0.6 * u, y: 0.3 * u)
+        .shadow(color: .black.opacity(0.25), radius: 1.4 * u, y: 0.85 * u)          // the library's 0 12px 40px
     }
 }
 
-/// Text drawn as a piece of glass, like the system clock: a frosted, see-through body, a faint white wash, a bright rim
-/// on the upper left, a softer one on the lower right, and a soft shadow.
+/// Text drawn as a piece of glass, like the system clock: a frosted, see-through body, a faint white wash, a rim on the
+/// upper left and a brighter one on the lower right (the library's 135 degree edge gradient), and a soft shadow.
 struct GlassText: View {
     let text: String
     let size: CGFloat
@@ -413,20 +412,19 @@ struct GlassText: View {
                 glyph().foregroundStyle(Color.black).blendMode(.destinationOut)
             }
             .compositingGroup()
-            .opacity(0.9)
+            .opacity(0.55)
             ZStack {
                 glyph().foregroundStyle(Color.white).offset(x: rim, y: rim)
                 glyph().foregroundStyle(Color.black).blendMode(.destinationOut)
             }
             .compositingGroup()
-            .opacity(0.4)
+            .opacity(0.85)
         }
         .environment(\.colorScheme, .dark)
     }
 }
 
-/// The date and time where the system puts them (centred, the date at about 15% of the screen height and the time
-/// huge beneath it), drawn in glass. It runs on `LockTimeline` (a plain timer) because SwiftUI's own clock-driven
+/// The date and time at the top centre where the system puts them, smaller, drawn in glass. It runs on `LockTimeline` (a plain timer) because SwiftUI's own clock-driven
 /// views stall on the lock screen.
 struct LockClockWidget: View {
     let size: CGSize
@@ -455,12 +453,12 @@ struct LockClockWidget: View {
         LockTimeline(every: 1) { tl in
             ZStack {
                 Text(Self.dateFormatter.string(from: tl.date))
-                    .font(.system(size: h * 0.034, weight: .semibold))
+                    .font(.system(size: h * 0.022, weight: .semibold))
                     .foregroundStyle(Color.white.opacity(0.82))
                     .shadow(color: .black.opacity(0.25), radius: h * 0.004, y: h * 0.002)
-                    .position(x: size.width / 2, y: h * 0.148)
-                GlassText(text: timeText(tl.date), size: h * 0.245)
-                    .position(x: size.width / 2, y: h * 0.285)
+                    .position(x: size.width / 2, y: h * 0.112)
+                GlassText(text: timeText(tl.date), size: h * 0.15)
+                    .position(x: size.width / 2, y: h * 0.19)
             }
             .frame(width: size.width, height: size.height)
         }
