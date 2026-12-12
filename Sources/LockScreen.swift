@@ -338,15 +338,13 @@ struct LockScreenView: View {
             .animation(.easeInOut(duration: 0.5).delay(mode == .lyrics ? 0.25 : 0), value: mode)
     }
 
-    /// The time and date in a pane of liquid glass with the same rounded corners and glass as the music card, above the
-    /// cover and in line with it. Only on the lyrics stage.
+    /// The system clock's place and look: the date small on top, the time huge beneath it, both centred at the top, in
+    /// translucent glass. Our backdrop covers the system clock on the lyrics stage, so this stands in for it.
     private func clockWidget(_ m: LockMetrics, _ mode: LockMode) -> some View {
-        let r = m.rect(13.7, 6.8, 25.8, 10.2)       // above the cover, in line with it (the screen is only ~56 units tall, so there is no room below the card)
         let on: Bool = mode == .lyrics && s.lockClockOn
-        return LockClockWidget(u: m.u, size: r.size)
-            .offset(x: r.minX, y: r.minY)
+        return LockClockWidget(size: m.size)
+            .frame(width: m.size.width, height: m.size.height)
             .opacity(on ? 1 : 0)
-            .scaleEffect(on ? 1 : 0.96, anchor: .topLeading)
             .allowsHitTesting(false)
             .animation(.easeInOut(duration: 0.5).delay(on ? 0.3 : 0), value: on)
     }
@@ -361,7 +359,8 @@ struct LockScreenView: View {
 
 // MARK: - clock widget
 
-/// The same glass as the music card (Settings > Lock screen > Glass: Liquid, Clear or Solid).
+/// The lock screen's glass: clear and bright like the system clock's digits, with the wallpaper softly bent through it,
+/// a sheen across the upper left and a crisp rim. Settings > Lock screen > Glass: Liquid, Clear (less frost) or Solid.
 struct LockGlassPane: View {
     let radius: CGFloat
     let u: CGFloat
@@ -374,17 +373,62 @@ struct LockGlassPane: View {
                 shape.fill(Color(white: 0.10).opacity(0.96))
                     .overlay(shape.strokeBorder(.white.opacity(0.13), lineWidth: 1))
             } else {
-                LiquidGlassBackground(shape: shape, frost: glass == 1 ? 0 : 1, darkness: glass == 1 ? 0.10 : 0.22, tint: .white, notchFade: false)
+                ZStack {
+                    LiquidGlassBackground(shape: shape, frost: 0, darkness: glass == 1 ? 0.03 : 0.08, tint: .white, notchFade: false)
+                    shape.fill(LinearGradient(colors: [.white.opacity(glass == 1 ? 0.14 : 0.22), .white.opacity(0.04), .clear],
+                                              startPoint: .topLeading, endPoint: UnitPoint(x: 0.6, y: 0.7)))
+                        .blendMode(.plusLighter)
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.10), .white.opacity(0.45)],
+                                                      startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.2)
+                }
             }
         }
         .shadow(color: .black.opacity(0.22), radius: 0.6 * u, y: 0.3 * u)
     }
 }
 
-/// A rounded liquid-glass time widget: the weekday and date small on top, the time large beneath. It runs on
-/// `LockTimeline` (a plain timer) because SwiftUI's own clock-driven views stall on the lock screen.
+/// Text drawn as a piece of glass, like the system clock: a frosted, see-through body, a faint white wash, a bright rim
+/// on the upper left, a softer one on the lower right, and a soft shadow.
+struct GlassText: View {
+    let text: String
+    let size: CGFloat
+    var weight: Font.Weight = .heavy
+    var design: Font.Design = .rounded
+
+    private func glyph() -> some View {
+        Text(text)
+            .font(.system(size: size, weight: weight, design: design).monospacedDigit())
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    var body: some View {
+        let rim: CGFloat = max(0.8, size * 0.014)
+        ZStack {
+            glyph().foregroundStyle(Color.black.opacity(0.20)).blur(radius: size * 0.03).offset(y: size * 0.02)
+            glyph().foregroundStyle(.ultraThinMaterial)
+            glyph().foregroundStyle(LinearGradient(colors: [.white.opacity(0.60), .white.opacity(0.28)], startPoint: .top, endPoint: .bottom))
+            ZStack {
+                glyph().foregroundStyle(Color.white).offset(x: -rim, y: -rim)
+                glyph().foregroundStyle(Color.black).blendMode(.destinationOut)
+            }
+            .compositingGroup()
+            .opacity(0.9)
+            ZStack {
+                glyph().foregroundStyle(Color.white).offset(x: rim, y: rim)
+                glyph().foregroundStyle(Color.black).blendMode(.destinationOut)
+            }
+            .compositingGroup()
+            .opacity(0.4)
+        }
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+/// The date and time where the system puts them (centred, the date at about 15% of the screen height and the time
+/// huge beneath it), drawn in glass. It runs on `LockTimeline` (a plain timer) because SwiftUI's own clock-driven
+/// views stall on the lock screen.
 struct LockClockWidget: View {
-    let u: CGFloat
     let size: CGSize
 
     private static let twelveHour: Bool = {
@@ -392,51 +436,33 @@ struct LockClockWidget: View {
         return f.contains("a")
     }()
 
-    private func timeText(_ date: Date) -> (digits: String, suffix: String) {
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate("EEEdMMM")
+        return f
+    }()
+
+    private func timeText(_ date: Date) -> String {
         let c = Calendar.current.dateComponents([.hour, .minute], from: date)
         let hour: Int = c.hour ?? 0
         let minute: Int = c.minute ?? 0
-        if Self.twelveHour {
-            let h12: Int = ((hour + 11) % 12) + 1
-            return (String(format: "%d:%02d", h12, minute), hour < 12 ? "AM" : "PM")
-        }
-        return (String(format: "%02d:%02d", hour, minute), "")
+        if Self.twelveHour { return String(format: "%d:%02d", ((hour + 11) % 12) + 1, minute) }
+        return String(format: "%02d:%02d", hour, minute)
     }
 
     var body: some View {
+        let h: CGFloat = size.height
         LockTimeline(every: 1) { tl in
-            let t = timeText(tl.date)
-            let day: String = tl.date.formatted(.dateTime.weekday(.wide)).uppercased()
-            let date: String = tl.date.formatted(.dateTime.day().month(.wide))
-            VStack(alignment: .leading, spacing: 0.2 * u) {
-                HStack(spacing: 0.6 * u) {
-                    Text(day)
-                        .font(.system(size: 0.82 * u, weight: .semibold))
-                        .tracking(0.08 * u)
-                        .foregroundStyle(.white.opacity(0.72))
-                    Text(date)
-                        .font(.system(size: 0.82 * u, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.5))
-                    Spacer(minLength: 0)
-                }
-                Spacer(minLength: 0)
-                HStack(alignment: .firstTextBaseline, spacing: 0.5 * u) {
-                    Text(t.digits)
-                        .font(.system(size: 5.0 * u, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    if !t.suffix.isEmpty {
-                        Text(t.suffix)
-                            .font(.system(size: 1.2 * u, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.6))
-                    }
-                    Spacer(minLength: 0)
-                }
+            ZStack {
+                Text(Self.dateFormatter.string(from: tl.date))
+                    .font(.system(size: h * 0.034, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.82))
+                    .shadow(color: .black.opacity(0.25), radius: h * 0.004, y: h * 0.002)
+                    .position(x: size.width / 2, y: h * 0.148)
+                GlassText(text: timeText(tl.date), size: h * 0.245)
+                    .position(x: size.width / 2, y: h * 0.285)
             }
-            .padding(EdgeInsets(top: 1.0 * u, leading: 1.5 * u, bottom: 0.7 * u, trailing: 1.5 * u))
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
-            .background(LockGlassPane(radius: 2.0 * u, u: u))
+            .frame(width: size.width, height: size.height)
         }
     }
 }
@@ -573,22 +599,10 @@ struct LockCard: View {
         .buttonStyle(.plain)
     }
 
-    /// The card is a pane of liquid glass in all three modes (record, cover, lyrics): the same `LiquidGlassBackground` the
-    /// island uses (the system glass on macOS 26, drawn from layers elsewhere), with a sheen across the top, light
-    /// gathering along the lower and right edges, and a bright rim. "Liquid" is the full effect, "Clear" the same pane
-    /// with less frost, and "Solid" a plain dark card.
+    /// The card is the same clear glass as the clock's digits (`LockGlassPane`) in all three modes. "Liquid" is the full
+    /// effect, "Clear" the same pane with less frost, and "Solid" a plain dark card.
     private var cardBackground: some View {
-        let glass = SettingsStore.shared.lockGlass
-        let shape = RoundedRectangle(cornerRadius: 1.3 * u, style: .continuous)
-        return Group {
-            if glass == 2 {
-                shape.fill(Color(white: 0.10).opacity(0.96))
-                    .overlay(shape.strokeBorder(.white.opacity(0.13), lineWidth: 1))
-            } else {
-                LiquidGlassBackground(shape: shape, frost: glass == 1 ? 0 : 1, darkness: glass == 1 ? 0.10 : 0.22, tint: .white, notchFade: false)
-            }
-        }
-        .shadow(color: .black.opacity(0.22), radius: 0.6 * u, y: 0.3 * u)
+        LockGlassPane(radius: 1.3 * u, u: u)
     }
 
     private func fmt(_ value: Double) -> String {

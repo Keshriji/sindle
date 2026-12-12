@@ -575,7 +575,7 @@ struct SettingsView: View {
                 divider
                 toggleRow("Play, pause and skip in the card", nil, $s.lockControlsOn)
                 divider
-                toggleRow("Clock widget with the lyrics", "A liquid-glass time and date pane above the cover", $s.lockClockOn)
+                toggleRow("Clock with the lyrics", "The date and time in glass, where the system clock sits", $s.lockClockOn)
                 divider
                 toggleRow("Click when the Mac locks and unlocks", nil, $s.lockSoundsOn)
             }
