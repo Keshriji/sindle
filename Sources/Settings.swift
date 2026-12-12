@@ -49,12 +49,6 @@ final class SettingsStore: ObservableObject {
     @Published var catOn: Bool          { didSet { put("catOn", catOn) } }                  // pixel cat when nothing is playing
     @Published var eqColorMode: Int     { didSet { put("eqColorMode", eqColorMode) } }       // 0 white, 1 rainbow
     @Published var eqSensitivity: Double { didSet { put("eqSensitivity", eqSensitivity) } }
-    // Five-band biquad EQ (dB, -12...+12): Sub, Low, Mid, Presence, Air.
-    @Published var eqSub: Double        { didSet { put("eqSub", eqSub) } }
-    @Published var eqLow: Double        { didSet { put("eqLow", eqLow) } }
-    @Published var eqMid: Double        { didSet { put("eqMid", eqMid) } }
-    @Published var eqPresence: Double   { didSet { put("eqPresence", eqPresence) } }
-    @Published var eqAir: Double        { didSet { put("eqAir", eqAir) } }
     @Published var glassMaterial: Int   { didSet { put("glassMaterial", glassMaterial) } }
     @Published var glassTint: Double    { didSet { put("glassTint", glassTint) } }
     @Published var glassLiquid: Bool    { didSet { put("glassLiquid", glassLiquid) } }        // island glass: the Metal wallpaper refraction (Sources/IslandGlass.swift)
@@ -81,8 +75,6 @@ final class SettingsStore: ObservableObject {
     @Published var webFlow: Double      { didSet { put("webFlow", webFlow) } }                    // how fast the Web backdrop's colour drifts (1 = slow, as in the preview)
     @Published var lockGlass: Int       { didSet { put("lockGlass", lockGlass) } }           // 0 liquid, 1 clear, 2 off
     @Published var lensBend: Double     { didSet { put("lensBend", lensBend) } }             // how much the lens bends the lines beside it
-    @Published var lensLean: Double     { didSet { put("lensLean", lensLean) } }             // how much the words lean
-    @Published var lockScene: Int        { didSet { put("lockScene", lockScene) } }            // 0 off, 1 aurora, … live GPU scene
     @Published var lyricBackground: Int { didSet { put("lyricBackground", lyricBackground) } } // 0 dark, 1 album blur
     @Published var lyricScatter: Double { didSet { put("lyricScatter", lyricScatter) } }
     @Published var lyricOffset: Double  { didSet { put("lyricOffset", lyricOffset) } }       // seconds the lyrics run early
@@ -145,8 +137,6 @@ final class SettingsStore: ObservableObject {
         glowBPM = Self.num("glowBPM", 100)
         eqOn = Self.flag("eqOn", true); eqBars = Self.int("eqBars", 5); eqStyle = Self.int("eqStyle", 0); catOn = Self.flag("catOn", true); gokuWarmup = Self.flag("gokuWarmup", true); petChoice = Self.int("petChoice", 0); eqColorMode = Self.int("eqColorMode", 0)
         eqSensitivity = Self.num("eqSensitivity", 1); glassMaterial = Self.int("glassMaterial", 0)
-        eqSub = Self.num("eqSub", 0); eqLow = Self.num("eqLow", 0); eqMid = Self.num("eqMid", 0)
-        eqPresence = Self.num("eqPresence", 0); eqAir = Self.num("eqAir", 0)
         glassTint = Self.num("glassTint", 0.3); glassLiquid = Self.flag("glassLiquid", true); glassFade = Self.flag("glassFade", true)
         keepOpen = Self.flag("keepOpen", false); hapticsOn = Self.flag("hapticsOn", true)
         lockStage = Self.int("lockStage", 2); lockDim = Self.num("lockDim", 0.6); lockRecordSize = Self.num("lockRecordSize", 160)
@@ -157,9 +147,6 @@ final class SettingsStore: ObservableObject {
         lockCardOnLens = Self.flag("lockCardOnLens", false); lensFog = Self.num("lensFog", 0.7); lensWeight = Self.num("lensWeight", 0.6); lensShake = Self.num("lensShake", 1.0)
         lockCardOnWeb = Self.flag("lockCardOnWeb", false); webFlow = Self.num("webFlow", 1.0)
         lockGlass = Self.int("lockGlass", 0); lensBend = Self.num("lensBend", 0.5)
-        lensLean = Self.num("lensLean", 0.3); lensWeight = Self.num("lensWeight", 0.5); lensFog = Self.num("lensFog", 0.5)
-        backdropMotion = Self.num("backdropMotion", 1.0); backdropBlur = Self.num("backdropBlur", 0.5); backdropRipple = Self.num("backdropRipple", 1.0)
-        lockScene = Self.int("lockScene", 0)
         lyricBackground = Self.int("lyricBackground", 1)
         lyricOffset = Self.num("lyricOffset", 0.35); lyricScatter = Self.num("lyricScatter", 0.3)
         lyricColorMode = Self.int("lyricColorMode", 1)
