@@ -92,7 +92,11 @@ struct FluidPalette: Equatable {
         let acc = OKLab.lch(0.26, 0.026, 280)
         let dark = OKLab.lch(0.12, 0.006, 250)
         let light = OKLab.lch(0.80, 0.008, 260)
-        return FluidPalette(all: [dom, sec, acc, dark, light, (dom + sec) * 0.5, (sec + acc) * 0.5, dom * 0.6 + light * 0.4])
+        let mid1: SIMD3<Double> = (dom + sec) * 0.5
+        let mid2: SIMD3<Double> = (sec + acc) * 0.5
+        let mid3: SIMD3<Double> = dom * 0.6 + light * 0.4
+        let all: [SIMD3<Double>] = [dom, sec, acc, dark, light, mid1, mid2, mid3]
+        return FluidPalette(all: all)
     }()
 
     init(all: [SIMD3<Double>]) {
@@ -118,7 +122,8 @@ struct FluidPalette: Equatable {
 }
 
 enum FluidPaletteExtractor {
-    static let side: Int = 64
+    static let side: Int = 64            // the palette is read from 64x64
+    static let texSide: Int = 256        // the cover texture is kept at 256x256
 
     /// Reads a palette from a 64x64 BGRA thumbnail (see `FluidArtworkCache.thumb`).
     static func extract(thumb: [UInt8]) -> FluidPalette {
@@ -165,7 +170,9 @@ enum FluidPaletteExtractor {
         var wbin = [Double](repeating: 0, count: bins)
         var sbin = [SIMD3<Double>](repeating: SIMD3(0, 0, 0), count: bins)
         for i in 0..<n where chromas[i] >= 0.03 {
-            let w: Double = chromas[i] * (0.4 + 0.6 * max(0, 1 - abs(labs[i].x - 0.6) * 1.4))
+            let off: Double = abs(labs[i].x - 0.6) * 1.4
+            let midTone: Double = max(0, 1 - off)
+            let w: Double = chromas[i] * (0.4 + 0.6 * midTone)
             let b: Int = Int(hues[i] / 30) % bins
             wbin[b] += w
             sbin[b] += labs[i] * w
@@ -193,42 +200,66 @@ enum FluidPaletteExtractor {
         if neutral {
             // Black and white, or nearly: a neutral palette that follows the artwork's brightness, with a cool main
             // tone and a faintly warm second one, so there is still a warm-and-cool play of light.
-            let base: Double = min(max(0.10 + meanL * 0.75, 0.18), 0.58)
+            let rawBase: Double = 0.10 + meanL * 0.75
+            let base: Double = min(max(rawBase, 0.18), 0.58)
             let tintHue: Double = OKLab.chroma(mean) > 0.008 ? OKLab.hue(mean) : 250
             let tintC: Double = min(max(OKLab.chroma(mean) * 1.5, 0.012), 0.05)
+            let secL: Double = min(base + 0.10, 0.72)
+            let accL: Double = max(base - 0.05, 0.16)
+            let accC: Double = max(tintC, 0.022)
+            let accH: Double = (tintHue + 15).truncatingRemainder(dividingBy: 360)
             dom = OKLab.lch(base, tintC, tintHue)
-            sec = OKLab.lch(min(base + 0.10, 0.72), 0.016, 60)
-            acc = OKLab.lch(max(base - 0.05, 0.16), max(tintC, 0.022), (tintHue + 15).truncatingRemainder(dividingBy: 360))
+            sec = OKLab.lch(secL, 0.016, 60)
+            acc = OKLab.lch(accL, accC, accH)
         } else {
             var bd: Int = 0
             for b in 1..<bins where smooth[b] > smooth[bd] { bd = b }
             dom = binColour(bd) ?? OKLab.lch(0.5, 0.08, Double(bd) * 30 + 15)
 
             var bs: Int? = nil
-            for b in 0..<bins where hueDistance(b, bd) >= 2 && wbin[b] > 0 && smooth[b] >= 0.12 * smooth[bd] {
-                if bs == nil || smooth[b] > smooth[bs!] { bs = b }
+            let secFloor: Double = 0.12 * smooth[bd]
+            for b in 0..<bins {
+                let farEnough: Bool = hueDistance(b, bd) >= 2
+                if !farEnough || wbin[b] <= 0 || smooth[b] < secFloor { continue }
+                if let cur = bs {
+                    if smooth[b] > smooth[cur] { bs = b }
+                } else {
+                    bs = b
+                }
             }
             if let bs, let c = binColour(bs) {
                 sec = c
             } else {
-                sec = OKLab.lch(dom.x + 0.06, OKLab.chroma(dom) * 0.9, (OKLab.hue(dom) + 30).truncatingRemainder(dividingBy: 360))
+                let secC: Double = OKLab.chroma(dom) * 0.9
+                let secH: Double = (OKLab.hue(dom) + 30).truncatingRemainder(dividingBy: 360)
+                sec = OKLab.lch(dom.x + 0.06, secC, secH)
             }
 
             var ba: Int? = nil
-            for b in 0..<bins where hueDistance(b, bd) >= 2 && (bs == nil || hueDistance(b, bs!) >= 2) && wbin[b] > 0 && wbin[b] >= 0.04 * total {
-                if ba == nil || wbin[b] > wbin[ba!] { ba = b }
+            let accFloor: Double = 0.04 * total
+            for b in 0..<bins {
+                if hueDistance(b, bd) < 2 || wbin[b] <= 0 || wbin[b] < accFloor { continue }
+                if let s2 = bs, hueDistance(b, s2) < 2 { continue }
+                if let cur = ba {
+                    if wbin[b] > wbin[cur] { ba = b }
+                } else {
+                    ba = b
+                }
             }
             if let ba, let c = binColour(ba) {
                 acc = c
             } else {
                 // an analogous, slightly lighter accent: a complementary one turns warm covers grey where they overlap
-                acc = OKLab.lch(min(dom.x + 0.08, 0.8), max(OKLab.chroma(dom) * 0.85, 0.05),
-                                (OKLab.hue(dom) + 322).truncatingRemainder(dividingBy: 360))
+                let accL: Double = min(dom.x + 0.08, 0.8)
+                let accC: Double = max(OKLab.chroma(dom) * 0.85, 0.05)
+                let accH: Double = (OKLab.hue(dom) + 322).truncatingRemainder(dividingBy: 360)
+                acc = OKLab.lch(accL, accC, accH)
             }
         }
 
         // Tuning: keep colours out of mud and out of neon. Dark artwork keeps a dark atmosphere.
-        let lo: Double = 0.20 + 0.22 * min(max((meanL - 0.10) / 0.40, 0), 1)
+        let darkness: Double = min(max((meanL - 0.10) / 0.40, 0), 1)
+        let lo: Double = 0.20 + 0.22 * darkness
         func tune(_ lab: SIMD3<Double>, _ lo: Double, _ hi: Double, _ cmin: Double, _ cmax: Double) -> SIMD3<Double> {
             var L: Double = lab.x
             var C: Double = OKLab.chroma(lab)
@@ -268,7 +299,8 @@ enum FluidPaletteExtractor {
 /// Everything the renderer needs from one cover: its palette and a 64x64 thumbnail for the soft colour field.
 struct FluidArtworkInfo {
     let palette: FluidPalette
-    let thumb: [UInt8]       // 64x64, BGRA, opaque
+    let tex: [UInt8]         // BGRA, opaque, texSide x texSide: the cover's own colour, sharp enough for a low blur setting
+    let texSide: Int
 }
 
 final class FluidArtworkCache {
@@ -292,10 +324,11 @@ final class FluidArtworkCache {
     func info(for image: NSImage) async -> FluidArtworkInfo? {
         await Task.detached(priority: .utility) { [weak self] () -> FluidArtworkInfo? in
             guard let self, let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                  let thumb = Self.thumb(from: cg) else { return nil }
-            let key: NSString = ("img-" + String(Self.fingerprint(thumb))) as NSString
+                  let tex = Self.thumb(from: cg, side: FluidPaletteExtractor.texSide) else { return nil }
+            let key: NSString = ("img-" + String(Self.fingerprint(tex))) as NSString
             if let hit = self.cache.object(forKey: key) { return hit.info }
-            let made = FluidArtworkInfo(palette: FluidPaletteExtractor.extract(thumb: thumb), thumb: thumb)
+            guard let small = Self.thumb(from: cg) else { return nil }
+            let made = FluidArtworkInfo(palette: FluidPaletteExtractor.extract(thumb: small), tex: tex, texSide: FluidPaletteExtractor.texSide)
             self.cache.setObject(Box(made), forKey: key)
             return made
         }.value
@@ -305,16 +338,16 @@ final class FluidArtworkCache {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         // Decode small: a thumbnail of the picture, never the full-resolution bitmap.
         let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                                     kCGImageSourceThumbnailMaxPixelSize: 256,
+                                     kCGImageSourceThumbnailMaxPixelSize: 512,
                                      kCGImageSourceCreateThumbnailWithTransform: true]
         guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary),
-              let thumb = thumb(from: cg) else { return nil }
-        return FluidArtworkInfo(palette: FluidPaletteExtractor.extract(thumb: thumb), thumb: thumb)
+              let small = thumb(from: cg),
+              let tex = thumb(from: cg, side: FluidPaletteExtractor.texSide) else { return nil }
+        return FluidArtworkInfo(palette: FluidPaletteExtractor.extract(thumb: small), tex: tex, texSide: FluidPaletteExtractor.texSide)
     }
 
-    /// Draws the picture, filling the square, into 64x64 BGRA over black.
-    static func thumb(from cg: CGImage) -> [UInt8]? {
-        let side: Int = FluidPaletteExtractor.side
+    /// Draws the picture, filling the square, into side x side BGRA over black.
+    static func thumb(from cg: CGImage, side: Int = FluidPaletteExtractor.side) -> [UInt8]? {
         var bytes = [UInt8](repeating: 0, count: side * side * 4)
         let info: UInt32 = CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         let ok: Bool = bytes.withUnsafeMutableBytes { raw -> Bool in
@@ -359,6 +392,8 @@ struct FluidHeader {
     float vignette;
     float haze;
     float motion;
+    float blur;
+    float pad;
 };
 
 struct FluidOut {
@@ -411,7 +446,7 @@ static float luma(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
 // One drifting colour field: an orbit round a base point, a turning stretched axis, an irregular edge from noise,
 // and a softness that breathes. `q` is the already-warped position.
 static float fld(float2 q, float2 per, float2 ph, float2 amp, float2 base, float sigma, float2 ax,
-                 float ang0, float angSpd, float seed, float T, float asp) {
+                 float ang0, float angSpd, float seed, float T, float asp, float soft) {
     float2 c = float2((base.x + amp.x * sin(TAU / per.x * T + ph.x)) * asp,
                       base.y + amp.y * cos(TAU / per.y * T + ph.y));
     float ang = ang0 + angSpd * T;
@@ -421,7 +456,7 @@ static float fld(float2 q, float2 per, float2 ph, float2 amp, float2 base, float
     float2 r = float2(ca * d.x + sa * d.y, -sa * d.x + ca * d.y) / ax;
     float irr = 0.70 + 0.60 * fbm(float2(q.x * 1.4 + seed + sin(T * 0.03 + seed) * 0.8,
                                          q.y * 1.4 + seed * 1.7 + cos(T * 0.026 + seed) * 0.8));
-    float sg = sigma * (1.0 + 0.12 * sin(TAU / per.x * 0.6 * T + ph.y));
+    float sg = sigma * soft * (1.0 + 0.12 * sin(TAU / per.x * 0.6 * T + ph.y));
     float d2 = dot(r, r) / (sg * sg * irr * irr);
     return exp(-0.5 * d2);
 }
@@ -438,6 +473,8 @@ fragment float4 fluid_fragment(FluidOut in [[stage_in]],
     float asp = u.res.x / u.res.y;
     float2 uv = in.uv;
     float2 p = float2(uv.x * asp, uv.y);
+    // blur 1 is the original, fully soft look; lower blur keeps the same flow with tighter fields and a sharper cover
+    float soft = 0.75 + 0.25 * u.blur;
 
     float3 c0 = C[0].rgb;   // dominant
     float3 c1 = C[1].rgb;   // secondary
@@ -460,35 +497,37 @@ fragment float4 fluid_fragment(FluidOut in [[stage_in]],
     float3 col = c3 * (1.0 - lift) + (c0 * 0.22) * lift;
 
     // 0: the big dominant wash (alpha)
-    float w0 = fld(q, float2(22.0, 17.0), float2(0.0, 1.3), float2(0.22, 0.16), float2(0.33, 0.42), 0.50, float2(1.25, 0.85), 0.3, 0.020, 1.0, T, asp)
+    float w0 = fld(q, float2(22.0, 17.0), float2(0.0, 1.3), float2(0.22, 0.16), float2(0.33, 0.42), 0.50, float2(1.25, 0.85), 0.3, 0.020, 1.0, T, asp, soft)
              * breathe(31.0, 0.5, T);
     col = mix(col, c0, 0.95 * w0);
     // 1: the secondary (alpha)
-    float w1 = fld(q, float2(17.0, 23.0), float2(2.1, 0.4), float2(0.20, 0.22), float2(0.72, 0.36), 0.44, float2(1.0, 1.15), -0.5, -0.017, 2.3, T, asp)
+    float w1 = fld(q, float2(17.0, 23.0), float2(2.1, 0.4), float2(0.20, 0.22), float2(0.72, 0.36), 0.44, float2(1.0, 1.15), -0.5, -0.017, 2.3, T, asp, soft)
              * breathe(27.0, 1.9, T);
     col = mix(col, c1, 0.85 * w1);
     // 2: the accent (alpha, lighter touch)
-    float w2 = fld(q, float2(26.0, 19.0), float2(4.0, 2.6), float2(0.26, 0.14), float2(0.50, 0.82), 0.38, float2(1.3, 0.8), 0.9, 0.013, 3.7, T, asp)
+    float w2 = fld(q, float2(26.0, 19.0), float2(4.0, 2.6), float2(0.26, 0.14), float2(0.50, 0.82), 0.38, float2(1.3, 0.8), 0.9, 0.013, 3.7, T, asp, soft)
              * breathe(23.0, 3.3, T);
     col = mix(col, c2, 0.55 * w2);
     // 3: a bright in-between, screened in like added light
-    float w3 = fld(q, float2(14.0, 11.0), float2(1.1, 5.0), float2(0.18, 0.20), float2(0.20, 0.74), 0.36, float2(0.9, 1.1), 0.2, -0.024, 5.1, T, asp)
+    float w3 = fld(q, float2(14.0, 11.0), float2(1.1, 5.0), float2(0.18, 0.20), float2(0.20, 0.74), 0.36, float2(0.9, 1.1), 0.2, -0.024, 5.1, T, asp, soft)
              * breathe(19.0, 0.2, T);
     col = mix(col, screenBlend(col, c5), 0.55 * w3);
     // 4: a pale veil, soft light
-    float w4 = fld(q, float2(29.0, 21.0), float2(3.3, 0.9), float2(0.24, 0.18), float2(0.66, 0.58), 0.34, float2(1.1, 0.9), -1.0, 0.015, 6.9, T, asp)
+    float w4 = fld(q, float2(29.0, 21.0), float2(3.3, 0.9), float2(0.24, 0.18), float2(0.66, 0.58), 0.34, float2(1.1, 0.9), -1.0, 0.015, 6.9, T, asp, soft)
              * breathe(25.0, 4.4, T);
     col = mix(col, clamp(softLight(col, c7), 0.0, 1.0), 0.22 * w4);
     // 5: the quickest, smallest, screened
-    float w5 = fld(q, float2(12.0, 15.0), float2(5.2, 2.2), float2(0.17, 0.15), float2(0.42, 0.20), 0.40, float2(1.2, 0.8), 1.4, 0.022, 8.3, T, asp)
+    float w5 = fld(q, float2(12.0, 15.0), float2(5.2, 2.2), float2(0.17, 0.15), float2(0.42, 0.20), 0.40, float2(1.2, 0.8), 1.4, 0.022, 8.3, T, asp, soft)
              * breathe(17.0, 2.5, T);
     col = mix(col, screenBlend(col, c6), 0.40 * w5);
 
     // the cover's own colour, very soft and warped, so the atmosphere keeps the artwork's character
     if (u.cover > 0.001) {
-        float2 cuv = (uv - 0.5) * 0.85 + 0.5 + (float2(fx, fy) - 0.44) * 0.25;
-        float3 sa = texA.sample(smp, cuv, level(2.5)).rgb;
-        float3 sb = texB.sample(smp, cuv, level(2.5)).rgb;
+        // aspect-fill: the square cover covers the screen without stretching
+        float2 fillScale = asp >= 1.0 ? float2(1.0, 1.0 / asp) : float2(asp, 1.0);
+        float2 cuv = (uv - 0.5) * 0.85 * fillScale + 0.5 + (float2(fx, fy) - 0.44) * 0.25;
+        float3 sa = texA.sample(smp, cuv, level(u.blur * 4.5)).rgb;
+        float3 sb = texB.sample(smp, cuv, level(u.blur * 4.5)).rgb;
         float3 cv = pow(max(mix(sa, sb, u.mixT), 0.0), float3(2.2));
         float l = luma(cv);
         cv = l + (cv - l) * 0.8;
@@ -535,6 +574,8 @@ private struct FluidHeader {
     var vignette: Float = 0.42
     var haze: Float = 0.45
     var motion: Float = 1
+    var blur: Float = 0.2
+    var pad: Float = 0
 }
 
 final class FluidGradientRenderer: NSObject, MTKViewDelegate {
@@ -554,6 +595,10 @@ final class FluidGradientRenderer: NSObject, MTKViewDelegate {
     private var target: FluidPalette = .quiet
     private var blendStart: Double = -100
     private let blendDuration: Double = 2.0
+
+    /// 0 sharp ... 1 fully blurred. Follows changes smoothly.
+    var blur: Float = 0.2
+    private var shownBlur: Float = -1
 
     var metalDevice: MTLDevice? { device }
 
@@ -580,14 +625,14 @@ final class FluidGradientRenderer: NSObject, MTKViewDelegate {
         sd.sAddressMode = .mirrorRepeat
         sd.tAddressMode = .mirrorRepeat
         sampler = dev.makeSamplerState(descriptor: sd)
-        let quiet: MTLTexture? = makeTexture(thumb: [UInt8](repeating: 24, count: FluidPaletteExtractor.side * FluidPaletteExtractor.side * 4))
+        let quiet: MTLTexture? = makeTexture(thumb: [UInt8](repeating: 24, count: FluidPaletteExtractor.side * FluidPaletteExtractor.side * 4), side: FluidPaletteExtractor.side)
         texA = quiet
         texB = quiet
     }
 
     /// Starts easing towards a new cover. Called on the main thread.
     func apply(_ info: FluidArtworkInfo) {
-        let newTex: MTLTexture? = makeTexture(thumb: info.thumb)
+        let newTex: MTLTexture? = makeTexture(thumb: info.tex, side: info.texSide)
         let t: Double = blendProgress()
         // whatever is on screen right now becomes the starting point, so a change mid-change is still smooth
         from = FluidPalette.mix(from, target, Float(t))
@@ -603,9 +648,8 @@ final class FluidGradientRenderer: NSObject, MTKViewDelegate {
         return c * c * (3 - 2 * c)
     }
 
-    private func makeTexture(thumb: [UInt8]) -> MTLTexture? {
+    private func makeTexture(thumb: [UInt8], side: Int) -> MTLTexture? {
         guard let device, let queue else { return nil }
-        let side: Int = FluidPaletteExtractor.side
         guard thumb.count >= side * side * 4 else { return nil }
         let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: side, height: side, mipmapped: true)
         td.usage = [.shaderRead]
@@ -637,6 +681,14 @@ final class FluidGradientRenderer: NSObject, MTKViewDelegate {
         header.res = SIMD2<Float>(Float(view.drawableSize.width), Float(view.drawableSize.height))
         header.time = Float(clock)
         header.mixT = Float(blendProgress())
+        if shownBlur < 0 {
+            shownBlur = blur
+        } else {
+            let k: Float = Float(min(1.0, dt * 5.0))
+            shownBlur += (blur - shownBlur) * k
+        }
+        header.blur = shownBlur
+        header.cover = 0.12 + (1 - shownBlur) * 0.40
         header.motion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.35 : 1.0
 
         let palette: FluidPalette = FluidPalette.mix(from, target, header.mixT)
@@ -732,14 +784,18 @@ struct FluidAlbumGradientView: NSViewRepresentable {
 
     private let source: Source
     private let paused: Bool
+    private let blur: Double
 
-    init(albumArtwork: NSImage?, paused: Bool = false) {
+    /// `blur`: 0 sharp ... 1 fully soft. The flow is the same at every setting; 0.2 is the default.
+    init(albumArtwork: NSImage?, blur: Double = 0.2, paused: Bool = false) {
         source = .image(albumArtwork)
+        self.blur = blur
         self.paused = paused
     }
 
-    init(artworkURL: URL?, paused: Bool = false) {
+    init(artworkURL: URL?, blur: Double = 0.2, paused: Bool = false) {
         source = .url(artworkURL)
+        self.blur = blur
         self.paused = paused
     }
 
@@ -763,12 +819,14 @@ struct FluidAlbumGradientView: NSViewRepresentable {
         view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         view.delegate = context.coordinator.renderer
         view.hostPaused = paused
+        context.coordinator.renderer.blur = Float(min(max(blur, 0), 1))
         load(into: context.coordinator)
         return view
     }
 
     func updateNSView(_ nsView: FluidMTKView, context: Context) {
         nsView.hostPaused = paused
+        context.coordinator.renderer.blur = Float(min(max(blur, 0), 1))
         load(into: context.coordinator)
     }
 
@@ -803,8 +861,44 @@ struct LyricsFluidBackdrop: View {
 
     var body: some View {
         ZStack {
-            FluidAlbumGradientView(artworkURL: url, paused: paused)
+            FluidAlbumGradientView(artworkURL: url, blur: s.fluidBlur, paused: paused)
             Color.black.opacity(0.14 + 0.30 * s.lockDim)
+        }
+    }
+}
+
+/// "Direct": the album cover as it is, filling the screen. No blur, no motion, no effect.
+struct DirectLyricsBackdrop: View {
+    let url: URL?
+    @ObservedObject private var s = SettingsStore.shared
+
+    var body: some View {
+        ZStack {
+            Color.black
+            AsyncImage(url: url) { image in
+                image.resizable().scaledToFill()
+            } placeholder: {
+                Color.clear
+            }
+            // only enough darkening for the words to read, from the same Settings slider
+            Color.black.opacity(s.lockDim * 0.45)
+        }
+        .clipped()
+    }
+}
+
+/// Picks the background for the lyrics from Settings > Lyrics > Background. `classic` is each style's own original backdrop.
+struct LyricsBackdrop<Classic: View>: View {
+    let url: URL?
+    var paused: Bool = false
+    @ViewBuilder var classic: () -> Classic
+    @ObservedObject private var s = SettingsStore.shared
+
+    var body: some View {
+        switch s.lyricBgStyle {
+        case 1: LyricsFluidBackdrop(url: url, paused: paused)
+        case 2: DirectLyricsBackdrop(url: url)
+        default: classic()
         }
     }
 }

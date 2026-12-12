@@ -75,6 +75,8 @@ final class SettingsStore: ObservableObject {
     @Published var webFlow: Double      { didSet { put("webFlow", webFlow) } }                    // how fast the Web backdrop's colour drifts (1 = slow, as in the preview)
     @Published var lockGlass: Int       { didSet { put("lockGlass", lockGlass) } }           // 0 liquid, 1 clear, 2 off
     @Published var lensBend: Double     { didSet { put("lensBend", lensBend) } }             // how much the lens bends the lines beside it
+    @Published var lyricBgStyle: Int    { didSet { put("lyricBgStyle", lyricBgStyle) } }       // 0 classic (each style's own backdrop), 1 fluid, 2 direct (the cover, untouched)
+    @Published var fluidBlur: Double    { didSet { put("fluidBlur", fluidBlur) } }             // fluid background: how soft the cover's own colour is, 0 sharp to 1 fully blurred
     @Published var lyricBackground: Int { didSet { put("lyricBackground", lyricBackground) } } // 0 dark, 1 album blur
     @Published var lyricScatter: Double { didSet { put("lyricScatter", lyricScatter) } }
     @Published var lyricOffset: Double  { didSet { put("lyricOffset", lyricOffset) } }       // seconds the lyrics run early
@@ -148,6 +150,7 @@ final class SettingsStore: ObservableObject {
         lockCardOnWeb = Self.flag("lockCardOnWeb", false); webFlow = Self.num("webFlow", 1.0)
         lockGlass = Self.int("lockGlass", 0); lensBend = Self.num("lensBend", 0.5)
         lyricBackground = Self.int("lyricBackground", 1)
+        lyricBgStyle = Self.int("lyricBgStyle", 1); fluidBlur = Self.num("fluidBlur", 0.2)
         lyricOffset = Self.num("lyricOffset", 0.35); lyricScatter = Self.num("lyricScatter", 0.3)
         lyricColorMode = Self.int("lyricColorMode", 1)
         backdropBlur = Self.num("backdropBlur", 0.55)

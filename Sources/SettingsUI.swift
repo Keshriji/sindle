@@ -709,7 +709,16 @@ struct SettingsView: View {
                     colourPicker("Custom colour", $s.lyricR, $s.lyricG, $s.lyricB)
                 }
             }
-            card("Background", footer: "Every lyric style sits on the same background: slow, soft colour drawn from the album cover, which changes with each song.") {
+            card("Background", footer: bgNote(s.lyricBgStyle)) {
+                chipsRow("Style", ["Classic", "Fluid", "Direct"], $s.lyricBgStyle)
+                divider
+                if s.lyricBgStyle == 1 {
+                    sliderRow("Blur", $s.fluidBlur, 0...1, "%.2f")
+                    divider
+                } else if s.lyricBgStyle == 0 {
+                    chipsRow("Desktop card", ["Dark", "Album cover"], $s.lyricBackground)
+                    divider
+                }
                 toggleRow("Constellation behind Aura and Big Words", nil, $s.constellationBehind)
                 divider
                 toggleRow("Twinkling stars", nil, $s.starsOn)
@@ -719,6 +728,14 @@ struct SettingsView: View {
                 divider
                 sliderRow("Scatter (desktop card)", $s.lyricScatter, 0...1)
             }
+        }
+    }
+
+    private func bgNote(_ i: Int) -> String {
+        switch i {
+        case 1: return "Fluid: slow, soft colour drawn from the album cover, moving on its own and easing to the next song's colours. Blur 0.20 keeps the cover's own colours fairly sharp; 1 is fully soft."
+        case 2: return "Direct: the album cover as it is, with no blur and no effect."
+        default: return "Classic: each lyric style's own original background."
         }
     }
 

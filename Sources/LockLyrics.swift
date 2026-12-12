@@ -200,9 +200,18 @@ struct DesktopLyricsView: View {
             .padding(20)
             .frame(width: 560, height: 210)
             .background(
-                // The same fluid gradient as the lock screen, behind whichever lyric style is chosen.
-                LyricsFluidBackdrop(url: player.track?.artworkURL)
-                    .clipShape(RoundedRectangle(cornerRadius: 20)))
+                // Settings > Lyrics > Background: Classic (the original pane), Fluid or Direct.
+                LyricsBackdrop(url: player.track?.artworkURL) {
+                    ZStack {
+                        if s.lyricBackground == 1, let url = player.track?.artworkURL {
+                            AsyncImage(url: url) { img in img.resizable().scaledToFill().blur(radius: 24) } placeholder: { Color.clear }
+                            Color.black.opacity(0.5)
+                        } else {
+                            Color.black.opacity(0.35)
+                        }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 20)))
             .environment(\.colorScheme, .dark)
             .task(id: player.track?.artworkURL) { if let c = await AlbumColor.from(player.track?.artworkURL) { tint = c } }
     }

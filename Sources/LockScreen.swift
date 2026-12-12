@@ -208,21 +208,42 @@ struct LockScreenView: View {
         }
     }
 
-    /// One background for every lyric style: the fluid album gradient. The full-screen styles (Constellation, Big Words,
-    /// Aura, Mist, Lens, Web) sit straight on it; Focus and Terminal sit on it beside the cover. Cover and record
-    /// stages keep the softly blurred cover.
+    /// The background behind the lyrics follows Settings > Lyrics > Background: Classic (each style's own original
+    /// backdrop), Fluid (the album gradient) or Direct (the cover, untouched). Cover and record stages keep the softly
+    /// blurred cover.
     @ViewBuilder
     private func backdrop(_ m: LockMetrics, _ mode: LockMode, _ full: Bool) -> some View {
         if full {
-            LyricsFluidBackdrop(url: track?.artworkURL)
-                .frame(width: m.size.width, height: m.size.height)
+            LyricsBackdrop(url: track?.artworkURL) {
+                Group {
+                    if s.lyricStyle == 7 {
+                        WebBackdrop(url: track?.artworkURL, audio: audio)
+                    } else if s.lyricStyle == 6 {
+                        LensBackdrop(url: track?.artworkURL, audio: audio)
+                    } else if s.lyricStyle == 5 {
+                        MistBackdrop(url: track?.artworkURL, tint: tint, audio: audio, amount: s.mistFog, lyrics: lyrics, track: track)
+                    } else if s.lyricStyle == 4 {
+                        AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                    } else if s.lyricStyle == 1 {
+                        BigWordsBackdrop(url: track?.artworkURL)
+                    } else {
+                        SmokyBackdrop(url: track?.artworkURL, audio: audio, tint: tint)
+                    }
+                }
+            }
+            .frame(width: m.size.width, height: m.size.height)
         } else {
             classicBackdrop(m, mode)
         }
     }
 
     private func classicBackdrop(_ m: LockMetrics, _ mode: LockMode) -> some View {
-        ZStack {
+        let bg: Int = s.lyricBgStyle
+        let lyricsOver: Bool = mode == .lyrics && bg != 0            // Fluid or Direct replaces the blurred cover
+        var overlay: Double = 0.30 + s.lockDim * 0.2
+        if mode == .lyrics && bg == 1 { overlay = 0 }
+        if mode == .lyrics && bg == 2 { overlay = s.lockDim * 0.45 }
+        return ZStack {
             AsyncImage(url: track?.artworkURL) { image in
                 image.resizable().scaledToFill()
             } placeholder: {
@@ -233,21 +254,30 @@ struct LockScreenView: View {
             .saturation(1.25)                            // Needle's backdrop: blur 3.2cqw, saturate 1.25
             .brightness(-0.38)
             .position(x: m.size.width / 2, y: m.size.height / 2)
-            .opacity(mode == .cover ? 1 : 0)
+            .opacity(mode == .record || lyricsOver ? 0 : 1)
             .animation(.easeInOut(duration: 1.6), value: mode)
+            .animation(.easeInOut(duration: 0.6), value: bg)
 
-            // Lyrics: the fluid gradient fades in over the cover backdrop, and stops drawing when it is not showing.
-            LyricsFluidBackdrop(url: track?.artworkURL, paused: mode != .lyrics)
+            // Fluid: fades in over the cover backdrop, and stops drawing when it is not showing.
+            LyricsFluidBackdrop(url: track?.artworkURL, paused: !(mode == .lyrics && bg == 1))
                 .frame(width: m.size.width, height: m.size.height)
-                .opacity(mode == .lyrics ? 1 : 0)
+                .opacity(mode == .lyrics && bg == 1 ? 1 : 0)
                 .animation(.easeInOut(duration: 1.6), value: mode)
+                .animation(.easeInOut(duration: 0.6), value: bg)
+
+            // Direct: the cover as it is.
+            DirectLyricsBackdrop(url: track?.artworkURL)
+                .frame(width: m.size.width, height: m.size.height)
+                .opacity(mode == .lyrics && bg == 2 ? 1 : 0)
+                .animation(.easeInOut(duration: 1.6), value: mode)
+                .animation(.easeInOut(duration: 0.6), value: bg)
 
             if s.starsOn && mode == .lyrics {
                 StarField().opacity(0.7)
             }
-            Color.black.opacity(0.30 + s.lockDim * 0.2)
-                .opacity(mode == .lyrics ? 0 : 1)
+            Color.black.opacity(overlay)
                 .animation(.easeInOut(duration: 1.6), value: mode)
+                .animation(.easeInOut(duration: 0.6), value: bg)
         }
         .frame(width: m.size.width, height: m.size.height)
         .clipped()
