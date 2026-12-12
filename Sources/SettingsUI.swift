@@ -89,7 +89,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .island: return "notch island shape floating glass hover click dashboard pages weather calendar timer notes tasks popups volume brightness charging focus"
         case .lockScreen: return "lock screen record cover card controls darkening title vinyl lens preview"
         case .desktop: return "desktop widget turntable sleeve aura lyrics card"
-        case .lyrics: return "lyrics constellation big words lens web spider terminal aura colour color background timing"
+        case .lyrics: return "lyrics constellation big words lens web spider chrome silver metal shake terminal aura colour color background timing"
         case .sound: return "equalizer bars volume brightness edge sound"
         case .beatGlow: return "beat glow rim edges corners sides light thickness brightness motion colour lock"
         case .keys: return "keys typing key sounds keyboard click"
@@ -633,7 +633,8 @@ struct SettingsView: View {
             Tile(title: "Aura", caption: "A turning drum of words", preview: AnyView(LyricStylePreview(style: 4))),
             Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5))),
             Tile(title: "Lens", caption: "Three words, glass-streak changes", preview: AnyView(LyricStylePreview(style: 6))),
-            Tile(title: "Web", caption: "A spider spins each line into a web", preview: AnyView(LyricStylePreview(style: 7)))
+            Tile(title: "Web", caption: "A spider spins each line into a web", preview: AnyView(LyricStylePreview(style: 7))),
+            Tile(title: "Chrome", caption: "Inflated liquid-chrome words", preview: AnyView(LyricStylePreview(style: 8)))
         ]
     }
 
@@ -699,6 +700,17 @@ struct SettingsView: View {
             card("Style", footer: styleNote(s.lyricStyle)) {
                 tiles(lyricStyleTiles, $s.lyricStyle)
             }
+            if s.lyricStyle == 8 {
+                card("Chrome", footer: "Shake is how hard letters wobble as a word lands (1 matches the reference). Shine is the strength of the highlights. Glints are the rare four-point twinkles. Cooper Black is used only if it is installed.") {
+                    sliderRow("Letter shake", $s.chromeShake, 0...1.5)
+                    divider
+                    sliderRow("Shine", $s.chromeShine, 0.4...1.5)
+                    divider
+                    sliderRow("Glints", $s.chromeSparkles, 0...1.5)
+                    divider
+                    chipsRow("Letterforms", ["Rounded", "Cooper Black"], $s.chromeFace)
+                }
+            }
             card("Where") {
                 toggleRow("Open when locked", nil, $s.lockLyricsOn)
                 divider
@@ -751,6 +763,7 @@ struct SettingsView: View {
         case 2:  return "Focus: the current line is sharp, the lines around it blur away."
         case 6:  return "Lens: three words at a time, the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak; the last word of a line cracks and shatters. Fills the lock screen."
         case 7:  return "Web: a white spider hangs beside a web. Each word of the line lands on its own spot with a bright thread and a ring, the earlier words stay as small labels, and the last word swells huge. The spider's horns unfold as the line goes on. Fills the lock screen."
+        case 8:  return "Chrome: one word at a time in inflated, mirror-polished liquid chrome with real reflections, the word before small above and the next small below. Words land with a springy overshoot and a tiny shake, light slides across the metal and rare glints twinkle. Fills the lock screen."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
         default: return "Aura: one huge word at a time on a turning 3D drum, at the heart of the screen. Fills the lock screen."
         }
@@ -1098,6 +1111,15 @@ struct LyricStylePreview: View {
                         ctx.stroke(horns, with: .color(.white), lineWidth: 1.6)
                     }
                     Text("hold").font(.system(size: 9, weight: .bold)).foregroundStyle(.white).offset(x: -24, y: 16)
+                }
+            case 8:
+                ZStack {
+                    Color(red: 0.012, green: 0.014, blue: 0.034)
+                    if let img = ChromePreviewImage.image {
+                        Image(nsImage: img).resizable().scaledToFit().padding(.horizontal, 2)
+                    } else {
+                        Text("chrome").font(.system(size: 20, weight: .black, design: .rounded)).foregroundStyle(.white)
+                    }
                 }
             default:
                 ZStack {

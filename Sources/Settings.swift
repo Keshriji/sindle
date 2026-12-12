@@ -76,6 +76,10 @@ final class SettingsStore: ObservableObject {
     @Published var webFlow: Double      { didSet { put("webFlow", webFlow) } }                    // how fast the Web backdrop's colour drifts (1 = slow, as in the preview)
     @Published var lockGlass: Int       { didSet { put("lockGlass", lockGlass) } }           // 0 liquid, 1 clear, 2 off
     @Published var lensBend: Double     { didSet { put("lensBend", lensBend) } }             // how much the lens bends the lines beside it
+    @Published var chromeShake: Double   { didSet { put("chromeShake", chromeShake) } }         // Chrome: letter shake as words land (1 = the reference)
+    @Published var chromeShine: Double   { didSet { put("chromeShine", chromeShine) } }         // Chrome: strength of the highlights
+    @Published var chromeSparkles: Double { didSet { put("chromeSparkles", chromeSparkles) } }  // Chrome: how often glints appear (0 = never)
+    @Published var chromeFace: Int       { didSet { put("chromeFace", chromeFace) } }           // Chrome: 0 rounded heavy, 1 Cooper Black if installed
     @Published var lyricBgStyle: Int    { didSet { put("lyricBgStyle", lyricBgStyle) } }       // 0 classic (each style's own backdrop), 1 fluid, 2 direct (the cover, untouched)
     @Published var fluidBlur: Double    { didSet { put("fluidBlur", fluidBlur) } }             // fluid background: how soft the cover's own colour is, 0 sharp to 1 fully blurred
     @Published var lyricBackground: Int { didSet { put("lyricBackground", lyricBackground) } } // 0 dark, 1 album blur
@@ -150,6 +154,8 @@ final class SettingsStore: ObservableObject {
         lockCardOnLens = Self.flag("lockCardOnLens", false); lensFog = Self.num("lensFog", 0.7); lensWeight = Self.num("lensWeight", 0.6); lensShake = Self.num("lensShake", 1.0)
         lockCardOnWeb = Self.flag("lockCardOnWeb", false); webFlow = Self.num("webFlow", 1.0)
         lockGlass = Self.int("lockGlass", 0); lensBend = Self.num("lensBend", 0.5)
+        chromeShake = Self.num("chromeShake", 1.0); chromeShine = Self.num("chromeShine", 1.0)
+        chromeSparkles = Self.num("chromeSparkles", 1.0); chromeFace = Self.int("chromeFace", 0)
         lyricBackground = Self.int("lyricBackground", 1)
         lyricBgStyle = Self.int("lyricBgStyle", 1); fluidBlur = Self.num("fluidBlur", 0.2)
         lyricOffset = Self.num("lyricOffset", 0.35); lyricScatter = Self.num("lyricScatter", 0.3)

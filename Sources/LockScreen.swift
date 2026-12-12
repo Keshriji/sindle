@@ -163,7 +163,7 @@ struct LockScreenView: View {
 
     /// Aura and Stars take over the whole screen while the lyrics are showing.
     private func fullStage(_ mode: LockMode) -> Bool {
-        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5 || s.lyricStyle == 6 || s.lyricStyle == 7)
+        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5 || s.lyricStyle == 6 || s.lyricStyle == 7 || s.lyricStyle == 8)
     }
 
     /// The network wants a lighter, creamier tone than the huge words do: the cover colour mixed with white.
@@ -181,7 +181,10 @@ struct LockScreenView: View {
 
     @ViewBuilder
     private func stage(_ m: LockMetrics) -> some View {
-        if s.lyricStyle == 7 {
+        if s.lyricStyle == 8 {
+            ChromeLyricsView(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 7 {
             WebStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
                 .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle == 6 {
@@ -216,7 +219,9 @@ struct LockScreenView: View {
         if full {
             LyricsBackdrop(url: track?.artworkURL) {
                 Group {
-                    if s.lyricStyle == 7 {
+                    if s.lyricStyle == 8 {
+                        ChromeBackdrop(url: track?.artworkURL, audio: audio)
+                    } else if s.lyricStyle == 7 {
                         WebBackdrop(url: track?.artworkURL, audio: audio)
                     } else if s.lyricStyle == 6 {
                         LensBackdrop(url: track?.artworkURL, audio: audio)
@@ -644,7 +649,7 @@ struct LockScreenLyrics: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 switch style {
-                case 1, 5, 6: bigWords
+                case 1, 5, 6, 8: bigWords
                 case 2: lens
                 case 3: terminal
                 case 4: aura
