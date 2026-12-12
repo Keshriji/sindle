@@ -33,7 +33,7 @@ final class BrowserBridge: ObservableObject {
 
     /// The extension keeps one "wait" request open here. A command is answered on it the moment it is queued,
     /// so a button press reaches the tab at once instead of at the next once-a-second report.
-    private struct Waiter { var id: UUID; var conn: NWConnection }
+    private struct Waiter { var id: UUID; var conn: NWConnection; var origin: String? }
     private var waiter: Waiter?
 
     // MARK: lifecycle
@@ -124,14 +124,23 @@ final class BrowserBridge: ObservableObject {
         waiter = nil
         let cmds = pending[key] ?? []
         pending[key] = nil
-        reply(w.conn, ["ok": true, "k": key, "cmd": cmds])
+        reply(w.conn, ["ok": true, "k": key, "cmd": cmds], origin: w.origin)
     }
 
-    private func reply(_ c: NWConnection, _ out: [String: Any], status: String = "200 OK") {
+    private func reply(_ c: NWConnection, _ out: [String: Any], status: String = "200 OK", origin: String? = nil) {
         let body = (try? JSONSerialization.data(withJSONObject: out)) ?? Data("{}".utf8)
-        let head = "HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+        var head = "HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n"
+        if let o = origin, isExtensionOrigin(o) {
+            head += "Access-Control-Allow-Origin: \(o)\r\nAccess-Control-Allow-Headers: X-Spindle, Content-Type\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nVary: Origin\r\n"
+        }
+        head += "\r\n"
         var data = Data(head.utf8); data.append(body)
         c.send(content: data, completion: .contentProcessed { _ in c.cancel() })
+    }
+
+    private func isExtensionOrigin(_ origin: String?) -> Bool {
+        guard let o = origin else { return false }
+        return o.hasPrefix("chrome-extension://") || o.hasPrefix("safari-web-extension://") || o.hasPrefix("moz-extension://")
     }
 
     // MARK: HTTP
@@ -180,24 +189,35 @@ final class BrowserBridge: ObservableObject {
     }
 
     private func respond(_ c: NWConnection, to req: Request) {
-        guard req.headers["x-spindle"] == "1" else { reply(c, ["ok": false], status: "404 Not Found"); return }
+        let origin = req.headers["origin"]
+        // Answer CORS pre-flight for extension origins so Safari's service worker / background page
+        // can reach the loopback server. Web page origins are not accepted.
+        if req.method == "OPTIONS" {
+            if isExtensionOrigin(origin) {
+                reply(c, [:], status: "200 OK", origin: origin)
+            } else {
+                reply(c, ["ok": false], status: "404 Not Found")
+            }
+            return
+        }
+        guard req.headers["x-spindle"] == "1" else { reply(c, ["ok": false], status: "404 Not Found", origin: origin); return }
         if req.method == "POST", req.path == "/report" {
-            reply(c, ["ok": true, "cmd": ingest(req.body)])
+            reply(c, ["ok": true, "cmd": ingest(req.body)], origin: origin)
         } else if req.method == "GET", req.path == "/ping" {
-            reply(c, ["ok": true, "app": "Spindle"])
+            reply(c, ["ok": true, "app": "Spindle"], origin: origin)
         } else if req.method == "GET", req.path == "/wait" {
             // Hold this request open for up to 20 seconds; a newer one replaces an older one.
-            if let old = waiter { reply(old.conn, ["ok": true, "cmd": [String]()]) }
-            let w = Waiter(id: UUID(), conn: c)
+            if let old = waiter { reply(old.conn, ["ok": true, "cmd": [String]()], origin: old.origin) }
+            let w = Waiter(id: UUID(), conn: c, origin: origin)
             waiter = w
             flushWaiter()
             queue.asyncAfter(deadline: .now() + 20) { [weak self] in
                 guard let self, let cur = self.waiter, cur.id == w.id else { return }
                 self.waiter = nil
-                self.reply(cur.conn, ["ok": true, "cmd": [String]()])
+                self.reply(cur.conn, ["ok": true, "cmd": [String]()], origin: cur.origin)
             }
         } else {
-            reply(c, ["ok": false], status: "404 Not Found")
+            reply(c, ["ok": false], status: "404 Not Found", origin: origin)
         }
     }
 
