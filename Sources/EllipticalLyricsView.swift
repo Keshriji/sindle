@@ -18,12 +18,13 @@ struct EllipticalLyricsView: View {
     var glow: AdaptiveLyricsGlowEngine? = nil
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: controller.isPlaying() ? 1.0 / 30.0 : 1.0)) { tl in
+        let playing = controller.isPlaying()
+        LockTimeline(every: playing ? 1.0 / 30.0 : 1.0) { tick in
             Canvas { ctx, size in
                 let g = OrbitGeometry(size: size, ratio: options.ratio, widthFraction: options.widthFraction)
                 if options.showRings { drawRings(&ctx, g) }
 
-                let t = controller.time(at: tl.date)
+                let t = controller.time(at: tick.date)
                 let words = controller.timeline.words
                 let p = controller.timeline.progress(at: t)
                 let engine = EllipticalOrbitEngine(geometry: g, typeScale: options.typeScale)
@@ -46,6 +47,7 @@ struct EllipticalLyricsView: View {
                 }
             }
         }
+        .id(playing)
     }
 
     private func drawRings(_ ctx: inout GraphicsContext, _ g: OrbitGeometry) {

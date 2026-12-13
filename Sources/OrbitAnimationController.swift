@@ -11,7 +11,7 @@ final class OrbitAnimationController: ObservableObject {
     /// Loop the clock (used by the fixed reference mode).
     var loopDuration: TimeInterval?
     /// Show words slightly early to hide display latency.
-    var lead: TimeInterval = 0.0
+    var lead: TimeInterval = 0.06
 
     private var lines: [OrbitLyricLine]
     /// The track whose position drives the clock. Updated by the view on every poll so pause/resume is not stale.
