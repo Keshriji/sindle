@@ -8,6 +8,7 @@ struct OrbitWordRenderer {
     var glow = true
 
     func draw(_ pose: OrbitWordPose, height: CGFloat, alphaScale: CGFloat = 1,
+              glowFrame: GlowFrame? = nil,
               in context: inout GraphicsContext) {
         let alpha = min(1, pose.opacity * alphaScale)
         guard alpha > 0.01 else { return }
@@ -18,23 +19,26 @@ struct OrbitWordRenderer {
 
         let weight = WordScaleEngine.weight(forEmFraction: pose.em / height)
         let color = pose.focus > 0.5 ? activeColor : orbitColor
-        let text = Text(pose.text)
-            .font(.system(size: pose.em, weight: weight, design: fontDesign))
-            .foregroundColor(color)
-        let resolved = c.resolve(text)
+        let font: Font = .system(size: pose.em, weight: weight, design: fontDesign)
 
-        if glow && pose.focus > 0.05 {
-            var g = c
-            g.addFilter(.shadow(color: activeColor.opacity(0.38 * Double(pose.focus)),
-                                radius: pose.em * 0.16, x: 0, y: 0))
-            g.draw(resolved, at: .zero, anchor: .center)
+        if glow, let gf = glowFrame, pose.focus > 0.05 {
+            let compositor = TextGlowCompositor()
+            compositor.draw(text: pose.text, font: font, em: pose.em, focus: CGFloat(pose.focus),
+                           crisp: color, frame: gf, in: &c)
         } else {
+            let text = Text(pose.text).font(font).foregroundColor(color)
+            let resolved = c.resolve(text)
             // a very faint shadow keeps small words separate from the rings
             var g = c
             g.addFilter(.shadow(color: .black.opacity(0.35), radius: 1.5, x: 0, y: 0.5))
             g.draw(resolved, at: .zero, anchor: .center)
-            return
+            if glow && pose.focus > 0.05 {
+                var g2 = c
+                g2.addFilter(.shadow(color: activeColor.opacity(0.38 * Double(pose.focus)),
+                                     radius: pose.em * 0.16, x: 0, y: 0))
+                g2.draw(resolved, at: .zero, anchor: .center)
+            }
+            c.draw(resolved, at: .zero, anchor: .center)
         }
-        c.draw(resolved, at: .zero, anchor: .center)
     }
 }

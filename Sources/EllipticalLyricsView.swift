@@ -29,6 +29,7 @@ struct EllipticalLyricsView: View {
                 let p = controller.timeline.progress(at: t)
                 let engine = EllipticalOrbitEngine(geometry: g, typeScale: options.typeScale)
                 let renderer = OrbitWordRenderer(fontDesign: options.fontDesign, glow: options.glow)
+                let gf = glow?.frame(at: tick.date)
 
                 // Echo: the same words a frame or two earlier, only while something is moving.
                 if options.motionTrail {
@@ -36,14 +37,14 @@ struct EllipticalLyricsView: View {
                         let pPrev = controller.timeline.progress(at: t - 0.014 * Double(i))
                         if abs(pPrev - p) > 0.004 {
                             for pose in engine.poses(progress: pPrev, words: words) {
-                                renderer.draw(pose, height: size.height, alphaScale: w, in: &ctx)
+                                renderer.draw(pose, height: size.height, alphaScale: w, glowFrame: gf, in: &ctx)
                             }
                         }
                     }
                 }
                 // Draw far-to-near so the word being sung is always on top.
                 for pose in engine.poses(progress: p, words: words).sorted(by: { $0.focus < $1.focus }) {
-                    renderer.draw(pose, height: size.height, in: &ctx)
+                    renderer.draw(pose, height: size.height, glowFrame: gf, in: &ctx)
                 }
             }
         }

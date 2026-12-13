@@ -45,15 +45,32 @@ struct OrbitLyricsView: View {
     let track: Track?
     let size: CGSize
     @StateObject private var controller = OrbitAnimationController()
+    @StateObject private var glow = AdaptiveLyricsGlowEngine()
 
     private var trackKey: String { "\(track?.title ?? "")|\(track?.artist ?? "")" }
 
     var body: some View {
         let _ = syncTrack()
-        OrbitLyricsStageView(controller: controller)
+        OrbitLyricsStageView(controller: controller, glow: glow)
             .frame(width: size.width, height: size.height)
-            .onAppear { updateLines(); configureController() }
+            .onAppear { updateLines(); configureController(); refreshGlow() }
             .onChange(of: lyrics.lines) { _, _ in updateLines() }
+            .task(id: track?.artworkURL) { await loadArtwork() }
+    }
+
+    private func refreshGlow() {
+        glow.updateArtwork(nil, key: trackKey)
+    }
+
+    private func loadArtwork() async {
+        guard let url = track?.artworkURL else {
+            glow.updateArtwork(nil, key: trackKey)
+            return
+        }
+        if let (data, _) = try? await URLSession.shared.data(from: url),
+           let img = NSImage(data: data) {
+            glow.updateArtwork(img, key: trackKey)
+        }
     }
 
     private func syncTrack() {
