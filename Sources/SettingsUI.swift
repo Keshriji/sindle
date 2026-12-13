@@ -816,7 +816,8 @@ struct SettingsView: View {
             Tile(title: "Rim", caption: "A line of light round the whole screen", preview: AnyView(GlowStylePreview(style: 0))),
             Tile(title: "Edges", caption: "Light along every edge", preview: AnyView(GlowStylePreview(style: 1))),
             Tile(title: "Corners", caption: "Out of the four corners", preview: AnyView(GlowStylePreview(style: 2))),
-            Tile(title: "Sides", caption: "Left and right only", preview: AnyView(GlowStylePreview(style: 3)))
+            Tile(title: "Sides", caption: "Left and right only", preview: AnyView(GlowStylePreview(style: 3))),
+            Tile(title: "Ambient", caption: "Album colour wash behind the screen", preview: AnyView(GlowStylePreview(style: 4)))
         ]
     }
 
@@ -1214,6 +1215,8 @@ struct GlowStylePreview: View {
                                        center: UnitPoint(x: i % 2 == 0 ? 0 : 1, y: i < 2 ? 0 : 1), startRadius: 0, endRadius: 34)
                     }
                 }
+            case 4:
+                RadialGradient(colors: [Color(red: 0.4, green: 0.5, blue: 0.9).opacity(0.6), .clear], center: .center, startRadius: 0, endRadius: 60)
             default:
                 HStack {
                     LinearGradient(colors: [Color(red: 1, green: 0.3, blue: 0.4).opacity(0.8), .clear], startPoint: .leading, endPoint: .trailing).frame(width: 30)

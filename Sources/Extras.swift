@@ -220,20 +220,32 @@ struct GlowView: View {
     @ObservedObject var audio: AudioLevel
     @ObservedObject var s = SettingsStore.shared
     @State private var albumColor = Color.white
+    @StateObject private var glow = AdaptiveLyricsGlowEngine()
 
     private var visible: Bool { s.glowOnlyWhilePlaying ? player.track?.isPlaying == true : true }
 
     var body: some View {
         Group {
             if visible {
-                // 30 fps rather than the display's refresh rate: this is a full-screen blurred
-                // stroke, and re-rendering it 60-120 times a second was a large part of the load.
-                TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in
-                    let t: Double = tl.date.timeIntervalSinceReferenceDate
-                    let p: Double = (t * s.glowBPM / 60).truncatingRemainder(dividingBy: 1)
-                    let live: Bool = s.glowMotion == 0 && tl.date.timeIntervalSince(audio.lastSample) < 1.5   // real audio if allowed
-                    let k: Double = live ? audio.level : exp(-4 * p)
-                    glow(t, k)
+                if s.glowStyle == 4 {
+                    AlbumAmbientLightingView(glow: glow)
+                        .onAppear { glow.settings.mode = .beatlight }
+                        .task {
+                            while !Task.isCancelled {
+                                glow.feed(level: visible && player.track?.isPlaying == true ? audio.level : 0, at: Date())
+                                try? await Task.sleep(nanoseconds: 33_000_000)
+                            }
+                        }
+                } else {
+                    // 30 fps rather than the display's refresh rate: this is a full-screen blurred
+                    // stroke, and re-rendering it 60-120 times a second was a large part of the load.
+                    TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in
+                        let t: Double = tl.date.timeIntervalSinceReferenceDate
+                        let p: Double = (t * s.glowBPM / 60).truncatingRemainder(dividingBy: 1)
+                        let live: Bool = s.glowMotion == 0 && tl.date.timeIntervalSince(audio.lastSample) < 1.5   // real audio if allowed
+                        let k: Double = live ? audio.level : exp(-4 * p)
+                        glow(t, k)
+                    }
                 }
             } else {
                 Color.clear
@@ -241,7 +253,8 @@ struct GlowView: View {
         }
         .animation(.easeOut(duration: 0.4), value: visible)
         .ignoresSafeArea()
-        .onChange(of: player.track?.artworkURL) { _, u in Task { await tint(u) } }
+        .onChange(of: player.track?.artworkURL) { _, u in Task { await tint(u); await loadArtwork(u) } }
+        .task(id: player.track?.artworkURL) { await loadArtwork(player.track?.artworkURL); await tint(player.track?.artworkURL) }
     }
 
     /// The chosen glow style: a neon rim round the screen, soft edges, corners, or the sides only.
@@ -278,6 +291,14 @@ struct GlowView: View {
         let r = Double(px[0]) / 255, g = Double(px[1]) / 255, b = Double(px[2]) / 255
         let m = max(r, g, b, 1.0 / 255)                       // brighten dark covers so the glow stays visible
         await MainActor.run { albumColor = Color(red: r / m, green: g / m, blue: b / m) }
+    }
+
+    private func loadArtwork(_ url: URL?) async {
+        guard let url else { glow.updateArtwork(nil, key: ""); return }
+        if let (data, _) = try? await URLSession.shared.data(from: url),
+           let img = NSImage(data: data) {
+            glow.updateArtwork(img, key: url.absoluteString)
+        }
     }
 }
 

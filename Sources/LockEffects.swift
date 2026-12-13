@@ -644,7 +644,9 @@ struct LockBeatGlow: View {
     let audio: AudioLevel
     let tint: Color
     let playing: Bool
+    let track: Track?
     @ObservedObject var s = SettingsStore.shared
+    @StateObject private var glow = AdaptiveLyricsGlowEngine()
 
     private func colour(_ t: Double) -> Color {
         switch s.glowColorMode {
@@ -655,15 +657,36 @@ struct LockBeatGlow: View {
     }
 
     var body: some View {
-        LockTimeline(every: 1.0 / 30.0) { tl in
-            let t: Double = tl.date.timeIntervalSinceReferenceDate
-            let live: Bool = s.glowMotion == 0 && tl.date.timeIntervalSince(audio.lastSample) < 1.5
-            let phase: Double = (t * s.glowBPM / 60).truncatingRemainder(dividingBy: 1)
-            let kick: Double = live ? audio.level : exp(-4 * phase)
-            let power: Double = playing ? (0.3 + 0.7 * kick) * s.glowIntensity : 0.12
-            GlowRim(colour: colour(t), power: power, t: t, thick: CGFloat(0.6 + s.glowThickness / 10.0))
+        if s.glowStyle == 4 {
+            AlbumAmbientLightingView(glow: glow)
+                .allowsHitTesting(false)
+                .onAppear { glow.settings.mode = .beatlight }
+                .task(id: track?.artworkURL) { await loadArtwork() }
+                .task {
+                    while !Task.isCancelled {
+                        glow.feed(level: playing ? audio.level : 0, at: Date())
+                        try? await Task.sleep(nanoseconds: 33_000_000)
+                    }
+                }
+        } else {
+            LockTimeline(every: 1.0 / 30.0) { tl in
+                let t: Double = tl.date.timeIntervalSinceReferenceDate
+                let live: Bool = s.glowMotion == 0 && tl.date.timeIntervalSince(audio.lastSample) < 1.5
+                let phase: Double = (t * s.glowBPM / 60).truncatingRemainder(dividingBy: 1)
+                let kick: Double = live ? audio.level : exp(-4 * phase)
+                let power: Double = playing ? (0.3 + 0.7 * kick) * s.glowIntensity : 0.12
+                GlowRim(colour: colour(t), power: power, t: t, thick: CGFloat(0.6 + s.glowThickness / 10.0))
+            }
+            .allowsHitTesting(false)
         }
-        .allowsHitTesting(false)
+    }
+
+    private func loadArtwork() async {
+        guard let url = track?.artworkURL else { glow.updateArtwork(nil, key: ""); return }
+        if let (data, _) = try? await URLSession.shared.data(from: url),
+           let img = NSImage(data: data) {
+            glow.updateArtwork(img, key: url.absoluteString)
+        }
     }
 }
 
