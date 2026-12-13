@@ -49,11 +49,19 @@ struct OrbitLyricsView: View {
     private var trackKey: String { "\(track?.title ?? "")|\(track?.artist ?? "")" }
 
     var body: some View {
+        let _ = syncTrack()
         OrbitLyricsStageView(controller: controller)
             .frame(width: size.width, height: size.height)
             .onAppear { updateLines(); configureController() }
             .onChange(of: lyrics.lines) { _, _ in updateLines() }
-            .onChange(of: track) { _, _ in configureController() }
+    }
+
+    private func syncTrack() {
+        guard let track else { return }
+        let c = controller
+        c.currentTrack = track
+        c.position = { lockLivePos(c.currentTrack) }
+        c.isPlaying = { c.currentTrack?.isPlaying ?? false }
     }
 
     private func updateLines() {
