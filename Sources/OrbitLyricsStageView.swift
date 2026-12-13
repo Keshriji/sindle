@@ -53,7 +53,7 @@ struct OrbitLyricsView: View {
             .frame(width: size.width, height: size.height)
             .onAppear { updateLines(); configureController() }
             .onChange(of: lyrics.lines) { _, _ in updateLines() }
-            .onChange(of: trackKey) { _, _ in configureController() }
+            .onChange(of: track) { _, _ in configureController() }
     }
 
     private func updateLines() {
@@ -63,8 +63,10 @@ struct OrbitLyricsView: View {
 
     private func configureController() {
         guard let track else { return }
-        controller.position = { lockLivePos(track) }
-        controller.isPlaying = { track.isPlaying }
+        let c = controller
+        c.currentTrack = track
+        c.position = { lockLivePos(c.currentTrack) }
+        c.isPlaying = { c.currentTrack?.isPlaying ?? false }
     }
 }
 

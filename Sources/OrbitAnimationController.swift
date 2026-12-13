@@ -14,6 +14,8 @@ final class OrbitAnimationController: ObservableObject {
     var lead: TimeInterval = 0.0
 
     private var lines: [OrbitLyricLine]
+    /// The track whose position drives the clock. Updated by the view on every poll so pause/resume is not stale.
+    var currentTrack: Track? = nil
     var position: () -> TimeInterval = { 0 }
     var isPlaying: () -> Bool = { false }
     private var anchorMedia: TimeInterval = 0
