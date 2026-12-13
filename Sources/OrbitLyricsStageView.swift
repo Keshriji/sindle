@@ -39,15 +39,9 @@ struct OrbitLyricsView: View {
     var body: some View {
         OrbitLyricsStageView(controller: controller)
             .frame(width: size.width, height: size.height)
-            .onAppear { updateLines(); syncController() }
+            .onAppear { updateLines(); configureController() }
             .onChange(of: lyrics.lines) { _, _ in updateLines() }
-            .onChange(of: trackKey) { _, _ in syncController() }
-            .task {
-                while !Task.isCancelled {
-                    syncController()
-                    try? await Task.sleep(for: .milliseconds(250))
-                }
-            }
+            .onChange(of: trackKey) { _, _ in configureController() }
     }
 
     private func updateLines() {
@@ -55,9 +49,10 @@ struct OrbitLyricsView: View {
         controller.setLines(orbitLines)
     }
 
-    private func syncController() {
+    private func configureController() {
         guard let track else { return }
-        controller.sync(playbackTime: lockLivePos(track), isPlaying: track.isPlaying)
+        controller.position = { lockLivePos(track) }
+        controller.isPlaying = { track.isPlaying }
     }
 }
 

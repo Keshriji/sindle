@@ -14,9 +14,12 @@ final class OrbitAnimationController: ObservableObject {
     var lead: TimeInterval = 0.0
 
     private var lines: [OrbitLyricLine]
+    var position: () -> TimeInterval = { 0 }
+    var isPlaying: () -> Bool = { false }
     private var anchorMedia: TimeInterval = 0
     private var anchorDate = Date()
     private var playing = false
+    private var lastSync: Date = .distantPast
     private var observers: [Any] = []
     private var bag = Set<AnyCancellable>()
     private weak var player: AVPlayer?
@@ -34,6 +37,14 @@ final class OrbitAnimationController: ObservableObject {
     }
 
     func time(at date: Date) -> TimeInterval {
+        // Re-anchor from the player's position so motion tracks the song.
+        let pos = position()
+        let nowPlaying = isPlaying()
+        if nowPlaying != playing || abs(pos - (anchorMedia + (playing ? date.timeIntervalSince(anchorDate) : 0))) > 0.05 {
+            anchorMedia = pos
+            anchorDate = date
+            playing = nowPlaying
+        }
         var t = anchorMedia + (playing ? date.timeIntervalSince(anchorDate) : 0) + lead
         if let loop = loopDuration, loop > 0 { t = t.truncatingRemainder(dividingBy: loop) }
         return max(0, t)
