@@ -15,6 +15,7 @@ struct OrbitStyleOptions {
 struct EllipticalLyricsView: View {
     @ObservedObject var controller: OrbitAnimationController
     var options = OrbitStyleOptions()
+    var glow: AdaptiveLyricsGlowEngine? = nil
 
     var body: some View {
         TimelineView(.animation) { tl in
