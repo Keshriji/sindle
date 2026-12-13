@@ -351,7 +351,7 @@ struct SettingsView: View {
         .buttonStyle(.plain)
     }
 
-    private struct Tile {
+    struct Tile {
         let title: String
         let caption: String
         let preview: AnyView
@@ -699,7 +699,7 @@ struct SettingsView: View {
     private var lyricsPane: some View {
         VStack(alignment: .leading, spacing: 0) {
             card("Style", footer: styleNote(s.lyricStyle)) {
-                tiles(lyricStyleTiles, $s.lyricStyle)
+                LyricTilesView(items: lyricStyleTiles, selection: $s.lyricStyle)
             }
             if s.lyricStyle == 8 {
                 card("Chrome", footer: "Shake is how hard letters wobble as a word lands (1 matches the reference). Shine is the strength of the highlights. Glints are the rare four-point twinkles. Cooper Black is used only if it is installed.") {
@@ -1031,6 +1031,33 @@ struct IslandShapePreview: View {
 }
 
 /// A miniature of each lyric style, drawn rather than animated.
+struct LyricTilesView: View {
+    let items: [SettingsView.Tile]
+    @Binding var selection: Int
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 118), spacing: 12)], alignment: .leading, spacing: 12) {
+            ForEach(0..<items.count, id: \.self) { i in
+                Button { withAnimation(.easeOut(duration: 0.18)) { selection = i } } label: {
+                    VStack(alignment: .leading, spacing: 5) {
+                        items[i].preview
+                            .frame(height: 66)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous)
+                                .strokeBorder(selection == i ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.white.opacity(0.10)),
+                                              lineWidth: selection == i ? 2.5 : 1))
+                        Text(items[i].title).font(.system(size: 12, weight: .semibold))
+                        Text(items[i].caption).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+    }
+}
+
 struct LyricStylePreview: View {
     let style: Int
     var body: some View {
