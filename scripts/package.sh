@@ -42,6 +42,15 @@ cp -R Extension "$APP/Contents/Resources/Extension"
 
 echo "==> Signing"
 SIGN_ID="${SPINDLE_SIGN_IDENTITY:--}"
+# If no identity was chosen, try to find a stable Apple Development identity so that
+# rebuilds keep the same code signature and the Keychain does not ask for a password.
+if [ "$SIGN_ID" = "-" ]; then
+  DETECTED="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Apple Development[^)]*)\)".*/\1/p' | head -1)"
+  if [ -n "$DETECTED" ]; then
+    SIGN_ID="$DETECTED"
+    echo "    auto-detected identity: $SIGN_ID"
+  fi
+fi
 SIGN_KIND="adhoc"
 if [ "$SIGN_ID" = "-" ]; then
   echo "    ad-hoc: macOS sees a new code requirement on every launch, so Screen Recording"
