@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import Security
 import Foundation
+import LocalAuthentication
 
 /// Spindle's licence, checked against the Spindle panel on the web.
 ///
@@ -48,6 +49,9 @@ final class Licensing: ObservableObject {
     static let service = "com.spindle.licensing"
 
     init() {
+        // Clear stale keychain entries left by older ad-hoc signatures so they
+        // never prompt for a password.
+        Keychain.cleanupStale()
         let now = Date()
         if let t = Keychain.text(account: "firstRun").flatMap(Double.init) {
             firstRun = Date(timeIntervalSince1970: t)
@@ -146,22 +150,27 @@ final class Licensing: ObservableObject {
 
     /// Sends the typed key to the panel. Returns nil when the panel accepted it, or the panel's
     /// reason in plain words when it did not.
-    func activate() async -> String? {
-        let typed = Self.digits(code)
-        guard Self.looksLikeKey(typed) else {
-            return typed.isEmpty ? "Type the code from your email." : "A Spindle code looks like SPDL-4F2A-9C31-88DE-1B07."
+    func activate(rawCode: String? = nil) async -> String? {
+        var input = rawCode ?? code
+        if input.isEmpty {
+            input = NSPasteboard.general.string(forType: .string) ?? ""
         }
+        let typed = Self.digits(input)
+        guard !typed.isEmpty else {
+            return "Type the code from your email."
+        }
+        let key = Self.format(typed)
         busy = true
         defer { busy = false; notice = nil }
         do {
             let (status, json) = try await post("/api/licence/activate", [
-                "key": typed,
+                "key": key,
                 "device_id": deviceID,
                 "device_name": deviceName,
                 "platform": "mac",
             ])
             if status == 200, json["valid"] as? Bool == true {
-                saveLicensed(key: typed, json: json)
+                saveLicensed(key: key, json: json)
                 code = ""
                 return nil
             }
@@ -216,9 +225,8 @@ final class Licensing: ObservableObject {
             if json["blocked"] as? Bool == true {
                 notice = "This Mac is blocked. Write to support."
             }
-            if let licensed = json["licensed"] as? Bool, licensed, !key.isEmpty {
-                if case .licensed = state {} else { await validate() }
-            }
+            // Validation of a stored key happens in sync(), after ping(). Calling validate()
+            // here re-entered ping() and overflowed the stack.
             refresh()
         } catch {
             // No network: keep what the Keychain says and let the local trial run.
@@ -365,6 +373,7 @@ struct CodeSheetView: View {
 
     @State private var message = ""
     @State private var done = false
+    @State private var rawCode = ""
 
     private let recoverURL = URL(string: "https://sparkling-springgreen-wolverine-54.hostingersite.com/recover.html")!
 
@@ -381,10 +390,7 @@ struct CodeSheetView: View {
                 .frame(width: 320)
 
             if !done {
-                TextField("SPDL-XXXX-XXXX-XXXX-XXXX", text: Binding(
-                    get: { license.code },
-                    set: { license.code = Licensing.format($0) }
-                ))
+                TextField("SPDL-XXXX-XXXX-XXXX-XXXX", text: $rawCode)
                 .textFieldStyle(.roundedBorder)
                 .font(.system(size: 15, weight: .medium, design: .monospaced))
                 .multilineTextAlignment(.center)
@@ -426,7 +432,7 @@ struct CodeSheetView: View {
         guard !license.busy else { return }
         message = ""
         Task {
-            if let problem = await license.activate() {
+            if let problem = await license.activate(rawCode: rawCode) {
                 message = problem
                 return
             }
@@ -440,14 +446,14 @@ enum CodeSheetController {
     private static var win: NSWindow?
 
     static func show() {
-        if win == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: CodeSheetView(close: { win?.close() })))
-            w.title = "Enter your code"
-            w.styleMask = [.titled, .closable]
-            w.isReleasedWhenClosed = false
-            w.center()
-            win = w
-        }
+        win?.close()
+        win = nil
+        let w = NSWindow(contentViewController: NSHostingController(rootView: CodeSheetView(close: { win?.close(); win = nil })))
+        w.title = "Enter your code"
+        w.styleMask = [.titled, .closable]
+        w.isReleasedWhenClosed = false
+        w.center()
+        win = w
         Licensing.shared.code = ""
         NSApp.activate(ignoringOtherApps: true)
         win?.makeKeyAndOrderFront(nil)
@@ -457,16 +463,35 @@ enum CodeSheetController {
 // MARK: - Keychain
 
 private enum Keychain {
+    /// A context that never shows authentication UI, so keychain reads fail gracefully.
+    static func authContext() -> LAContext {
+        let c = LAContext()
+        c.interactionNotAllowed = true
+        return c
+    }
+
+    /// Accounts this app stores. Used to sweep stale entries left by older ad-hoc signatures.
+    static let knownAccounts = ["firstRun", "trialEnds", "lastCheck", "maxDevices",
+                                "devicesUsed", "email", "key", "licensed", "device"]
+
     static func set(_ text: String, account: String) {
-        let query: [String: Any] = [
+        // Delete any existing item first. Use UI-fail so a stale item from an old
+        // ad-hoc signature cannot trigger a keychain password prompt.
+        let delQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Licensing.service,
             kSecAttrAccount as String: account,
+            kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail,
+            kSecUseAuthenticationContext as String: Keychain.authContext(),
         ]
-        SecItemDelete(query as CFDictionary)
-        var attrs = query
-        attrs[kSecValueData as String] = Data(text.utf8)
-        attrs[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemDelete(delQuery as CFDictionary)
+        var attrs: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Licensing.service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: Data(text.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+        ]
         SecItemAdd(attrs as CFDictionary, nil)
     }
 
@@ -477,11 +502,28 @@ private enum Keychain {
             kSecAttrAccount as String: account,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne,
+            kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail,
+            kSecUseAuthenticationContext as String: Keychain.authContext(),
         ]
         var result: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecSuccess, let data = result as? Data {
+            return String(data: data, encoding: .utf8)
+        }
+        // A stale item from an older ad-hoc signature cannot be read without a prompt.
+        // Remove it (without UI) so it stops triggering prompts, then treat as missing.
+        if status == errSecInteractionNotAllowed || status == errSecAuthFailed ||
+           status == errSecUserCanceled || status == errSecNoAccessForItem {
+            let delQuery: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: Licensing.service,
+                kSecAttrAccount as String: account,
+                kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail,
+                kSecUseAuthenticationContext as String: Keychain.authContext(),
+            ]
+            SecItemDelete(delQuery as CFDictionary)
+        }
+        return nil
     }
 
     static func remove(account: String) {
@@ -489,7 +531,121 @@ private enum Keychain {
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Licensing.service,
             kSecAttrAccount as String: account,
+            kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail,
+            kSecUseAuthenticationContext as String: Keychain.authContext(),
         ]
         SecItemDelete(query as CFDictionary)
+    }
+
+    /// Sweep stale entries left by older ad-hoc signatures: for each known account,
+    /// try to read it without UI; if it cannot be read without a prompt, delete it.
+    static func cleanupStale() {
+        for account in knownAccounts {
+            _ = text(account: account)
+        }
+    }
+}
+
+// MARK: - activation dialog shown when the trial expires (Needle-style)
+
+struct ActivateView: View {
+    @ObservedObject var license = Licensing.shared
+    var close: () -> Void
+    @State private var rawCode = ""
+    @State private var message = ""
+    @State private var busy = false
+
+    var body: some View {
+        VStack(spacing: 18) {
+            SpindleMark()
+                .frame(height: 72)
+                .padding(.top, 6)
+
+            Text("Welcome to Activate Spindle")
+                .font(.title2.bold())
+                .foregroundStyle(.white)
+
+            Text("Your free days are over. Enter the code we emailed you to keep using Spindle.")
+                .font(.body)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.gray)
+                .frame(width: 320)
+
+            TextField("SPDL-XXXX-XXXX-XXXX-XXXX", text: $rawCode)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 15, weight: .medium, design: .monospaced))
+                .multilineTextAlignment(.center)
+                .frame(width: 300)
+                .disabled(busy)
+
+            if !message.isEmpty {
+                Text(message).font(.caption).foregroundStyle(.red)
+                    .multilineTextAlignment(.center).frame(width: 320)
+            }
+
+            Button(action: activate) {
+                if busy {
+                    ProgressView().controlSize(.small).tint(.black)
+                } else {
+                    Text("Activate").foregroundStyle(.black).font(.headline)
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(.white)
+            .frame(width: 220)
+            .disabled(busy)
+        }
+        .padding(28)
+        .frame(width: 420, height: 460)
+        .background(Color.black)
+    }
+
+    private func activate() {
+        guard !busy else { return }
+        message = ""
+        busy = true
+        Task {
+            var input = rawCode
+            if input.isEmpty {
+                input = NSPasteboard.general.string(forType: .string) ?? ""
+            }
+            if let problem = await license.activate(rawCode: input) {
+                message = problem
+                busy = false
+                return
+            }
+            busy = false
+            close()
+        }
+    }
+}
+
+enum ActivateController {
+    private static var win: NSWindow?
+    private static var dismissed = false
+    private static var delegate: CloseDelegate?
+
+    private final class CloseDelegate: NSObject, NSWindowDelegate {
+        func windowWillClose(_ notification: Notification) {
+            win = nil
+            dismissed = true
+        }
+    }
+
+    static func show() {
+        if dismissed { return }
+        if win != nil { return }   // already on screen; do not re-enter
+        let w = NSWindow(contentViewController: NSHostingController(rootView: ActivateView(close: { win?.close(); win = nil; ActivateController.dismissed = true })))
+        let d = CloseDelegate()
+        delegate = d
+        w.delegate = d
+        w.title = "Welcome to Activate Spindle"
+        w.styleMask = [.titled, .closable]
+        w.isReleasedWhenClosed = false
+        w.backgroundColor = .black
+        w.center()
+        win = w
+        NSApp.activate(ignoringOtherApps: true)
+        win?.makeKeyAndOrderFront(nil)
     }
 }
