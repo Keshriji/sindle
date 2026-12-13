@@ -18,7 +18,7 @@ struct EllipticalLyricsView: View {
     var glow: AdaptiveLyricsGlowEngine? = nil
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in
+        TimelineView(.periodic(from: .now, by: controller.isPlaying() ? 1.0 / 30.0 : 1.0)) { tl in
             Canvas { ctx, size in
                 let g = OrbitGeometry(size: size, ratio: options.ratio, widthFraction: options.widthFraction)
                 if options.showRings { drawRings(&ctx, g) }
