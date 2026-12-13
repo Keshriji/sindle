@@ -89,7 +89,7 @@ enum Pane: String, CaseIterable, Identifiable {
         case .island: return "notch island shape floating glass hover click dashboard pages weather calendar timer notes tasks popups volume brightness charging focus"
         case .lockScreen: return "lock screen record cover card controls darkening title vinyl lens preview"
         case .desktop: return "desktop widget turntable sleeve aura lyrics card"
-        case .lyrics: return "lyrics constellation big words lens web spider chrome silver metal shake terminal aura colour color background timing"
+        case .lyrics: return "lyrics constellation big words lens web spider chrome silver metal spiral orbit ring frame shake terminal aura colour color background timing"
         case .sound: return "equalizer bars volume brightness edge sound"
         case .beatGlow: return "beat glow rim edges corners sides light thickness brightness motion colour lock"
         case .keys: return "keys typing key sounds keyboard click"
@@ -634,7 +634,8 @@ struct SettingsView: View {
             Tile(title: "Web", caption: "A spider spins each line into a web", preview: AnyView(LyricStylePreview(style: 7))),
             Tile(title: "Chrome", caption: "Inflated liquid-chrome words", preview: AnyView(LyricStylePreview(style: 8))),
             Tile(title: "Orbit", caption: "Every word rides a wide, tilted oval", preview: AnyView(LyricStylePreview(style: 9))),
-            Tile(title: "Fly Through 2", caption: "Words fly in from a vanishing point", preview: AnyView(LyricStylePreview(style: 10)))
+            Tile(title: "Fly Through 2", caption: "Words fly in from a vanishing point", preview: AnyView(LyricStylePreview(style: 10))),
+            Tile(title: "Spiral", caption: "Words orbit a ring in 3D", preview: AnyView(LyricStylePreview(style: 11)))
         ]
     }
 
@@ -711,6 +712,13 @@ struct SettingsView: View {
                     chipsRow("Letterforms", ["Rounded", "Cooper Black"], $s.chromeFace)
                 }
             }
+            if s.lyricStyle == 11 {
+                card("Spiral", footer: "Motion blur is how much moving words smear along their path (0 turns it off). The frame is the thin glowing display outline.") {
+                    sliderRow("Motion blur", $s.spiralBlur, 0...1.5, "%.2f")
+                    divider
+                    toggleRow("Display frame", nil, $s.spiralFrame)
+                }
+            }
             if s.lyricStyle == 10 {
                 card("Fly Through 2", footer: "Motion blur and glow strength. Particles are the dust and star streaks.") {
                     sliderRow("Motion blur", $s.flyBlur, 0...2, "%.2f")
@@ -783,6 +791,7 @@ struct SettingsView: View {
         case 8:  return "Chrome: one word at a time in inflated, mirror-polished liquid chrome with real reflections, the word before small above and the next small below. Words land with a springy overshoot and a tiny shake, light slides across the metal and rare glints twinkle. Fills the lock screen."
         case 9:  return "Orbit: every word rides a wide, tilted oval. The word being sung swings to the middle, big and bright, while the next ones circle above in small curved type. Fills the lock screen."
         case 10: return "Fly Through 2: words fly in from a vanishing point, grow, hold, then smear past the camera. Fills the lock screen."
+        case 11: return "Spiral: words travel on a ring in 3D. The word being sung is huge at the bottom, bent along the ring; the next words curl away smaller and fainter, and the one just sung flies past you with a motion blur. A thin glowing frame sits around it. Fills the lock screen."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
         default: return "Aura: one huge word at a time on a turning 3D drum, at the heart of the screen. Fills the lock screen."
         }
@@ -1179,6 +1188,14 @@ struct LyricStylePreview: View {
                         .offset(x: 4, y: 6)
                     Text("through").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.4))
                         .offset(x: -18, y: -14)
+                }
+            case 11:
+                ZStack {
+                    Color(red: 0.02, green: 0.02, blue: 0.05)
+                    Text("spiral").font(.system(size: 18, weight: .heavy, design: .rounded)).foregroundStyle(Color(red: 1, green: 0.985, blue: 0.94))
+                        .rotationEffect(.degrees(-8)).offset(y: 6)
+                    Text("ring").font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(Color(red: 1, green: 0.62, blue: 0.80).opacity(0.7))
+                        .offset(x: 22, y: -12)
                 }
             default:
                 ZStack {

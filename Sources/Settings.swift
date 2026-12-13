@@ -89,6 +89,8 @@ final class SettingsStore: ObservableObject {
     @Published var flyTint: Bool         { didSet { put("flyTint", flyTint) } }                 // Fly Through 2: tint words with the cover colour
     @Published var flyFrame: Bool        { didSet { put("flyFrame", flyFrame) } }               // Fly Through 2: thin lit frame round the screen
     @Published var flyClock: Bool        { didSet { put("flyClock", flyClock) } }               // Fly Through 2: date, clock and track at the top
+    @Published var spiralFrame: Bool     { didSet { put("spiralFrame", spiralFrame) } }         // Spiral: the display outline with the notch
+    @Published var spiralBlur: Double    { didSet { put("spiralBlur", spiralBlur) } }           // Spiral: motion blur on moving words (0 = none)
     @Published var lyricBgStyle: Int    { didSet { put("lyricBgStyle", lyricBgStyle) } }       // 0 classic (each style's own backdrop), 1 fluid, 2 direct (the cover, untouched)
     @Published var fluidBlur: Double    { didSet { put("fluidBlur", fluidBlur) } }             // fluid background: how soft the cover's own colour is, 0 sharp to 1 fully blurred
     @Published var lyricBackground: Int { didSet { put("lyricBackground", lyricBackground) } } // 0 dark, 1 album blur
@@ -169,6 +171,7 @@ final class SettingsStore: ObservableObject {
         flyCamera = Self.num("flyCamera", 1.0)
         flyParticles = Self.flag("flyParticles", false); flyTint = Self.flag("flyTint", false)
         flyFrame = Self.flag("flyFrame", true); flyClock = Self.flag("flyClock", true)
+        spiralFrame = Self.flag("spiralFrame", true); spiralBlur = Self.num("spiralBlur", 1.0)
         lyricBackground = Self.int("lyricBackground", 1)
         lyricBgStyle = Self.int("lyricBgStyle", 1); fluidBlur = Self.num("fluidBlur", 0.2)
         lyricOffset = Self.num("lyricOffset", 0.35); lyricScatter = Self.num("lyricScatter", 0.3)
