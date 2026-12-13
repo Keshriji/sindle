@@ -633,7 +633,8 @@ struct SettingsView: View {
             Tile(title: "Lens", caption: "Three words, glass-streak changes", preview: AnyView(LyricStylePreview(style: 6))),
             Tile(title: "Web", caption: "A spider spins each line into a web", preview: AnyView(LyricStylePreview(style: 7))),
             Tile(title: "Chrome", caption: "Inflated liquid-chrome words", preview: AnyView(LyricStylePreview(style: 8))),
-            Tile(title: "Orbit", caption: "Every word rides a wide, tilted oval", preview: AnyView(LyricStylePreview(style: 9)))
+            Tile(title: "Orbit", caption: "Every word rides a wide, tilted oval", preview: AnyView(LyricStylePreview(style: 9))),
+            Tile(title: "Fly Through 2", caption: "Words fly in from a vanishing point", preview: AnyView(LyricStylePreview(style: 10)))
         ]
     }
 
@@ -710,6 +711,23 @@ struct SettingsView: View {
                     chipsRow("Letterforms", ["Rounded", "Cooper Black"], $s.chromeFace)
                 }
             }
+            if s.lyricStyle == 10 {
+                card("Fly Through 2", footer: "Motion blur and glow strength. Particles are the dust and star streaks.") {
+                    sliderRow("Motion blur", $s.flyBlur, 0...2, "%.2f")
+                    divider
+                    sliderRow("Glow", $s.flyGlow, 0...2, "%.2f")
+                    divider
+                    sliderRow("Word weight", $s.flyWeight, 0.5...0.65, "%.2f")
+                    divider
+                    toggleRow("Particles", nil, $s.flyParticles)
+                    divider
+                    toggleRow("Tint with cover colour", nil, $s.flyTint)
+                    divider
+                    toggleRow("Lit frame", nil, $s.flyFrame)
+                    divider
+                    toggleRow("Clock and track", nil, $s.flyClock)
+                }
+            }
             card("Where") {
                 toggleRow("Open when locked", nil, $s.lockLyricsOn)
                 divider
@@ -764,6 +782,7 @@ struct SettingsView: View {
         case 7:  return "Web: a white spider hangs beside a web. Each word of the line lands on its own spot with a bright thread and a ring, the earlier words stay as small labels, and the last word swells huge. The spider's horns unfold as the line goes on. Fills the lock screen."
         case 8:  return "Chrome: one word at a time in inflated, mirror-polished liquid chrome with real reflections, the word before small above and the next small below. Words land with a springy overshoot and a tiny shake, light slides across the metal and rare glints twinkle. Fills the lock screen."
         case 9:  return "Orbit: every word rides a wide, tilted oval. The word being sung swings to the middle, big and bright, while the next ones circle above in small curved type. Fills the lock screen."
+        case 10: return "Fly Through 2: words fly in from a vanishing point, grow, hold, then smear past the camera. Fills the lock screen."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
         default: return "Aura: one huge word at a time on a turning 3D drum, at the heart of the screen. Fills the lock screen."
         }
@@ -1152,6 +1171,14 @@ struct LyricStylePreview: View {
                 ZStack {
                     RadialGradient(colors: [Color(red: 0.040, green: 0.050, blue: 0.105), Color(red: 0.027, green: 0.035, blue: 0.078)], center: .center, startRadius: 0, endRadius: 60)
                     Text("orbit").font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.7))
+                }
+            case 10:
+                ZStack {
+                    Color(red: 0.02, green: 0.02, blue: 0.05)
+                    Text("fly").font(.system(size: 16, weight: .heavy)).foregroundStyle(.white.opacity(0.8))
+                        .offset(x: 4, y: 6)
+                    Text("through").font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.4))
+                        .offset(x: -18, y: -14)
                 }
             default:
                 ZStack {

@@ -80,6 +80,14 @@ final class SettingsStore: ObservableObject {
     @Published var chromeShine: Double   { didSet { put("chromeShine", chromeShine) } }         // Chrome: strength of the highlights
     @Published var chromeSparkles: Double { didSet { put("chromeSparkles", chromeSparkles) } }  // Chrome: how often glints appear (0 = never)
     @Published var chromeFace: Int       { didSet { put("chromeFace", chromeFace) } }           // Chrome: 0 rounded heavy, 1 Cooper Black if installed
+    // Fly Through 2
+    @Published var flyBlur: Double       { didSet { put("flyBlur", flyBlur) } }                 // Fly Through 2: motion blur strength
+    @Published var flyGlow: Double       { didSet { put("flyGlow", flyGlow) } }                 // Fly Through 2: glow strength
+    @Published var flyWeight: Double     { didSet { put("flyWeight", flyWeight) } }             // Fly Through 2: word weight, AppKit scale
+    @Published var flyParticles: Bool    { didSet { put("flyParticles", flyParticles) } }      // Fly Through 2: dust and star streaks
+    @Published var flyTint: Bool         { didSet { put("flyTint", flyTint) } }                 // Fly Through 2: tint words with the cover colour
+    @Published var flyFrame: Bool        { didSet { put("flyFrame", flyFrame) } }               // Fly Through 2: thin lit frame round the screen
+    @Published var flyClock: Bool        { didSet { put("flyClock", flyClock) } }               // Fly Through 2: date, clock and track at the top
     @Published var lyricBgStyle: Int    { didSet { put("lyricBgStyle", lyricBgStyle) } }       // 0 classic (each style's own backdrop), 1 fluid, 2 direct (the cover, untouched)
     @Published var fluidBlur: Double    { didSet { put("fluidBlur", fluidBlur) } }             // fluid background: how soft the cover's own colour is, 0 sharp to 1 fully blurred
     @Published var lyricBackground: Int { didSet { put("lyricBackground", lyricBackground) } } // 0 dark, 1 album blur
@@ -156,6 +164,9 @@ final class SettingsStore: ObservableObject {
         lockGlass = Self.int("lockGlass", 0); lensBend = Self.num("lensBend", 0.5)
         chromeShake = Self.num("chromeShake", 1.0); chromeShine = Self.num("chromeShine", 1.0)
         chromeSparkles = Self.num("chromeSparkles", 1.0); chromeFace = Self.int("chromeFace", 0)
+        flyBlur = Self.num("flyBlur", 1.0); flyGlow = Self.num("flyGlow", 1.0); flyWeight = Self.num("flyWeight", 0.58)
+        flyParticles = Self.flag("flyParticles", true); flyTint = Self.flag("flyTint", true)
+        flyFrame = Self.flag("flyFrame", true); flyClock = Self.flag("flyClock", true)
         lyricBackground = Self.int("lyricBackground", 1)
         lyricBgStyle = Self.int("lyricBgStyle", 1); fluidBlur = Self.num("fluidBlur", 0.2)
         lyricOffset = Self.num("lyricOffset", 0.35); lyricScatter = Self.num("lyricScatter", 0.3)
