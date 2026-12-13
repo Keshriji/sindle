@@ -634,7 +634,8 @@ struct SettingsView: View {
             Tile(title: "Mist", caption: "Sharp cover, drifting fog, words fly in", preview: AnyView(LyricStylePreview(style: 5))),
             Tile(title: "Lens", caption: "Three words, glass-streak changes", preview: AnyView(LyricStylePreview(style: 6))),
             Tile(title: "Web", caption: "A spider spins each line into a web", preview: AnyView(LyricStylePreview(style: 7))),
-            Tile(title: "Chrome", caption: "Inflated liquid-chrome words", preview: AnyView(LyricStylePreview(style: 8)))
+            Tile(title: "Chrome", caption: "Inflated liquid-chrome words", preview: AnyView(LyricStylePreview(style: 8))),
+            Tile(title: "Orbit", caption: "Every word rides a wide, tilted oval", preview: AnyView(LyricStylePreview(style: 9)))
         ]
     }
 
@@ -764,6 +765,7 @@ struct SettingsView: View {
         case 6:  return "Lens: three words at a time, the one before small above, the one being sung huge, the next small below. Each change smears into a glass streak; the last word of a line cracks and shatters. Fills the lock screen."
         case 7:  return "Web: a white spider hangs beside a web. Each word of the line lands on its own spot with a bright thread and a ring, the earlier words stay as small labels, and the last word swells huge. The spider's horns unfold as the line goes on. Fills the lock screen."
         case 8:  return "Chrome: one word at a time in inflated, mirror-polished liquid chrome with real reflections, the word before small above and the next small below. Words land with a springy overshoot and a tiny shake, light slides across the metal and rare glints twinkle. Fills the lock screen."
+        case 9:  return "Orbit: every word rides a wide, tilted oval. The word being sung swings to the middle, big and bright, while the next ones circle above in small curved type. Fills the lock screen."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
         default: return "Aura: one huge word at a time on a turning 3D drum, at the heart of the screen. Fills the lock screen."
         }
@@ -1120,6 +1122,11 @@ struct LyricStylePreview: View {
                     } else {
                         Text("chrome").font(.system(size: 20, weight: .black, design: .rounded)).foregroundStyle(.white)
                     }
+                }
+            case 9:
+                ZStack {
+                    RadialGradient(colors: [Color(red: 0.040, green: 0.050, blue: 0.105), Color(red: 0.027, green: 0.035, blue: 0.078)], center: .center, startRadius: 0, endRadius: 60)
+                    Text("orbit").font(.system(size: 14, weight: .bold, design: .rounded)).foregroundStyle(.white.opacity(0.7))
                 }
             default:
                 ZStack {

@@ -27,6 +27,40 @@ struct OrbitLyricsStageView: View {
     }
 }
 
+/// Wrapper used by the lock screen: owns an OrbitAnimationController and syncs it with the player's position.
+struct OrbitLyricsView: View {
+    @ObservedObject var lyrics: LyricsStore
+    let track: Track?
+    let size: CGSize
+    @StateObject private var controller = OrbitAnimationController()
+
+    private var trackKey: String { "\(track?.title ?? "")|\(track?.artist ?? "")" }
+
+    var body: some View {
+        OrbitLyricsStageView(controller: controller)
+            .frame(width: size.width, height: size.height)
+            .onAppear { updateLines(); syncController() }
+            .onChange(of: lyrics.lines) { _, _ in updateLines() }
+            .onChange(of: trackKey) { _, _ in syncController() }
+            .task {
+                while !Task.isCancelled {
+                    syncController()
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+            }
+    }
+
+    private func updateLines() {
+        let orbitLines = lyrics.lines.map { OrbitLyricLine(time: $0.t, text: $0.s) }
+        controller.setLines(orbitLines)
+    }
+
+    private func syncController() {
+        guard let track else { return }
+        controller.sync(playbackTime: lockLivePos(track), isPlaying: track.isPlaying)
+    }
+}
+
 /// Registration info for your style picker (same wording pattern as the other styles).
 enum OrbitLyricsStyle {
     static let id = "orbit"

@@ -163,7 +163,7 @@ struct LockScreenView: View {
 
     /// Aura and Stars take over the whole screen while the lyrics are showing.
     private func fullStage(_ mode: LockMode) -> Bool {
-        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5 || s.lyricStyle == 6 || s.lyricStyle == 7 || s.lyricStyle == 8)
+        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5 || s.lyricStyle == 6 || s.lyricStyle == 7 || s.lyricStyle == 8 || s.lyricStyle == 9)
     }
 
     /// The network wants a lighter, creamier tone than the huge words do: the cover colour mixed with white.
@@ -181,7 +181,10 @@ struct LockScreenView: View {
 
     @ViewBuilder
     private func stage(_ m: LockMetrics) -> some View {
-        if s.lyricStyle == 8 {
+        if s.lyricStyle == 9 {
+            OrbitLyricsView(lyrics: lyrics, track: track, size: m.size)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 8 {
             ChromeLyricsView(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
                 .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle == 7 {
@@ -219,7 +222,9 @@ struct LockScreenView: View {
         if full {
             LyricsBackdrop(url: track?.artworkURL) {
                 Group {
-                    if s.lyricStyle == 8 {
+                    if s.lyricStyle == 9 {
+                        ChromeBackdrop(url: track?.artworkURL, audio: audio)
+                    } else if s.lyricStyle == 8 {
                         ChromeBackdrop(url: track?.artworkURL, audio: audio)
                     } else if s.lyricStyle == 7 {
                         WebBackdrop(url: track?.artworkURL, audio: audio)
