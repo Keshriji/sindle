@@ -34,7 +34,7 @@ struct BeatEnvelope {
 final class AdaptiveLyricsGlowEngine: ObservableObject {
     let settings: OrbitGlowSettings
     private let analyzer = AlbumArtworkColorAnalyzer()
-    private let animator = AlbumColorTransitionAnimator()
+    private let animator = AlbumColorTransitionAnimator<LyricsGlowPalette>()
     private var pending: Task<Void, Never>?
     private var appliedKey: String?
     private var envelope = BeatEnvelope()

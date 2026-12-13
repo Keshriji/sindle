@@ -635,7 +635,9 @@ struct SettingsView: View {
             Tile(title: "Chrome", caption: "Inflated liquid-chrome words", preview: AnyView(LyricStylePreview(style: 8))),
             Tile(title: "Orbit", caption: "Every word rides a wide, tilted oval", preview: AnyView(LyricStylePreview(style: 9))),
             Tile(title: "Fly Through 2", caption: "Words fly in from a vanishing point", preview: AnyView(LyricStylePreview(style: 10))),
-            Tile(title: "Spiral", caption: "Words orbit a ring in 3D", preview: AnyView(LyricStylePreview(style: 11)))
+            Tile(title: "Spiral", caption: "Words orbit a ring in 3D", preview: AnyView(LyricStylePreview(style: 11))),
+            Tile(title: "Well", caption: "One word, camera zooms through", preview: AnyView(LyricStylePreview(style: 12))),
+            Tile(title: "Tideline", caption: "Words ride a glowing wave", preview: AnyView(LyricStylePreview(style: 13)))
         ]
     }
 
@@ -710,6 +712,15 @@ struct SettingsView: View {
                     sliderRow("Glints", $s.chromeSparkles, 0...1.5)
                     divider
                     chipsRow("Letterforms", ["Rounded", "Cooper Black"], $s.chromeFace)
+                }
+            }
+            if s.lyricStyle == 12 {
+                card("Well", footer: "Motion blur is the smear and zoom streaks as words change (0 turns it off). Camera is the punch-in, pull-back and slow drift. System bold matches the reference; Rounded heavy is softer. The words are drawn over the background you chose above.") {
+                    sliderRow("Motion blur", $s.wellBlur, 0...1.5, "%.2f")
+                    divider
+                    sliderRow("Camera", $s.wellCamera, 0...1.5, "%.2f")
+                    divider
+                    chipsRow("Letterforms", ["System bold", "Rounded heavy"], $s.wellFace)
                 }
             }
             if s.lyricStyle == 11 {
@@ -791,6 +802,8 @@ struct SettingsView: View {
         case 8:  return "Chrome: one word at a time in inflated, mirror-polished liquid chrome with real reflections, the word before small above and the next small below. Words land with a springy overshoot and a tiny shake, light slides across the metal and rare glints twinkle. Fills the lock screen."
         case 9:  return "Orbit: every word rides a wide, tilted oval. The word being sung swings to the middle, big and bright, while the next ones circle above in small curved type. Fills the lock screen."
         case 10: return "Fly Through 2: words fly in from a vanishing point, grow, hold, then smear past the camera. Fills the lock screen."
+        case 13: return "Tideline: the lyrics ride a flowing wave of light. The word being sung rises large above the line while the rest drift past, and the words and the wave are lit in the colours of the album cover. Fills the lock screen."
+        case 12: return "Well: one big bold white word at a time in the exact centre. Each change is a camera move: the old word is flown through, zooming at you and smearing, while the new one grows from a tiny size with a little overshoot; the camera pushes in slowly while a word is held. Short ghosted overlaps, and a small word sometimes sits above a narrow one. Only the words are drawn, over the background chosen above. Fills the lock screen."
         case 11: return "Spiral: words travel on a ring in 3D. The word being sung is huge at the bottom, bent along the ring; the next words curl away smaller and fainter, and the one just sung flies past you with a motion blur. A thin glowing frame sits around it. Fills the lock screen."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
         default: return "Aura: one huge word at a time on a turning 3D drum, at the heart of the screen. Fills the lock screen."
@@ -1196,6 +1209,18 @@ struct LyricStylePreview: View {
                         .rotationEffect(.degrees(-8)).offset(y: 6)
                     Text("ring").font(.system(size: 8, weight: .bold, design: .rounded)).foregroundStyle(Color(red: 1, green: 0.62, blue: 0.80).opacity(0.7))
                         .offset(x: 22, y: -12)
+                }
+            case 13:
+                ZStack {
+                    Color(red: 0.03, green: 0.04, blue: 0.07)
+                    Capsule().fill(Color(red: 0.35, green: 0.75, blue: 1).opacity(0.55)).frame(height: 2).padding(.horizontal, 6).offset(y: 10)
+                    Text("wave").font(.system(size: 14, weight: .bold)).foregroundStyle(Color(red: 0.75, green: 0.92, blue: 1))
+                }
+            case 12:
+                ZStack {
+                    Color(red: 0.02, green: 0.02, blue: 0.05)
+                    Text("gotta").font(.system(size: 22, weight: .bold)).foregroundStyle(.white.opacity(0.22)).scaleEffect(1.7).blur(radius: 3)
+                    Text("have").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
                 }
             default:
                 ZStack {

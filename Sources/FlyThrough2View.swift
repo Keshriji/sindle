@@ -51,7 +51,7 @@ struct KineticLyricsView: View {
         let key: String = track.map { "\($0.title)|\($0.artist)" } ?? ""
         if key != feed.trackKey {
             feed.trackKey = key
-            feed.head = MistPlayhead()              // a new song: forget the old position
+            feed.resetClock()                       // a new song: forget the old position
         }
         feed.track = track
         let aspect: Double = Double(size.width / max(size.height, 1))

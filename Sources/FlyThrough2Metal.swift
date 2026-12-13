@@ -28,11 +28,31 @@ final class Fly2Feed {
     var weight: Double = 0.58
     var particles: Bool = true
     var tint: SIMD3<Float> = SIMD3<Float>(1.0, 0.99, 0.975)
-    var head = MistPlayhead()
+    // A free-running clock that is gently steered towards the app's polled position. The polled position is only
+    // updated about once a second and jitters; following it directly makes words stall or lunge mid-flight. This clock
+    // always moves smoothly forward at real speed, absorbs the jitter, and only jumps for a real seek.
+    private var clock: Double = 0
+    private var clockAt: Double = 0
+    private var clockValid = false
 
-    /// Playback position: the app's own clock (the last reading plus time since, plus the timing offset from Settings).
+    func resetClock() { clockValid = false }
+
     func position() -> Double {
-        head.filtered(lockLivePos(track, Date()))
+        let target: Double = lockLivePos(track, Date())
+        let now: Double = CFAbsoluteTimeGetCurrent()
+        guard clockValid, track?.isPlaying == true else {
+            clock = target; clockAt = now; clockValid = true
+            return clock
+        }
+        let dt: Double = min(max(now - clockAt, 0), 0.25)
+        clockAt = now
+        let err: Double = target - (clock + dt)
+        if abs(err) > 1.2 {
+            clock = target                              // a seek or a new song
+        } else {
+            clock += dt + err * min(1, dt * 3)          // slew: closes about 95% of any error in a second
+        }
+        return clock
     }
 }
 

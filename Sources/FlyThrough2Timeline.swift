@@ -41,7 +41,7 @@ enum Fly2Spec {
     static let holdPush: Double = 0.06
     static let holdPushTime: Double = 1.2
     static let holdMax: Double = 2.6            // a word that is not followed by another leaves after this long
-    static let settleAmp: Double = 0.03
+    static let settleAmp: Double = 0.0          // no landing wobble: it read as the word coming close and backing off
     static let settleDecay: Double = 0.10
     static let settlePeriod: Double = 0.20
     // Exit: starts when the next word starts to fly in; grows, drops, drifts, smears, fades.
@@ -359,8 +359,8 @@ enum LyricsTransitionAnimator {
             p.s = sc
             p.phase = .hold
         } else {
-            let nextIdx: Int = min(e.landedCount(t), e.words.count - 1)
-            let wait: Double = e.words[nextIdx].start - t
+            // Each word swells according to its OWN time to landing, so nothing jumps when another word lands.
+            let wait: Double = w.start - t
             let q = queue(d, ant: fly2Smooth(1 - wait / Fly2Spec.anticipation))
             p.s = q.scale
             p.alpha = q.alpha

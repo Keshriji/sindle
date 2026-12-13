@@ -4,29 +4,40 @@ import AppKit
 import CoreGraphics
 
 /// An RGB colour used by the glow palette. Values are 0…1.
-struct OrbitRGB {
+struct OrbitRGB: Equatable {
     var r: Double
     var g: Double
     var b: Double
 
+    init(r: Double, g: Double, b: Double) { self.r = r; self.g = g; self.b = b }
+    init(_ r: Double, _ g: Double, _ b: Double) { self.init(r: r, g: g, b: b) }
+    /// Build from an OKLCh colour (L 0…1, C chroma, h radians).
+    init(L: Double, C: Double, h: Double) {
+        self = OKColor.rgb(L: L, C: C, h: h)
+    }
+
     var color: Color { Color(red: r, green: g, blue: b) }
+
+    /// The same colour in OKLCh.
+    var lch: (L: Double, C: Double, h: Double) { OKColor.lch(self) }
 
     static let white = OrbitRGB(r: 1, g: 1, b: 1)
     static let neutral = OrbitRGB(r: 0.6, g: 0.65, b: 0.85)
 
     static func lerp(_ a: OrbitRGB, _ b: OrbitRGB, _ t: Double) -> OrbitRGB {
-        OrbitRGB(r: a.r + (b.r - a.r) * t,
-                 g: a.g + (b.g - a.g) * t,
-                 b: a.b + (b.b - a.b) * t)
+        OKColor.mix(a, b, t)
     }
 }
 
 /// The four colour roles the glow renderer uses.
-struct LyricsGlowPalette {
+struct LyricsGlowPalette: Equatable {
     var ambientTintColor: OrbitRGB
     var secondaryGlowColor: OrbitRGB
     var outerBloomColor: OrbitRGB
     var innerGlowColor: OrbitRGB
+
+    /// The main colour of the artwork (what the words and the wave take their hue from).
+    var primaryGlowColor: OrbitRGB { outerBloomColor }
 
     static let neutral = LyricsGlowPalette(
         ambientTintColor: OrbitRGB(r: 0.45, g: 0.50, b: 0.80),
@@ -34,8 +45,18 @@ struct LyricsGlowPalette {
         outerBloomColor: OrbitRGB(r: 0.65, g: 0.70, b: 0.92),
         innerGlowColor: OrbitRGB(r: 0.95, g: 0.96, b: 1.0)
     )
+
+    static func blend(_ a: LyricsGlowPalette, _ b: LyricsGlowPalette, _ t: Double) -> LyricsGlowPalette {
+        LyricsGlowPalette(ambientTintColor: OKColor.mix(a.ambientTintColor, b.ambientTintColor, t),
+                          secondaryGlowColor: OKColor.mix(a.secondaryGlowColor, b.secondaryGlowColor, t),
+                          outerBloomColor: OKColor.mix(a.outerBloomColor, b.outerBloomColor, t),
+                          innerGlowColor: OKColor.mix(a.innerGlowColor, b.innerGlowColor, t))
+    }
 }
 
+// The analyzer and the palette transition live in AlbumArtworkColorAnalyzer.swift and
+// AlbumColorTransitionAnimator.swift (shared with the Tideline style).
+#if false
 /// Extracts a glow palette from album artwork.
 final class AlbumArtworkColorAnalyzer {
     static func cgImage(from image: NSImage?) -> CGImage? {
@@ -118,3 +139,4 @@ final class AlbumColorTransitionAnimator {
         )
     }
 }
+#endif
