@@ -246,8 +246,6 @@ struct SettingsView: View {
             .padding(.horizontal, 28).padding(.top, 40).padding(.bottom, 14)
             ScrollView(showsIndicators: false) {
                 content
-                    .id(pane)
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 14)), removal: .opacity))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 28).padding(.bottom, 28)
             }
