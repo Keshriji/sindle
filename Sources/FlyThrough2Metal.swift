@@ -9,7 +9,8 @@ import simd
 //  DirectionalBlurShader   real motion blur: the word is sampled at many instants inside the shutter time and the
 //                          samples are averaged, so the smear follows the word's own path (it is not a Gaussian and not
 //                          an opacity fade). Each pixel picks its instants with a little jitter, which hides stepping.
-//  CosmicParticleRenderer  optional dust and thin star streaks flying out of the vanishing point, drawn over the app's own backdrop.
+//  CosmicParticleRenderer  the burst of thin radial star streaks that flashes while words change, faint dust, and the soft
+//                          light behind the word in front, all drawn over the app's own backdrop.
 //
 // One render pass: background first, then each word as a single quad that covers the area it sweeps through.
 
@@ -129,7 +130,12 @@ enum Fly2Shaders {
         float time;
         float particles;
         float scale;
-        float pad;
+        float energy;
+        float4 bloom;        // centre x, y and radii of the soft light behind the word in front, in pixels
+        float bloomStrength;
+        float pad0;
+        float pad1;
+        float pad2;
     };
 
     vertex Fly2Quad fly2_full_vertex(uint vid [[vertex_id]]) {
@@ -141,59 +147,66 @@ enum Fly2Shaders {
 
     fragment float4 fly2_bg_fragment(Fly2Quad in [[stage_in]], constant Fly2BgU& u [[buffer(0)]]) {
         float2 p = in.pos.xy;
+        float epochLen = 0.12;
+        float ep = floor(u.time / epochLen);
+        float fr = fract(u.time / epochLen);
+        float life = sin(3.14159265 * fr);
+
         float star = 0.0;
         if (u.particles > 0.0) {
-            // Star streaks: they fly out of the vanishing point along radial lines, faster and longer the farther
-            // out they are, in four layers that move at different speeds. Most are short, a few are long.
             float2 d = p - u.vp;
             float rr = length(d);
             float ang01 = (atan2(d.y, d.x) + 3.14159265) / 6.2831853;
             float R = length(u.res) * 0.62;
-            for (int L = 0; L < 4; L++) {
-                float nAng = 64.0 + 40.0 * float(L);
-                float speed = 0.010 + 0.016 * float(L);
-                float c0 = floor(ang01 * nAng);
-                for (int k = -1; k <= 1; k++) {
-                    float cid = c0 + float(k);
-                    float seed = fmod(cid + nAng, nAng) * 1.37 + float(L) * 17.0;
-                    float h5 = fly2_hash(float2(seed, 7.3));
-                    if (h5 > 0.62) { continue; }
-                    float h1 = fly2_hash(float2(seed, 1.3));
-                    float h2 = fly2_hash(float2(seed, 2.7));
-                    float h3 = fly2_hash(float2(seed, 4.1));
-                    float h4 = fly2_hash(float2(seed, 5.9));
-                    float h6 = fly2_hash(float2(seed, 8.8));
-                    float center01 = (cid + 0.5 + (h1 - 0.5) * 0.5) / nAng;
-                    float across = abs(ang01 - center01) * 6.2831853 * rr;
-                    float ph = fract(h2 + u.time * speed * (0.6 + 0.8 * h3));
-                    float rh = pow(ph, 1.7) * R;
-                    float lenS = (h6 > 0.9) ? 4.0 : 1.0;
-                    float len = mix(2.0, 10.0, h4) * u.scale * lenS * (0.4 + 2.2 * rh / R);
-                    float along = rr - (rh - len);
-                    float w = (0.55 + 0.45 * h4) * u.scale;
-                    float a = (1.0 - smoothstep(0.0, w, across))
-                            * smoothstep(0.0, max(len * 0.35, 0.001), along)
-                            * (1.0 - smoothstep(len * 0.65, max(len, 0.002), along));
-                    float life = smoothstep(0.0, 0.10, ph) * (1.0 - smoothstep(0.82, 1.0, ph));
-                    star += a * life * (0.22 + 0.78 * h3) * (0.30 + 0.70 * rh / R);
+            // The burst: while words change, thin short streaks flash all round the screen, every one pointing
+            // at the vanishing point. A new random set every 0.12 s; none at all while everything is still.
+            if (u.energy > 0.01) {
+                for (int L = 0; L < 4; L++) {
+                    float nAng = 64.0 + 40.0 * float(L);
+                    float c0 = floor(ang01 * nAng);
+                    for (int k = -1; k <= 1; k++) {
+                        float cid = c0 + float(k);
+                        float seed = fmod(cid + nAng, nAng) * 1.37 + float(L) * 17.0 + ep * 3.71;
+                        float h5 = fly2_hash(float2(seed, 7.3));
+                        if (h5 > 0.09 * u.energy) { continue; }
+                        float h1 = fly2_hash(float2(seed, 1.3));
+                        float h2 = fly2_hash(float2(seed, 2.7));
+                        float h3 = fly2_hash(float2(seed, 4.1));
+                        float h4 = fly2_hash(float2(seed, 5.9));
+                        float center01 = (cid + 0.5 + (h1 - 0.5) * 0.5) / nAng;
+                        float across = abs(ang01 - center01) * 6.2831853 * rr;
+                        float rh = R * (0.10 + 0.80 * h2) + fr * epochLen * R * 0.5 * (0.3 + h3);
+                        float len = mix(8.0, 30.0, h4) * u.scale * (0.5 + rh / R) * (0.6 + 0.7 * u.energy);
+                        float along = rr - (rh - len);
+                        float w = (0.6 + 0.5 * h4) * u.scale;
+                        float a = (1.0 - smoothstep(0.0, w, across))
+                                * smoothstep(0.0, max(len * 0.3, 0.001), along)
+                                * (1.0 - smoothstep(len * 0.7, max(len, 0.002), along));
+                        star += a * life * (0.35 + 0.65 * h3) * (0.55 + 0.45 * u.energy);
+                    }
                 }
             }
-            // Fine dust: tiny points that twinkle and drift very slowly.
+            // Faint dust that is always there: a few tiny dim points.
             float cell = 46.0 * u.scale;
             float2 g = p / cell + float2(u.time * 0.004, u.time * 0.002);
             float2 gi = floor(g);
             float2 gf = fract(g);
             float hh = fly2_hash(gi);
-            if (hh > 0.86) {
+            if (hh > 0.93) {
                 float2 pos = float2(fly2_hash(gi + 3.1), fly2_hash(gi + 7.7));
                 float dd = length(gf - pos) * cell;
                 float tw = 0.5 + 0.5 * sin(u.time * (0.6 + hh * 2.0) + hh * 40.0);
-                star += (1.0 - smoothstep(0.0, 0.9 * u.scale, dd)) * 0.28 * tw;
+                star += (1.0 - smoothstep(0.0, 0.9 * u.scale, dd)) * 0.18 * tw;
             }
         }
-        // Only the star streaks and dust are drawn, as light over whatever backdrop is behind (premultiplied).
-        float a = clamp(star * u.particles, 0.0, 1.0);
-        return float4(float3(0.88, 0.92, 1.0) * a, a);
+
+        // The wide soft blue-white light behind the word in front (much broader than the tight halo of the letters).
+        float2 bq = (p - u.bloom.xy) / max(u.bloom.zw, float2(1.0));
+        float bl = exp(-dot(bq, bq) * 1.6) * u.bloomStrength;
+
+        float3 rgb = float3(0.40, 0.55, 1.0) * bl * 0.20 + float3(0.88, 0.92, 1.0) * star;
+        float a = clamp(bl * 0.12 + star, 0.0, 1.0);
+        return float4(rgb, a);
     }
     """
 
@@ -224,11 +237,14 @@ final class CosmicParticleRenderer {
         pipeline = p
     }
 
-    func encode(_ enc: MTLRenderCommandEncoder, size: CGSize, time: Double, particles: Bool) {
+    func encode(_ enc: MTLRenderCommandEncoder, size: CGSize, time: Double, particles: Bool,
+                energy: Double, bloom: SIMD4<Float>, bloomStrength: Float) {
         var u: [Float] = [
             Float(size.width), Float(size.height),
             Float(Fly2Spec.vpX * size.width), Float(Fly2Spec.vpY * size.height),
-            Float(time), particles ? 1 : 0, Float(size.height / 1080), 0
+            Float(time), particles ? 1 : 0, Float(size.height / 1080), Float(energy),
+            bloom.x, bloom.y, bloom.z, bloom.w,
+            bloomStrength, 0, 0, 0
         ]
         enc.setRenderPipelineState(pipeline)
         u.withUnsafeMutableBytes { raw in
@@ -316,8 +332,29 @@ final class Fly2Renderer: NSObject, MTKViewDelegate {
               let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
         let size: CGSize = view.drawableSize
         if size.width > 8 && size.height > 8 {
-            if feed.particles { background.encode(enc, size: size, time: CFAbsoluteTimeGetCurrent() - t0, particles: true) }
-            drawWords(enc, size)
+            let t: Double = feed.position()
+            var energy: Double = 0
+            var bloom = SIMD4<Float>(0, 0, 1, 1)
+            var bloomStrength: Float = 0
+            if let engine = feed.engine, !engine.isEmpty {
+                energy = engine.energy(t)
+                let em: Double = Double(Fly2Spec.bigFont) * Double(size.height)
+                var best: Double = 0
+                for i in engine.visible(t) {
+                    guard let p = engine.pose(i, t), p.phase == .hold || p.phase == .enter else { continue }
+                    let score: Double = p.alpha * (p.phase == .hold ? 1 : 1 - p.d)
+                    if score > best {
+                        best = score
+                        let wd: Double = Double(max(engine.words[i].text.count, 1)) * 0.57 * em * engine.words[i].fit * p.s
+                        bloom = SIMD4<Float>(Float(p.x * Double(size.width)), Float(p.y * Double(size.height)),
+                                             Float(wd * 0.6 + em * p.s * 0.5), Float(em * p.s * 1.1))
+                    }
+                }
+                bloomStrength = Float(best * feed.glow)
+            }
+            background.encode(enc, size: size, time: CFAbsoluteTimeGetCurrent() - t0, particles: feed.particles,
+                              energy: energy, bloom: bloom, bloomStrength: bloomStrength)
+            drawWords(enc, size, t)
         }
         enc.endEncoding()
         cb.present(drawable)
@@ -326,9 +363,8 @@ final class Fly2Renderer: NSObject, MTKViewDelegate {
 
     // MARK: the words
 
-    private func drawWords(_ enc: MTLRenderCommandEncoder, _ size: CGSize) {
+    private func drawWords(_ enc: MTLRenderCommandEncoder, _ size: CGSize, _ t: Double) {
         guard let engine = feed.engine, !engine.isEmpty, let words, let pipe = wordPipeline, let sampler else { return }
-        let t: Double = feed.position()
         let W: Double = Double(size.width)
         let H: Double = Double(size.height)
         let em: CGFloat = CGFloat(Double(Fly2Spec.bigFont) * H)

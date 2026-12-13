@@ -47,6 +47,7 @@ struct KineticLyricsView: View {
         feed.glow = s.flyGlow
         feed.weight = s.flyWeight
         feed.particles = s.flyParticles
+        feed.engine?.cameraAmount = s.flyCamera
         let key: String = track.map { "\($0.title)|\($0.artist)" } ?? ""
         if key != feed.trackKey {
             feed.trackKey = key
@@ -58,6 +59,7 @@ struct KineticLyricsView: View {
             feed.lines = lyrics.lines
             feed.aspect = aspect
             feed.engine = Fly2TimelineEngine(lines: lyrics.lines, aspect: aspect)
+            feed.engine?.cameraAmount = s.flyCamera
         }
         if s.flyTint, let c = NSColor(colourFor(0)).usingColorSpace(.sRGB) {
             feed.tint = SIMD3<Float>(Float(c.redComponent), Float(c.greenComponent), Float(c.blueComponent))

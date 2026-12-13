@@ -84,6 +84,7 @@ final class SettingsStore: ObservableObject {
     @Published var flyBlur: Double       { didSet { put("flyBlur", flyBlur) } }                 // Fly Through 2: motion blur strength
     @Published var flyGlow: Double       { didSet { put("flyGlow", flyGlow) } }                 // Fly Through 2: glow strength
     @Published var flyWeight: Double     { didSet { put("flyWeight", flyWeight) } }             // Fly Through 2: word weight, AppKit scale
+    @Published var flyCamera: Double     { didSet { put("flyCamera", flyCamera) } }             // Fly Through 2: how far the camera pushes into the front word
     @Published var flyParticles: Bool    { didSet { put("flyParticles", flyParticles) } }      // Fly Through 2: dust and star streaks
     @Published var flyTint: Bool         { didSet { put("flyTint", flyTint) } }                 // Fly Through 2: tint words with the cover colour
     @Published var flyFrame: Bool        { didSet { put("flyFrame", flyFrame) } }               // Fly Through 2: thin lit frame round the screen
@@ -165,6 +166,7 @@ final class SettingsStore: ObservableObject {
         chromeShake = Self.num("chromeShake", 1.0); chromeShine = Self.num("chromeShine", 1.0)
         chromeSparkles = Self.num("chromeSparkles", 1.0); chromeFace = Self.int("chromeFace", 0)
         flyBlur = Self.num("flyBlur", 1.0); flyGlow = Self.num("flyGlow", 1.0); flyWeight = Self.num("flyWeight", 0.58)
+        flyCamera = Self.num("flyCamera", 1.0)
         flyParticles = Self.flag("flyParticles", false); flyTint = Self.flag("flyTint", false)
         flyFrame = Self.flag("flyFrame", true); flyClock = Self.flag("flyClock", true)
         lyricBackground = Self.int("lyricBackground", 1)

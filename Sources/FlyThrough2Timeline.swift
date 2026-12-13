@@ -33,10 +33,10 @@ enum Fly2Spec {
     static let tracking: CGFloat = -0.035       // letter spacing in em: the reference letters almost touch
 
     // Entry: a word starts flying in `tIn` before its time and lands on it.
-    static let tInMax: Double = 0.30
+    static let tInMax: Double = 0.35
     static let tInMin: Double = 0.09
-    static let tInGap: Double = 0.78            // share of the gap since the previous word, so fast lyrics fly in faster
-    static let entryPower: Double = 1.8         // ease-out strength: front-loaded, as measured
+    static let tInGap: Double = 1.0             // the next word starts flying in the moment the previous one lands (measured)
+    static let entryPower: Double = 1.45        // ease-out strength, fitted to the tracked entry of a word in the reference
     // Hold: nearly still; the camera creeps closer, and the landing settles with a tiny elastic wobble.
     static let holdPush: Double = 0.06
     static let holdPushTime: Double = 1.2
@@ -45,13 +45,15 @@ enum Fly2Spec {
     static let settleDecay: Double = 0.10
     static let settlePeriod: Double = 0.20
     // Exit: starts when the next word starts to fly in; grows, drops, drifts, smears, fades.
-    static let tOut: Double = 0.26
-    static let exitScale: Double = 2.1
+    static let tOut: Double = 0.20              // measured: a word is gone about 0.2 s after it starts to leave
+    static let exitScale: Double = 2.0
     static let exitScalePower: Double = 1.3
-    static let exitDrop: Double = 0.34          // share of the screen height
+    static let exitDrop: Double = 0.22          // extra drop, share of the screen height (accelerating)
+    static let exitRadialY: Double = 0.40       // how much of the growth also moves the word away from the vanishing point
+    static let exitRadialX: Double = 0.80
     static let exitSide: Double = 0.07          // share of the screen width, away from the vanishing point
     static let exitRotDeg: Double = 2.0
-    static let exitStretchY: Double = 0.20      // word gets taller while leaving ...
+    static let exitStretchY: Double = 0.25      // word gets taller while leaving ...
     static let exitSqueezeX: Double = 0.05      // ... and a little narrower
     static let enterStretchY: Double = 0.07
     // The queue: size and brightness of the next words, farthest last (measured: the next word is a quarter size).
@@ -64,12 +66,15 @@ enum Fly2Spec {
     static let queueFadeNear: Double = 2.5      // the queue fades away when the next word is more than this many seconds off ...
     static let queueFadeFar: Double = 5.0       // ... and is gone beyond this
     // Motion blur: how long the virtual shutter stays open, in seconds (times the Settings strength).
-    static let shutterEnter: Double = 0.040
-    static let shutterExit: Double = 0.040
+    static let shutterEnter: Double = 0.050
+    static let shutterExit: Double = 0.045
     static let shutterHold: Double = 0.010
     static let samplesEnter: Int = 8
     static let samplesExit: Int = 14
     static let samplesHold: Int = 3
+    // The 3D camera follows the words: while a word flies in, the whole scene shifts and rolls a little (near things more).
+    static let cameraPan: Double = 0.25         // share of the sideways move of the next word
+    static let cameraRoll: Double = 0.018       // radians at the middle of a transition
 }
 
 @inline(__always) func fly2Smooth(_ u: Double) -> Double {
@@ -197,9 +202,12 @@ struct Fly2Pose {
 /// Which words are where at playback position `t`. Pure functions: no state, no replaying of missed animations.
 final class Fly2TimelineEngine {
     let words: [Fly2Word]
+    let aspect: Double
+    var cameraAmount: Double = 1
     private let starts: [Double]
 
     init(lines: [LyricLine], aspect: Double) {
+        self.aspect = max(aspect, 0.5)
         words = Fly2Words.build(lines, aspect: aspect)
         starts = words.map { $0.start }
     }
@@ -248,6 +256,43 @@ final class Fly2TimelineEngine {
     func pose(_ i: Int, _ t: Double) -> Fly2Pose? {
         LyricsTransitionAnimator.pose(self, i, t)
     }
+
+    /// How much is moving at `t`, 0 (everything still) to 1 (a word leaving while the next flies in). Drives the
+    /// burst of star streaks: in the reference they appear only while words change.
+    func energy(_ t: Double) -> Double {
+        var e: Double = 0
+        for i in visible(t) {
+            let x0: Double = exitStart(i)
+            if t > x0 {
+                let x: Double = (t - x0) / Fly2Spec.tOut
+                if x < 1.3 { e += fly2Sstep(0, 0.25, x) * (1 - fly2Sstep(0.8, 1.3, x)) }
+            }
+        }
+        var j: Int = landedCount(t)
+        while j < words.count, words[j].start - words[j].tIn < t {
+            e += 0.5 * sin(Double.pi * LyricsTransitionAnimator.entryProgress(words[j], t))
+            j += 1
+        }
+        return min(e, 1)
+    }
+
+    /// The camera's tracking move: during a word's flight the scene shifts sideways against the move and rolls a few
+    /// tenths of a degree, then settles. Returns the sideways shift (share of the width, for a word in front) and the roll.
+    func camera(_ t: Double) -> (pan: Double, roll: Double) {
+        if cameraAmount <= 0 { return (0, 0) }
+        var pan: Double = 0
+        var roll: Double = 0
+        var j: Int = landedCount(t)
+        while j < words.count, words[j].start - words[j].tIn < t {
+            let w: Fly2Word = words[j]
+            let dlt: Double = w.rx - (j > 0 ? words[j - 1].rx : 0)
+            let b: Double = sin(Double.pi * LyricsTransitionAnimator.entryProgress(w, t))
+            pan -= Fly2Spec.cameraPan * dlt * b
+            roll += Fly2Spec.cameraRoll * (dlt >= 0 ? 1 : -1) * b
+            j += 1
+        }
+        return (pan * cameraAmount, roll * cameraAmount)
+    }
 }
 
 // MARK: - the transition animator
@@ -285,7 +330,7 @@ enum LyricsTransitionAnimator {
             let hold: Double = max(0, x0 - w.start)
             let sh: Double = 1 + Fly2Spec.holdPush * fly2Smooth(hold / Fly2Spec.holdPushTime)
             p.s = sh * pow(Fly2Spec.exitScale / sh, pow(x, Fly2Spec.exitScalePower))
-            p.alpha = 1 - fly2Sstep(0.30, 0.98, x)
+            p.alpha = (1 - 0.85 * fly2Sstep(0.45, 1.0, x)) * (1 - fly2Sstep(0.85, 1.0, x))
             p.rot = w.sign * Fly2Spec.exitRotDeg * pow(x, 1.5) * Double.pi / 180
             p.sy = 1 + Fly2Spec.exitStretchY * pow(x, 1.3)
             p.sx = 1 - Fly2Spec.exitSqueezeX * x
@@ -293,9 +338,11 @@ enum LyricsTransitionAnimator {
             p.persp = 0.10 * x
             p.exitX = x
             p.phase = .exit
-            p.x = Double(Fly2Spec.vpX) + w.rx * p.s + w.sign * Fly2Spec.exitSide * x * x
-            p.y = Double(Fly2Spec.vpY) + w.ry * p.s + Fly2Spec.exitDrop * x * x
+            let grow: Double = p.s - 1
+            p.x = Double(Fly2Spec.vpX) + w.rx * (1 + Fly2Spec.exitRadialX * grow) + w.sign * Fly2Spec.exitSide * pow(x, 2.1)
+            p.y = Double(Fly2Spec.vpY) + w.ry * (1 + Fly2Spec.exitRadialY * grow) + Fly2Spec.exitDrop * pow(x, 2.1)
             p.d = 0
+            applyCamera(&p, e, t)
             return p
         }
 
@@ -330,7 +377,22 @@ enum LyricsTransitionAnimator {
         }
         p.x = Double(Fly2Spec.vpX) + w.rx * p.s
         p.y = Double(Fly2Spec.vpY) + w.ry * p.s
+        applyCamera(&p, e, t)
         return p
+    }
+
+    /// The 3D camera: shift sideways (near words more than far ones: parallax) and roll the whole scene about the vanishing point.
+    private static func applyCamera(_ p: inout Fly2Pose, _ e: Fly2TimelineEngine, _ t: Double) {
+        let cam = e.camera(t)
+        if cam.pan == 0 && cam.roll == 0 { return }
+        p.x += cam.pan * p.s
+        let dx: Double = (p.x - Double(Fly2Spec.vpX)) * e.aspect
+        let dy: Double = p.y - Double(Fly2Spec.vpY)
+        let c: Double = cos(cam.roll)
+        let s: Double = sin(cam.roll)
+        p.x = Double(Fly2Spec.vpX) + (dx * c - dy * s) / e.aspect
+        p.y = Double(Fly2Spec.vpY) + dx * s + dy * c
+        p.rot += cam.roll
     }
 
     /// How long the virtual shutter stays open for a word in this phase, and how many instants are sampled.
