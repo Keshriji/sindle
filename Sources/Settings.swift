@@ -165,7 +165,7 @@ final class SettingsStore: ObservableObject {
         chromeShake = Self.num("chromeShake", 1.0); chromeShine = Self.num("chromeShine", 1.0)
         chromeSparkles = Self.num("chromeSparkles", 1.0); chromeFace = Self.int("chromeFace", 0)
         flyBlur = Self.num("flyBlur", 1.0); flyGlow = Self.num("flyGlow", 1.0); flyWeight = Self.num("flyWeight", 0.58)
-        flyParticles = Self.flag("flyParticles", true); flyTint = Self.flag("flyTint", true)
+        flyParticles = Self.flag("flyParticles", false); flyTint = Self.flag("flyTint", false)
         flyFrame = Self.flag("flyFrame", true); flyClock = Self.flag("flyClock", true)
         lyricBackground = Self.int("lyricBackground", 1)
         lyricBgStyle = Self.int("lyricBgStyle", 1); fluidBlur = Self.num("fluidBlur", 0.2)
