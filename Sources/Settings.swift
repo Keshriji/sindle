@@ -91,10 +91,10 @@ final class SettingsStore: ObservableObject {
     @Published var flyClock: Bool        { didSet { put("flyClock", flyClock) } }               // Fly Through 2: date, clock and track at the top
     @Published var spiralFrame: Bool     { didSet { put("spiralFrame", spiralFrame) } }         // Spiral: the display outline with the notch
     @Published var spiralBlur: Double    { didSet { put("spiralBlur", spiralBlur) } }           // Spiral: motion blur on moving words (0 = none)
-    // Well
-    @Published var wellBlur: Double      { didSet { put("wellBlur", wellBlur) } }               // Well: motion and zoom blur (0 = none)
-    @Published var wellCamera: Double    { didSet { put("wellCamera", wellCamera) } }           // Well: camera punch-in, pull-back and drift (0 = none)
-    @Published var wellFace: Int         { didSet { put("wellFace", wellFace) } }               // Well: 0 system bold, 1 rounded heavy
+    // Plunge
+    @Published var wellBlur: Double      { didSet { put("wellBlur", wellBlur) } }               // Plunge: motion and zoom blur (0 = none)
+    @Published var wellCamera: Double    { didSet { put("wellCamera", wellCamera) } }           // Plunge: camera punch-in, pull-back and drift (0 = none)
+    @Published var wellFace: Int         { didSet { put("wellFace", wellFace) } }               // Plunge: 0 system bold, 1 rounded heavy
     @Published var lyricBgStyle: Int    { didSet { put("lyricBgStyle", lyricBgStyle) } }       // 0 classic (each style's own backdrop), 1 fluid, 2 direct (the cover, untouched)
     @Published var fluidBlur: Double    { didSet { put("fluidBlur", fluidBlur) } }             // fluid background: how soft the cover's own colour is, 0 sharp to 1 fully blurred
     @Published var lyricBackground: Int { didSet { put("lyricBackground", lyricBackground) } } // 0 dark, 1 album blur

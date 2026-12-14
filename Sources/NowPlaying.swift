@@ -41,7 +41,7 @@ final class NowPlaying: ObservableObject {
     }()
 
     func start() {
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.poll() }
+        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.poll() }
         poll()
     }
 
@@ -58,6 +58,24 @@ final class NowPlaying: ObservableObject {
     /// Only one AppleScript read at a time: a slow player used to make polls pile up, so every
     /// second added another blocked thread and another queued Apple Event.
     private func poll() {
+        // Permission can be granted in System Settings at any time. Re-check any player we
+        // previously marked as blocked, and clear it once macOS reports access is allowed.
+        for name in denied {
+            let bundle: String
+            switch name {
+            case "Spotify": bundle = "com.spotify.client"
+            case "Music": bundle = "com.apple.Music"
+            default:
+                guard let b = Self.browsers.first(where: { $0.app == name }) else { continue }
+                bundle = b.id
+            }
+            guard !NSRunningApplication.runningApplications(withBundleIdentifier: bundle).isEmpty else { continue }
+            let target = NSAppleEventDescriptor(bundleIdentifier: bundle)
+            if let desc = target.aeDesc {
+                let st = AEDeterminePermissionToAutomateTarget(desc, typeWildCard, typeWildCard, false)
+                if st == noErr { denied.remove(name) }
+            }
+        }
         guard !polling else { return }
         polling = true
         scriptQueue.async { [weak self] in

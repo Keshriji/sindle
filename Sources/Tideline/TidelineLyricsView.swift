@@ -17,7 +17,7 @@ struct TidelineLyricsView: View {
     var options = TidelineOptions()
 
     var body: some View {
-        TimelineView(.animation) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { tl in
             Canvas { ctx, size in
                 let pal = colors.palette(at: tl.date)
                 let energy = colors.energy

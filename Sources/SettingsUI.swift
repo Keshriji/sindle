@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import AVFoundation
+import ApplicationServices
 
 // MARK: - the window
 
@@ -636,8 +637,9 @@ struct SettingsView: View {
             Tile(title: "Orbit", caption: "Every word rides a wide, tilted oval", preview: AnyView(LyricStylePreview(style: 9))),
             Tile(title: "Fly Through 2", caption: "Words fly in from a vanishing point", preview: AnyView(LyricStylePreview(style: 10))),
             Tile(title: "Spiral", caption: "Words orbit a ring in 3D", preview: AnyView(LyricStylePreview(style: 11))),
-            Tile(title: "Well", caption: "One word, camera zooms through", preview: AnyView(LyricStylePreview(style: 12))),
-            Tile(title: "Tideline", caption: "Words ride a glowing wave", preview: AnyView(LyricStylePreview(style: 13)))
+            Tile(title: "Plunge", caption: "One word, camera zooms through", preview: AnyView(LyricStylePreview(style: 12))),
+            Tile(title: "Tideline", caption: "Words ride a glowing wave", preview: AnyView(LyricStylePreview(style: 13))),
+            Tile(title: "Polaris", caption: "Every word a star in a thin star-map", preview: AnyView(LyricStylePreview(style: 14)))
         ]
     }
 
@@ -715,7 +717,7 @@ struct SettingsView: View {
                 }
             }
             if s.lyricStyle == 12 {
-                card("Well", footer: "Motion blur is the smear and zoom streaks as words change (0 turns it off). Camera is the punch-in, pull-back and slow drift. System bold matches the reference; Rounded heavy is softer. The words are drawn over the background you chose above.") {
+                card("Plunge", footer: "Motion blur is the smear and zoom streaks as words change (0 turns it off). Camera is the punch-in, pull-back and slow drift. System bold matches the reference; Rounded heavy is softer. The words are drawn over the background you chose above.") {
                     sliderRow("Motion blur", $s.wellBlur, 0...1.5, "%.2f")
                     divider
                     sliderRow("Camera", $s.wellCamera, 0...1.5, "%.2f")
@@ -803,7 +805,8 @@ struct SettingsView: View {
         case 9:  return "Orbit: every word rides a wide, tilted oval. The word being sung swings to the middle, big and bright, while the next ones circle above in small curved type. Fills the lock screen."
         case 10: return "Fly Through 2: words fly in from a vanishing point, grow, hold, then smear past the camera. Fills the lock screen."
         case 13: return "Tideline: the lyrics ride a flowing wave of light. The word being sung rises large above the line while the rest drift past, and the words and the wave are lit in the colours of the album cover. Fills the lock screen."
-        case 12: return "Well: one big bold white word at a time in the exact centre. Each change is a camera move: the old word is flown through, zooming at you and smearing, while the new one grows from a tiny size with a little overshoot; the camera pushes in slowly while a word is held. Short ghosted overlaps, and a small word sometimes sits above a narrow one. Only the words are drawn, over the background chosen above. Fills the lock screen."
+        case 14: return "Polaris: every word becomes a point in a thin, angular star-map. Lines join the words as they are sung, a ring marks the one being sung, and it glows large beside its star in the colours of the album artwork. Fills the lock screen."
+        case 12: return "Plunge: one big bold word at a time in the exact centre, lit in the colours of the album. Each change is a camera move: the old word is flown through, zooming at you and smearing, while the new one grows from a tiny size with a little overshoot; the camera pushes in slowly while a word is held. Short ghosted overlaps, and a small word sometimes sits above a narrow one. Only the words are drawn, over the background chosen above. Fills the lock screen."
         case 11: return "Spiral: words travel on a ring in 3D. The word being sung is huge at the bottom, bent along the ring; the next words curl away smaller and fainter, and the one just sung flies past you with a motion blur. A thin glowing frame sits around it. Fills the lock screen."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
         default: return "Aura: one huge word at a time on a turning 3D drum, at the heart of the screen. Fills the lock screen."
@@ -956,6 +959,13 @@ struct SettingsView: View {
         }
     }
 
+    static func automationGranted() -> Bool {
+        let target = NSAppleEventDescriptor(bundleIdentifier: "com.spotify.client")
+        guard let desc = target.aeDesc else { return false }
+        let status = AEDeterminePermissionToAutomateTarget(desc, typeWildCard, typeWildCard, false)
+        return status == noErr
+    }
+
     // MARK: General
 
     private func permRow(_ title: String, _ detail: String, _ granted: Bool?, _ pane: String) -> some View {
@@ -1002,7 +1012,7 @@ struct SettingsView: View {
                 divider
                 permRow("Camera", "Mirror and Face Unlock", AVCaptureDevice.authorizationStatus(for: .video) == .authorized, "Privacy_Camera")
                 divider
-                permRow("Automation", "Spotify, Music, Safari and Chrome", nil, "Privacy_Automation")
+                permRow("Automation", "Spotify, Music, Safari and Chrome", Self.automationGranted(), "Privacy_Automation")
                 divider
                 permRow("Location", "Weather. Without it your approximate city is used", nil, "Privacy_LocationServices")
                 divider
@@ -1215,6 +1225,28 @@ struct LyricStylePreview: View {
                     Color(red: 0.03, green: 0.04, blue: 0.07)
                     Capsule().fill(Color(red: 0.35, green: 0.75, blue: 1).opacity(0.55)).frame(height: 2).padding(.horizontal, 6).offset(y: 10)
                     Text("wave").font(.system(size: 14, weight: .bold)).foregroundStyle(Color(red: 0.75, green: 0.92, blue: 1))
+                }
+            case 14:
+                ZStack {
+                    Color(red: 0.02, green: 0.03, blue: 0.06)
+                    Canvas { ctx, sz in
+                        let pts: [CGPoint] = [CGPoint(x: 0.15, y: 0.6), CGPoint(x: 0.32, y: 0.32), CGPoint(x: 0.5, y: 0.58),
+                                              CGPoint(x: 0.68, y: 0.28), CGPoint(x: 0.85, y: 0.5)]
+                        var path = Path()
+                        for (i, p) in pts.enumerated() {
+                            let pt = CGPoint(x: p.x * sz.width, y: p.y * sz.height)
+                            if i == 0 { path.move(to: pt) } else { path.addLine(to: pt) }
+                        }
+                        ctx.stroke(path, with: .color(Color.white.opacity(0.5)), lineWidth: 0.8)
+                        for p in pts {
+                            let pt = CGPoint(x: p.x * sz.width, y: p.y * sz.height)
+                            ctx.fill(Path(ellipseIn: CGRect(x: pt.x - 1.5, y: pt.y - 1.5, width: 3, height: 3)), with: .color(.white))
+                        }
+                        let a = pts[2]
+                        let c = CGPoint(x: a.x * sz.width, y: a.y * sz.height)
+                        ctx.stroke(Path(ellipseIn: CGRect(x: c.x - 6, y: c.y - 6, width: 12, height: 12)), with: .color(Color(red: 0.7, green: 0.85, blue: 1)), lineWidth: 1)
+                    }
+                    Text("star").font(.system(size: 10, weight: .bold)).foregroundStyle(Color(red: 0.7, green: 0.85, blue: 1)).offset(x: 8, y: 4)
                 }
             case 12:
                 ZStack {

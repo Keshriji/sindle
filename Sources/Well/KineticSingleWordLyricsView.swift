@@ -34,12 +34,13 @@ final class KineticStageController {
 
     var position: () -> Double = { 0 }
     var playing: () -> Bool = { false }
+    var colors: AdaptiveLyricsGlowEngine? = nil
     var size: CGSize = .zero
     var scale: CGFloat = 2
     weak var layer: CAMetalLayer?
 
-    /// The change starts a hair before the timestamp so the new word is landing on the beat.
-    var leadTime: Double = 0.03
+    /// The zoom into a word starts this long before its timestamp, so the word is readable at the moment it is sung.
+    var leadTime: Double = 0.12
 
     private var widths: [String: CGFloat] = [:]
     private var widthFace: Int = -1
@@ -68,6 +69,7 @@ final class KineticStageController {
         guard let layer = layer, let renderer = WellWordRenderer.shared, size.width > 8, size.height > 8 else { return }
         let settings: SettingsStore = SettingsStore.shared
         let face: Int = settings.wellFace
+        let lyricColor: OrbitRGB = colors?.frame(at: Date()).palette.innerGlowColor ?? OrbitRGB.white
 
         let clock = playhead.update(raw: position(), playing: playing(), wall: wall)
         let words: [ChromeWord] = timeline.words
@@ -75,7 +77,7 @@ final class KineticStageController {
         let state: ChromeTimelineState = timeline.state(at: t)
 
         guard let current = state.current else {
-            renderer.render([], scale: scale, face: face, into: layer)
+            renderer.render([], scale: scale, face: face, color: lyricColor, into: layer)
             return
         }
 
@@ -86,7 +88,7 @@ final class KineticStageController {
         let layers: [KineticLayer] = engine.layers(at: t, words: words, current: current, size: size,
                                                    cameraGain: settings.wellCamera, blurGain: settings.wellBlur,
                                                    widthEm: { self.widthEm($0, face: face) })
-        renderer.render(layers, scale: scale, face: face, into: layer)
+        renderer.render(layers, scale: scale, face: face, color: lyricColor, into: layer)
     }
 }
 
@@ -180,6 +182,7 @@ struct KineticSingleWordLyricsView: View {
     let track: Track?
     let size: CGSize
     @State private var controller = KineticStageController()
+    @StateObject private var colors = AdaptiveLyricsGlowEngine()
 
     private var trackKey: String { "\(track?.title ?? "")|\(track?.artist ?? "")" }
 
@@ -195,8 +198,23 @@ struct KineticSingleWordLyricsView: View {
             }
         }
         .frame(width: size.width, height: size.height)
-        .onAppear { controller.configure(lines: lyrics.lines) }
+        .onAppear {
+            controller.configure(lines: lyrics.lines)
+            controller.colors = colors
+        }
         .onChange(of: lyrics.lines) { _, new in controller.configure(lines: new) }
         .onChange(of: trackKey) { _, _ in controller.resetClock() }
+        .task(id: track?.artworkURL) { await loadArtwork() }
+    }
+
+    private func loadArtwork() async {
+        guard let url = track?.artworkURL else {
+            colors.updateArtwork(nil, key: trackKey)
+            return
+        }
+        if let (data, _) = try? await URLSession.shared.data(from: url),
+           let img = NSImage(data: data) {
+            colors.updateArtwork(img, key: trackKey)
+        }
     }
 }

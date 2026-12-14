@@ -1,9 +1,10 @@
 import Foundation
 
 // ZoomBlurEffect: the radial blur of a camera punching in or pulling back, and the Metal shader that draws a word with
-// both the zoom blur and the directional blur. A word is one textured quad; for every pixel the shader takes a handful
-// of samples along the path the word travelled during the exposure (sliding by `smear`, and growing or shrinking about
-// the word's centre), so the streaks are real motion, not a filter laid on top. A word that is not moving takes one
+// both the zoom blur and the directional blur. A word is one textured quad; for every pixel the shader takes eight
+// samples along the path the word travelled during the exposure (sliding by `smear`, and growing or shrinking about
+// the word's centre), so the streaks are real motion, not a filter laid on top. Eight (not sixteen) samples is deliberate: a fast word then
+// shows a few distinct overlapping copies, as the reference does, instead of a perfectly smooth smear. A word that is not moving takes one
 // sample and is perfectly sharp.
 
 enum ZoomBlurEffect {
@@ -12,7 +13,9 @@ enum ZoomBlurEffect {
     static func trail(emNow: Double, emBefore: Double, gain: Double) -> Float {
         if gain <= 0.001 || emNow <= 0 || emBefore <= 0 { return 0 }
         let z: Double = log(emNow / emBefore) * gain * 1.4
-        return Float(min(max(z, -0.9), 0.9))
+        // soft threshold: a word that has only just started to move shows two crisp copies, one flying hard is streaked
+        let soft: Double = (z < 0 ? -1 : 1) * pow(abs(z), 1.5) / 0.59
+        return Float(min(max(soft, -0.9), 0.9))
     }
 }
 
@@ -85,8 +88,8 @@ enum KineticShader {
         } else {
             float acc = 0.0;
             float wsum = 0.0;
-            for (int k = 0; k < 16; k++) {
-                float t = float(k) / 15.0;
+            for (int k = 0; k < 8; k++) {
+                float t = float(k) / 7.0;
                 float f = exp(-zoom * t);                               // the size it was t of an exposure ago
                 float2 q = (rel - dirv * t) / (ppt * f);
                 float2 uv = (q + centreTexel) / texSize;

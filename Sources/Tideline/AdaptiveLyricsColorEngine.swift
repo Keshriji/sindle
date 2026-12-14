@@ -1,6 +1,5 @@
 // AdaptiveLyricsColorEngine.swift — Tideline
 // Artwork → palette → smooth transition. Also keeps a smoothed loudness that makes the wave swell a little.
-// Call from the main thread.
 import SwiftUI
 import AppKit
 
@@ -19,18 +18,21 @@ final class AdaptiveLyricsColorEngine: ObservableObject {
     /// missing one without flashing through the neutral palette.
     func updateArtwork(_ image: NSImage?, key: String) {
         let cg = AlbumArtworkColorAnalyzer.cgImage(from: image)
-        if cg == nil, key == appliedKey { return }
+        lock.lock()
+        let skip = (cg == nil && key == appliedKey)
+        lock.unlock()
+        if skip { return }
         pending?.cancel()
-        pending = Task { [weak self] in
+        pending = Task.detached { [weak self] in
             do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
             guard let self, !Task.isCancelled else { return }
             let extraction = await self.analyzer.extraction(for: cg, key: key)
             guard !Task.isCancelled else { return }
             let palette = extraction.map { LyricsWavePaletteGenerator.palette(from: $0) } ?? .neutral
-            await MainActor.run {
-                self.appliedKey = key
-                self.animator.retarget(to: palette, at: Date.timeIntervalSinceReferenceDate)
-            }
+            self.lock.lock()
+            self.appliedKey = key
+            self.lock.unlock()
+            self.animator.retarget(to: palette, at: Date.timeIntervalSinceReferenceDate)
         }
     }
 

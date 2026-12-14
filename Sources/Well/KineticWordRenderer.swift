@@ -189,8 +189,9 @@ final class WellWordRenderer {
     // MARK: drawing
 
     /// Draws one frame into the layer's next drawable. The drawable is cleared to transparent first.
+    /// `color` is the lyric text colour, taken from the album artwork (defaults to white).
     @discardableResult
-    func render(_ layers: [KineticLayer], scale: CGFloat, face: Int, into layer: CAMetalLayer) -> Bool {
+    func render(_ layers: [KineticLayer], scale: CGFloat, face: Int, color: OrbitRGB = .white, into layer: CAMetalLayer) -> Bool {
         guard let drawable = layer.nextDrawable(), let command = queue.makeCommandBuffer() else { return false }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
@@ -220,16 +221,16 @@ final class WellWordRenderer {
             let hw: Float = w * 0.5 * ppt * grow + abs(smx) + 8
             let hh: Float = h * 0.5 * ppt * grow + abs(smy) + 8
 
-            // a blurrier mip wherever the sixteen samples are far apart, so a long smear is smooth, not stepped
+            // a blurrier mip wherever the eight samples are far apart, so a long smear is smooth, not stepped
             let spread: Float = smearLen / ppt + (1 - exp(-abs(item.zoom))) * w * 0.5
-            let bias: Float = max(0, log2(max(spread / 15, 1))) * 0.8
+            let bias: Float = max(0, log2(max(spread / 7, 1))) * 0.5
 
             var u = KineticUniforms()
             u.view = SIMD4<Float>(vw, vh, 0, 0)
             u.place = SIMD4<Float>(Float(item.center.x) * s, Float(item.center.y) * s, Float(item.rotation), item.alpha)
             u.tex = SIMD4<Float>(w, h, glyph.anchorY, ppt)
             u.blur = SIMD4<Float>(smx, smy, item.zoom, bias)
-            u.color = SIMD4<Float>(1.0, 0.997, 0.985, 0.06)
+            u.color = SIMD4<Float>(Float(color.r), Float(color.g), Float(color.b), 0.06)
             u.quad = SIMD4<Float>(hw, hh, 0, 0)
 
             enc.setVertexBytes(&u, length: MemoryLayout<KineticUniforms>.stride, index: 0)

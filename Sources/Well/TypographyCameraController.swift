@@ -20,15 +20,15 @@ final class TypographyCameraController {
         var s: Double = 1
         switch kind {
         case .zoom, .ghost:
-            // quick punch-in, overshoot, settle
-            s += 0.035 * intensity * exp(-tau / 0.13) * cos(tau * 14)
+            // a light punch as the zoom lands (the zoom itself is the main camera move)
+            s += 0.016 * intensity * exp(-tau / 0.13) * cos(tau * 14)
         case .reveal:
-            // pull-back: begin close, ease out to the full word
-            s += 0.10 * intensity * exp(-tau / 0.30)
-        case .clean, .directional:
-            s += 0.012 * intensity * exp(-tau / 0.15)
+            // pull-back: begin a little close, ease out to the full word
+            s += 0.06 * intensity * exp(-tau / 0.30)
+        case .clean:
+            s += 0.010 * intensity * exp(-tau / 0.15)
         }
-        s += 0.012 * (1 - exp(-tau / 2.0))                          // slow push-in while a word is held
+        s += 0.008 * (1 - exp(-tau / 2.0))                          // slow push-in while a word is held
         let g: Double = gain
         var p = KineticCameraPose()
         p.scale = 1 + (s - 1) * g

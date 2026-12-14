@@ -3,6 +3,7 @@ import AppKit
 import Security
 import Foundation
 import LocalAuthentication
+import IOKit
 
 /// Spindle's licence, checked against the Spindle panel on the web.
 ///
@@ -12,6 +13,7 @@ import LocalAuthentication
 /// make a licence.
 ///
 /// The free period also comes from the panel, so a fresh Mac gets the days the panel gives.
+@MainActor
 final class Licensing: ObservableObject {
     static let shared = Licensing()
 
@@ -116,13 +118,26 @@ final class Licensing: ObservableObject {
 
     // MARK: - the server
 
-    /// The ID the panel counts against the two-Mac limit. One per Mac, kept in the Keychain, so
-    /// deleting the app does not free a slot.
+    /// The ID the panel counts against the two-Mac limit. Derived from this Mac's hardware UUID,
+    /// so deleting the app or its files does not free a slot or reset the trial (Needle-style).
     var deviceID: String {
-        if let id = Keychain.text(account: "device"), !id.isEmpty { return id }
+        if let hw = Self.hardwareUUID(), !hw.isEmpty { return hw }
+        // Fallback for the rare case where IOKit is unavailable.
+        let key = "device"
+        if let id = Keychain.text(account: key), !id.isEmpty { return id }
         let id = UUID().uuidString
-        Keychain.set(id, account: "device")
+        Keychain.set(id, account: key)
         return id
+    }
+
+    private static func hardwareUUID() -> String? {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+        guard service != IO_OBJECT_NULL else { return nil }
+        defer { IOObjectRelease(service) }
+        guard let cf = IORegistryEntryCreateCFProperty(service, "IOPlatformUUID" as CFString,
+                                                      kCFAllocatorDefault, 0) else { return nil }
+        let value = cf.takeRetainedValue()
+        return value as? String
     }
 
     private var deviceName: String { Host.current().localizedName ?? "Mac" }
@@ -213,6 +228,13 @@ final class Licensing: ObservableObject {
             ], timeout: 10)
             guard status == 200 else { return }
             notice = nil
+            if json["licensed"] as? Bool == true {
+                Keychain.set("1", account: "licensed")
+                if Keychain.text(account: "key") == nil || Keychain.text(account: "key")!.isEmpty {
+                    // Server says this Mac is licensed; keep local flag so it survives offline.
+                }
+                state = .licensed
+            }
             if let trial = json["trial"] as? [String: Any] {
                 if let ends = trial["ends"] as? Double {
                     trialEnds = Date(timeIntervalSince1970: ends)
@@ -445,6 +467,7 @@ struct CodeSheetView: View {
 enum CodeSheetController {
     private static var win: NSWindow?
 
+    @MainActor
     static func show() {
         win?.close()
         win = nil
@@ -460,89 +483,59 @@ enum CodeSheetController {
     }
 }
 
-// MARK: - Keychain
+// MARK: - Keychain (file-backed in Application Support, persists across app reinstalls)
 
 private enum Keychain {
-    /// A context that never shows authentication UI, so keychain reads fail gracefully.
-    static func authContext() -> LAContext {
-        let c = LAContext()
-        c.interactionNotAllowed = true
-        return c
+    /// Accounts this app stores. Kept for compatibility with older cleanup code.
+    static let knownAccounts = ["firstRun", "trialEnds", "lastCheck", "maxDevices",
+                                "devicesUsed", "email", "key", "licensed", "device",
+                                "activatedAt"]
+
+    private static let fileName = "spindle-license.plist"
+
+    private static var storeURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let dir = base.appendingPathComponent("Spindle", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent(fileName)
     }
 
-    /// Accounts this app stores. Used to sweep stale entries left by older ad-hoc signatures.
-    static let knownAccounts = ["firstRun", "trialEnds", "lastCheck", "maxDevices",
-                                "devicesUsed", "email", "key", "licensed", "device"]
+    private static func loadDict() -> [String: String] {
+        guard let data = try? Data(contentsOf: storeURL),
+              let obj = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: String] else {
+            return [:]
+        }
+        return obj
+    }
+
+    private static func saveDict(_ dict: [String: String]) {
+        if let data = try? PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0) {
+            try? data.write(to: storeURL, options: .atomic)
+        }
+    }
 
     static func set(_ text: String, account: String) {
-        // Delete any existing item first. Use UI-fail so a stale item from an old
-        // ad-hoc signature cannot trigger a keychain password prompt.
-        let delQuery: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Licensing.service,
-            kSecAttrAccount as String: account,
-            kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail,
-            kSecUseAuthenticationContext as String: Keychain.authContext(),
-        ]
-        SecItemDelete(delQuery as CFDictionary)
-        var attrs: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Licensing.service,
-            kSecAttrAccount as String: account,
-            kSecValueData as String: Data(text.utf8),
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
-        ]
-        SecItemAdd(attrs as CFDictionary, nil)
+        var d = loadDict()
+        d[account] = text
+        saveDict(d)
+        // Also mirror to UserDefaults for quick access.
+        UserDefaults.standard.set(text, forKey: "spindle.lic." + account)
     }
 
     static func text(account: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Licensing.service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-            kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail,
-            kSecUseAuthenticationContext as String: Keychain.authContext(),
-        ]
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecSuccess, let data = result as? Data {
-            return String(data: data, encoding: .utf8)
-        }
-        // A stale item from an older ad-hoc signature cannot be read without a prompt.
-        // Remove it (without UI) so it stops triggering prompts, then treat as missing.
-        if status == errSecInteractionNotAllowed || status == errSecAuthFailed ||
-           status == errSecUserCanceled || status == errSecNoAccessForItem {
-            let delQuery: [String: Any] = [
-                kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: Licensing.service,
-                kSecAttrAccount as String: account,
-                kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail,
-                kSecUseAuthenticationContext as String: Keychain.authContext(),
-            ]
-            SecItemDelete(delQuery as CFDictionary)
-        }
-        return nil
+        if let v = loadDict()[account] { return v }
+        return UserDefaults.standard.string(forKey: "spindle.lic." + account)
     }
 
     static func remove(account: String) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Licensing.service,
-            kSecAttrAccount as String: account,
-            kSecUseAuthenticationUI as String: kSecUseAuthenticationUIFail,
-            kSecUseAuthenticationContext as String: Keychain.authContext(),
-        ]
-        SecItemDelete(query as CFDictionary)
+        var d = loadDict()
+        d.removeValue(forKey: account)
+        saveDict(d)
+        UserDefaults.standard.removeObject(forKey: "spindle.lic." + account)
     }
 
-    /// Sweep stale entries left by older ad-hoc signatures: for each known account,
-    /// try to read it without UI; if it cannot be read without a prompt, delete it.
+    /// No-op: storage is file-backed and survives reinstalls.
     static func cleanupStale() {
-        for account in knownAccounts {
-            _ = text(account: account)
-        }
     }
 }
 

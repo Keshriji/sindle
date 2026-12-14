@@ -51,15 +51,13 @@ final class AdaptiveLyricsGlowEngine: ObservableObject {
         let cg = AlbumArtworkColorAnalyzer.cgImage(from: image)
         if cg == nil, key == appliedKey { return }
         pending?.cancel()
-        pending = Task { [weak self] in
+        pending = Task.detached { [weak self] in
             do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
             guard let self, !Task.isCancelled else { return }
             let palette = await self.analyzer.palette(for: cg, key: key)
             guard !Task.isCancelled else { return }
-            await MainActor.run {
-                self.appliedKey = key
-                self.animator.retarget(to: palette, at: Date.timeIntervalSinceReferenceDate)
-            }
+            self.appliedKey = key
+            self.animator.retarget(to: palette, at: Date.timeIntervalSinceReferenceDate)
         }
     }
 
