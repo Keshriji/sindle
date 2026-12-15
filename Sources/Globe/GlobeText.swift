@@ -16,7 +16,9 @@ struct GlobeTexture {
 final class GlobeTextCache {
     private let device: MTLDevice
     private let queue: MTLCommandQueue
-    private var cache: [Int: GlobeTexture] = [:]
+    // Keyed by the text itself, not just the line number: a new song's line 3 must never reuse the old song's line 3.
+    private struct Entry { let line: Int; let tex: GlobeTexture }
+    private var cache: [String: Entry] = [:]
     private var key: String = ""
     private var builds: Int = 0
     private let budget: Int = 8                 // textures made per frame: a burst cannot stall a frame
@@ -36,29 +38,27 @@ final class GlobeTextCache {
     /// Forgets lines far from the current one.
     func trim(keepingLines range: ClosedRange<Int>) {
         if cache.count < 40 { return }
-        cache = cache.filter { entry in
-            let line: Int = entry.key >= 1_000_000 ? (entry.key - 1_000_000) / 1000 : entry.key
-            return range.contains(line)
-        }
+        cache = cache.filter { range.contains($0.value.line) }
     }
 
     func line(_ l: GlobeLine, emPixels: CGFloat) -> GlobeTexture? {
-        if let t = cache[l.index] { return t }
+        let key: String = "L\(l.index)|\(l.text)"
+        if let e = cache[key] { return e.tex }
         if builds >= budget { return nil }
         builds += 1
         guard let t = build(l.text, em: emPixels, weight: GlobeSpec.regularWeight, padEm: 0.18) else { return nil }
-        cache[l.index] = t
+        cache[key] = Entry(line: l.index, tex: t)
         return t
     }
 
     /// The bold texture of one word. Its padding is wide enough for the glow.
     func word(line: Int, index: Int, text: String, emPixels: CGFloat) -> GlobeTexture? {
-        let k: Int = 1_000_000 + line * 1000 + index
-        if let t = cache[k] { return t }
+        let key: String = "W\(line)|\(index)|\(text)"
+        if let e = cache[key] { return e.tex }
         if builds >= budget { return nil }
         builds += 1
         guard let t = build(text, em: emPixels, weight: GlobeSpec.activeWeight, padEm: 0.55) else { return nil }
-        cache[k] = t
+        cache[key] = Entry(line: line, tex: t)
         return t
     }
 
