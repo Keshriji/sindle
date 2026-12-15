@@ -134,6 +134,8 @@ struct LockScreenView: View {
 
     private var mode: LockMode { LockMode(rawValue: s.lockStage) ?? .lyrics }
     private var track: Track? { player.track }
+    /// Settings > Lyrics > Background > White: everything drawn over the backdrop turns dark.
+    private var light: Bool { mode == .lyrics && s.lyricBgStyle == 3 }
     private var lineIndex: Int? { track.flatMap { lyrics.index(at: $0.position) } }
 
     var body: some View {
@@ -144,11 +146,19 @@ struct LockScreenView: View {
             ZStack(alignment: .topLeading) {
                 backdrop(m, mode, full)
                 cover(m, mode).opacity(full ? 0 : 1)
+                if showsClock(mode) {
+                    // Apple's own clock look, in every lyric style (the art window covers the system clock).
+                    LyricsClockView(containerHeight: m.size.height, onLight: light)
+                        .position(x: m.size.width / 2, y: m.size.height * 0.17)
+                        .allowsHitTesting(false)
+                        .zIndex(1.5)
+                }
                 lyricsColumn(m, mode).opacity(full ? 0 : 1).zIndex(1)
-                if full { stage(m).zIndex(2) }                         // Aura and Stars fill the whole screen
+                if full { stage(m).invertIf(light).zIndex(2) }                         // Aura and Stars fill the whole screen
                 if s.glowOn && s.glowOnLock {
                     LockBeatGlow(audio: audio, tint: tint, playing: track?.isPlaying ?? false).zIndex(5)
                 }
+                if full { slotCover(m, mode).opacity(s.mistClear ? 0 : 1).zIndex(10.5) }      // the card's own album picture in lyrics mode
                 card(m, mode).opacity(s.mistClear ? 0 : 1).animation(.easeOut(duration: 0.5), value: s.mistClear).zIndex(10)      // always above the lyrics, whatever the lyric style
                 record(m, mode).opacity(s.mistClear ? 0 : 1).animation(.easeOut(duration: 0.5), value: s.mistClear).zIndex(11)    // and the small record peeks through the card's slot
             }
@@ -161,9 +171,32 @@ struct LockScreenView: View {
         .onChange(of: lineIndex) { _, _ in burst += 1 }
     }
 
+    /// The glass clock shows unless the style already draws its own (Fly Through 2's "Clock and track").
+    private func showsClock(_ mode: LockMode) -> Bool {
+        guard s.lockClockOn else { return false }
+        if mode == .lyrics && s.lyricStyle == 10 && s.flyClock { return false }
+        return true
+    }
+
+    /// In lyrics mode the big cover is hidden by the full-screen styles, which left the card's picture slot empty.
+    /// The album picture sits in that slot instead (Needle's lyrics card).
+    @ViewBuilder
+    private func slotCover(_ m: LockMetrics, _ mode: LockMode) -> some View {
+        if mode == .lyrics {
+            let c = m.card(mode), p = m.paddings(mode), side = m.slot(mode)
+            CoverArt(url: track?.artworkURL)
+                .frame(width: side, height: side)
+                .clipShape(RoundedRectangle(cornerRadius: 0.6 * m.u, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 0.6 * m.u, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 0.8))
+                .offset(x: c.minX + p.side, y: c.minY + p.top)
+                .contentShape(Rectangle())
+                .onTapGesture { advance() }
+        }
+    }
+
     /// Aura and Stars take over the whole screen while the lyrics are showing.
     private func fullStage(_ mode: LockMode) -> Bool {
-        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5 || s.lyricStyle == 6 || s.lyricStyle == 7)
+        mode == .lyrics && (s.lyricStyle == 0 || s.lyricStyle == 1 || s.lyricStyle == 4 || s.lyricStyle == 5 || s.lyricStyle == 6 || s.lyricStyle == 7 || s.lyricStyle == 8 || s.lyricStyle == 9 || s.lyricStyle == 10 || s.lyricStyle == 11 || s.lyricStyle == 12 || s.lyricStyle == 13 || s.lyricStyle == 14 || s.lyricStyle == 15)
     }
 
     /// The network wants a lighter, creamier tone than the huge words do: the cover colour mixed with white.
@@ -176,12 +209,38 @@ struct LockScreenView: View {
 
     /// Colour of word number `i`, from the Settings choice (white, cover colour, custom or rainbow).
     private func wordColour(_ i: Int) -> Color {
-        lyricColour(s.lyricColorMode, tint: tint, custom: Color(red: s.lyricR, green: s.lyricG, blue: s.lyricB), index: i)
+        let c = lyricColour(s.lyricColorMode, tint: tint, custom: Color(red: s.lyricR, green: s.lyricG, blue: s.lyricB), index: i)
+        // On white the whole stage is drawn inverted (see invertIf), so hand it the inverse of the colour we want.
+        return light ? lightBackgroundInput(c, mode: s.lyricColorMode) : c
     }
 
     @ViewBuilder
     private func stage(_ m: LockMetrics) -> some View {
-        if s.lyricStyle == 7 {
+        if s.lyricStyle == 15 {
+            GlobeLyricsView(lyrics: lyrics, track: track, size: m.size)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 14 {
+            PolarisLyricsLockView(lyrics: lyrics, track: track, size: m.size)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 13 {
+            TidelineLyricsLockView(lyrics: lyrics, track: track, size: m.size)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 12 {
+            KineticSingleWordLyricsView(lyrics: lyrics, track: track, size: m.size)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 11 {
+            SpiralLyricsView(lyrics: lyrics, track: track, size: m.size, showFrame: s.spiralFrame)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 10 {
+            KineticLyricsView(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 9 {
+            OrbitLyricsView(lyrics: lyrics, track: track, size: m.size)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 8 {
+            ChromeLyricsView(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
+                .frame(width: m.size.width, height: m.size.height)
+        } else if s.lyricStyle == 7 {
             WebStage(lyrics: lyrics, track: track, colourFor: wordColour, size: m.size)
                 .frame(width: m.size.width, height: m.size.height)
         } else if s.lyricStyle == 6 {
@@ -208,22 +267,31 @@ struct LockScreenView: View {
         }
     }
 
+    /// The background behind the lyrics follows Settings > Lyrics > Background: Classic (each style's own original
+    /// backdrop), Fluid (the album gradient) or Direct (the cover, untouched). Cover and record stages keep the softly
+    /// blurred cover.
     @ViewBuilder
     private func backdrop(_ m: LockMetrics, _ mode: LockMode, _ full: Bool) -> some View {
         if full {
-            Group {
-                if s.lyricStyle == 7 {
-                    WebBackdrop(url: track?.artworkURL, audio: audio)
-                } else if s.lyricStyle == 6 {
-                    LensBackdrop(url: track?.artworkURL, audio: audio)
-                } else if s.lyricStyle == 5 {
-                    MistBackdrop(url: track?.artworkURL, tint: tint, audio: audio, amount: s.mistFog, lyrics: lyrics, track: track)
-                } else if s.lyricStyle == 4 {
-                    AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
-                } else if s.lyricStyle == 1 {
-                    BigWordsBackdrop(url: track?.artworkURL)
-                } else {
-                    SmokyBackdrop(url: track?.artworkURL, audio: audio, tint: tint)
+            LyricsBackdrop(url: track?.artworkURL) {
+                Group {
+                    if s.lyricStyle == 9 {
+                        ChromeBackdrop(url: track?.artworkURL, audio: audio)
+                    } else if s.lyricStyle == 8 {
+                        ChromeBackdrop(url: track?.artworkURL, audio: audio)
+                    } else if s.lyricStyle == 7 {
+                        WebBackdrop(url: track?.artworkURL, audio: audio)
+                    } else if s.lyricStyle == 6 {
+                        LensBackdrop(url: track?.artworkURL, audio: audio)
+                    } else if s.lyricStyle == 5 {
+                        MistBackdrop(url: track?.artworkURL, tint: tint, audio: audio, amount: s.mistFog, lyrics: lyrics, track: track)
+                    } else if s.lyricStyle == 4 {
+                        AuraBackdrop(url: track?.artworkURL, tint: tint, audio: audio)
+                    } else if s.lyricStyle == 1 {
+                        BigWordsBackdrop(url: track?.artworkURL)
+                    } else {
+                        SmokyBackdrop(url: track?.artworkURL, audio: audio, tint: tint)
+                    }
                 }
             }
             .frame(width: m.size.width, height: m.size.height)
@@ -233,7 +301,12 @@ struct LockScreenView: View {
     }
 
     private func classicBackdrop(_ m: LockMetrics, _ mode: LockMode) -> some View {
-        ZStack {
+        let bg: Int = s.lyricBgStyle
+        let lyricsOver: Bool = mode == .lyrics && bg != 0            // Fluid, Direct, White or Black replaces the blurred cover
+        var overlay: Double = 0.30 + s.lockDim * 0.2
+        if mode == .lyrics && (bg == 1 || bg == 3 || bg == 4) { overlay = 0 }
+        if mode == .lyrics && bg == 2 { overlay = s.lockDim * 0.45 }
+        return ZStack {
             AsyncImage(url: track?.artworkURL) { image in
                 image.resizable().scaledToFill()
             } placeholder: {
@@ -244,13 +317,37 @@ struct LockScreenView: View {
             .saturation(1.25)                            // Needle's backdrop: blur 3.2cqw, saturate 1.25
             .brightness(-0.38)
             .position(x: m.size.width / 2, y: m.size.height / 2)
-            .opacity(mode == .record ? 0 : 1)
+            .opacity(mode == .record || lyricsOver ? 0 : 1)
             .animation(.easeInOut(duration: 1.6), value: mode)
+            .animation(.easeInOut(duration: 0.6), value: bg)
 
-            if s.starsOn && mode == .lyrics {
+            // Fluid: fades in over the cover backdrop, and stops drawing when it is not showing.
+            LyricsFluidBackdrop(url: track?.artworkURL, paused: !(mode == .lyrics && bg == 1))
+                .frame(width: m.size.width, height: m.size.height)
+                .opacity(mode == .lyrics && bg == 1 ? 1 : 0)
+                .animation(.easeInOut(duration: 1.6), value: mode)
+                .animation(.easeInOut(duration: 0.6), value: bg)
+
+            // Direct: the cover as it is.
+            DirectLyricsBackdrop(url: track?.artworkURL)
+                .frame(width: m.size.width, height: m.size.height)
+                .opacity(mode == .lyrics && bg == 2 ? 1 : 0)
+                .animation(.easeInOut(duration: 1.6), value: mode)
+                .animation(.easeInOut(duration: 0.6), value: bg)
+
+            // White / Black: a plain sheet, no cover, no dimming.
+            (bg == 3 ? Color.white : Color.black)
+                .frame(width: m.size.width, height: m.size.height)
+                .opacity(mode == .lyrics && (bg == 3 || bg == 4) ? 1 : 0)
+                .animation(.easeInOut(duration: 0.6), value: bg)
+                .animation(.easeInOut(duration: 1.6), value: mode)
+
+            if s.starsOn && mode == .lyrics && bg != 3 {      // white stars would vanish on white
                 StarField().opacity(0.7)
             }
-            Color.black.opacity(0.30 + s.lockDim * 0.2)
+            Color.black.opacity(overlay)
+                .animation(.easeInOut(duration: 1.6), value: mode)
+                .animation(.easeInOut(duration: 0.6), value: bg)
         }
         .frame(width: m.size.width, height: m.size.height)
         .clipped()
@@ -260,14 +357,15 @@ struct LockScreenView: View {
         let r = m.card(mode)
         return LockCard(player: player, size: r.size, u: m.u, mode: mode,
                         titleOn: s.lockTitleOn, controlsOn: s.lockControlsOn,
-                        onAdvance: { advance() })
+                        onAdvance: { advance() }, onLight: light)
             .offset(x: r.minX, y: r.minY)
             .animation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.8), value: mode)
     }
 
     @ViewBuilder
     private func record(_ m: LockMetrics, _ mode: LockMode) -> some View {
-        if mode == .record || s.lockRecordOn {
+        // In lyrics mode the card's slot holds the album picture instead of the little record.
+        if mode == .record || (s.lockRecordOn && mode != .lyrics) {
             let r = recordRect(m, mode)
             SpinningRecord(url: track?.artworkURL, size: r.width, playing: track?.isPlaying ?? false)
                 .shadow(color: .black.opacity(0.4), radius: 0.8 * m.u, y: 0.4 * m.u)
@@ -300,9 +398,10 @@ struct LockScreenView: View {
     private func lyricsColumn(_ m: LockMetrics, _ mode: LockMode) -> some View {
         let r = m.lyrics(mode)
         return LockScreenLyrics(lyrics: lyrics, track: track, size: r.size, u: m.u,
-                                style: s.lyricStyle, tint: tint, colorMode: s.lyricColorMode,
+                                style: s.lyricStyle, tint: light ? .white : tint, colorMode: light ? 0 : s.lyricColorMode,
                                 custom: Color(red: s.lyricR, green: s.lyricG, blue: s.lyricB),
                                 nextOn: s.lockNextLineOn, scatter: s.lyricScatter, burst: burst)
+            .invertIf(light && s.lyricStyle != 3)
             .frame(width: r.width, height: r.height)
             .offset(x: r.minX, y: r.minY)
             .opacity(mode == .lyrics ? 1 : 0)
@@ -310,11 +409,50 @@ struct LockScreenView: View {
             .animation(.easeInOut(duration: 0.5).delay(mode == .lyrics ? 0.25 : 0), value: mode)
     }
 
+
     private func advance() {
         let next = LockMode(rawValue: (mode.rawValue + 1) % 3) ?? .record
         withAnimation(.timingCurve(0.32, 0.72, 0, 1, duration: 0.8)) {
             s.lockStage = next.rawValue
         }
+    }
+}
+
+// MARK: - clock widget
+
+/// The lock screen's glass: clear and bright like the system clock's digits, with the wallpaper softly bent through it,
+/// a sheen across the upper left and a crisp rim. Settings > Lock screen > Glass: Liquid, Clear (less frost) or Solid.
+struct LockGlassPane: View {
+    let radius: CGFloat
+    let u: CGFloat
+    var interactive: Bool = false
+    var onLight: Bool = false
+
+    var body: some View {
+        let glass = SettingsStore.shared.lockGlass
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        Group {
+            if glass == 2 {
+                shape.fill(Color(white: 0.10).opacity(0.96))
+                    .overlay(shape.strokeBorder(.white.opacity(0.13), lineWidth: 1))
+            } else {
+                // Liquid and Clear are both fully see-through now (Apple's lock-screen card): Clear just drops the sheen.
+                ZStack {
+                    LiquidGlassBackground(shape: shape, frost: 0, darkness: 0, tint: .white,
+                                          notchFade: false, interactive: interactive, transparent: true)
+                    if glass == 0 {
+                        shape.fill(LinearGradient(colors: [.white.opacity(0.07), .clear],
+                                                  startPoint: .topLeading, endPoint: UnitPoint(x: 0.5, y: 0.5)))
+                            .blendMode(.plusLighter)
+                    }
+                    if onLight {      // a white rim vanishes on white: give the glass a faint dark edge instead
+                        shape.fill(Color.black.opacity(0.04))
+                        shape.strokeBorder(Color.black.opacity(0.14), lineWidth: 0.8)
+                    }
+                }
+            }
+        }
+        .shadow(color: .black.opacity(glass == 2 ? 0.25 : 0.06), radius: 1.4 * u, y: 0.85 * u)   // a see-through pane casts almost no shadow
     }
 }
 
@@ -328,6 +466,9 @@ struct LockCard: View {
     let titleOn: Bool
     let controlsOn: Bool
     var onAdvance: () -> Void
+    /// A white lyrics background: the card's text and icons turn dark.
+    var onLight: Bool = false
+    private var ink: Color { onLight ? Color(white: 0.08) : .white }
 
     private var track: Track? { player.track }
     private var pad: (top: CGFloat, side: CGFloat, bottom: CGFloat) {
@@ -375,12 +516,12 @@ struct LockCard: View {
                 VStack(alignment: .leading, spacing: 0.18 * u) {
                     Text(cardTitle)
                         .font(.system(size: 1.02 * u, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                     Text(track?.artist ?? "")
                         .font(.system(size: 0.88 * u))
-                        .foregroundStyle(.white.opacity(0.62))
+                        .foregroundStyle(ink.opacity(0.62))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -400,8 +541,8 @@ struct LockCard: View {
                 Text(elapsed(at: tl.date)).frame(width: 2.1 * u, alignment: .leading)
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.22))
-                        Capsule().fill(.white.opacity(0.92))
+                        Capsule().fill(ink.opacity(0.22))
+                        Capsule().fill(ink.opacity(0.92))
                             .frame(width: geo.size.width * frac)
                     }
                     .frame(height: 0.24 * u)
@@ -416,7 +557,7 @@ struct LockCard: View {
                 Text(remaining(at: tl.date)).frame(width: 2.1 * u, alignment: .trailing)
             }
             .font(.system(size: 0.66 * u, weight: .medium).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.6))
+            .foregroundStyle(ink.opacity(0.6))
         }
     }
 
@@ -431,7 +572,7 @@ struct LockCard: View {
                 Spacer()
                 Image(systemName: "airplayaudio")
                     .font(.system(size: 1.05 * u))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(ink.opacity(0.7))
             }
         }
     }
@@ -440,9 +581,9 @@ struct LockCard: View {
         Button { player.send(cmd) } label: {
             Image(systemName: icon)
                 .font(.system(size: 1.2 * u, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(ink)
                 .frame(width: 3.4 * u, height: 3.4 * u)               // a generous target, not just the glyph
-                .background(Circle().fill(.white.opacity(player.flash == cmd ? 0.22 : 0)))
+                .background(Circle().fill(ink.opacity(player.flash == cmd ? 0.22 : 0)))
                 .contentShape(Circle())
                 .scaleEffect(player.flash == cmd ? 0.84 : 1)
                 .animation(.spring(response: 0.22, dampingFraction: 0.6), value: player.flash)
@@ -450,26 +591,10 @@ struct LockCard: View {
         .buttonStyle(.plain)
     }
 
+    /// The card is the same clear glass as the clock's digits (`LockGlassPane`) in all three modes. "Liquid" is the full
+    /// effect, "Clear" the same pane with less frost, and "Solid" a plain dark card.
     private var cardBackground: some View {
-        // Needle's three glasses: Liquid is a thin see-through pane, Clear is thinner still, and Off
-        // drops the material for a solid card that sits on its own.
-        let glass = SettingsStore.shared.lockGlass
-        return RoundedRectangle(cornerRadius: 1.3 * u, style: .continuous)
-            .fill(glass == 2 ? AnyShapeStyle(Color(white: 0.10).opacity(0.96))
-                             : AnyShapeStyle(glass == 1 ? Material.thin : Material.ultraThin))
-            // A little ink under the white so the card reads on a bright cover too.
-            .overlay(RoundedRectangle(cornerRadius: 1.3 * u, style: .continuous).fill(Color.black.opacity(glass == 2 ? 0 : 0.10)))
-            .overlay(
-                RoundedRectangle(cornerRadius: 1.3 * u, style: .continuous)
-                    .fill(LinearGradient(colors: [.white.opacity(0.17), .white.opacity(0.11)],
-                                         startPoint: .top, endPoint: .bottom))
-            )
-            .overlay(RoundedRectangle(cornerRadius: 1.3 * u, style: .continuous)
-                .strokeBorder(.white.opacity(0.13), lineWidth: 1))
-            .overlay(RoundedRectangle(cornerRadius: 1.3 * u, style: .continuous)
-                .strokeBorder(LinearGradient(colors: [.white.opacity(0.22), .clear],
-                                             startPoint: .top, endPoint: .bottom), lineWidth: 1))
-            .shadow(color: .black.opacity(0.22), radius: 0.6 * u, y: 0.3 * u)
+        LockGlassPane(radius: 1.3 * u, u: u, interactive: true, onLight: onLight)
     }
 
     private func fmt(_ value: Double) -> String {
@@ -602,7 +727,7 @@ struct LockScreenLyrics: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 switch style {
-                case 1, 5, 6: bigWords
+                case 1, 5, 6, 8: bigWords
                 case 2: lens
                 case 3: terminal
                 case 4: aura
@@ -748,4 +873,23 @@ struct LockBurst: View {
         }
         .onAppear { withAnimation(.easeOut(duration: 1.1)) { go = true } }
     }
+}
+
+// MARK: - white lyrics background helpers
+
+extension View {
+    /// Inverts the colours of whatever is drawn, only when `on` (white lyrics background).
+    @ViewBuilder func invertIf(_ on: Bool) -> some View {
+        if on { self.colorInvert() } else { self }
+    }
+}
+
+/// The lyric stages are drawn inverted on a white background, so each colour is handed over as the inverse of what should
+/// appear: white (the default) becomes black text; album colours are darkened first so they read on white.
+func lightBackgroundInput(_ c: Color, mode: Int) -> Color {
+    guard let ns = NSColor(c).usingColorSpace(.sRGB) else { return c }
+    var r = ns.redComponent, g = ns.greenComponent, b = ns.blueComponent
+    if mode == 0 { r = 0.06; g = 0.06; b = 0.06 }           // plain white text mode: near-black on white
+    else if mode != 2 { r *= 0.62; g *= 0.62; b *= 0.62 }    // album / rainbow: the same hue, darker
+    return Color(red: 1 - r, green: 1 - g, blue: 1 - b)
 }

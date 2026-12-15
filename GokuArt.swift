@@ -133,7 +133,7 @@ struct GokuPet: View {
     var mode: CatMode
     var warmUp = true
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 15.0)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
                 let h: CGFloat = 30
@@ -162,7 +162,7 @@ struct GokuPet: View {
 struct GokuAttack: View {
     var body: some View {
         GeometryReader { geo in
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { tl in
+            TimelineView(.animation(minimumInterval: 1.0 / 15.0)) { tl in
                 let t = tl.date.timeIntervalSinceReferenceDate
                 let p: Double = t.truncatingRemainder(dividingBy: 10)
                 if let frame = GokuClips.attack.frame(at: p) {

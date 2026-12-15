@@ -90,12 +90,13 @@ struct CDDisc: View {
 /// Thin level bar used by the volume and brightness pop-ups.
 struct HUDBar: View {
     let level: Double
+    var width: CGFloat = 44
     var body: some View {
         ZStack(alignment: .leading) {
             Capsule().fill(.white.opacity(0.25))
-            Capsule().fill(.white).frame(width: 44 * max(0.04, min(1, level)))
+            Capsule().fill(.white).frame(width: width * max(0.04, min(1, level)))
         }
-        .frame(width: 44, height: 5)
+        .frame(width: width, height: 5)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: level)
     }
 }

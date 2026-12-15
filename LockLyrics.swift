@@ -193,20 +193,24 @@ struct DesktopLyricsView: View {
     @State private var tint = Color.white
 
     var body: some View {
+        let light = s.lyricBgStyle == 3      // white card: draw the words dark
         LockScreenLyrics(lyrics: lyrics, track: player.track, size: CGSize(width: 520, height: 170), u: 8,
-                         style: s.lyricStyle, tint: tint, colorMode: s.lyricColorMode,
+                         style: s.lyricStyle, tint: light ? .white : tint, colorMode: light ? 0 : s.lyricColorMode,
                          custom: Color(red: s.lyricR, green: s.lyricG, blue: s.lyricB),
                          nextOn: s.lockNextLineOn, scatter: s.lyricScatter, burst: 0)
+            .invertIf(light && s.lyricStyle != 3)
             .padding(20)
             .frame(width: 560, height: 210)
             .background(
-                ZStack {
-                    // "Behind the words" in Settings > Lyrics: a plain dark pane, or the album cover softened behind it.
-                    if s.lyricBackground == 1, let url = player.track?.artworkURL {
-                        AsyncImage(url: url) { img in img.resizable().scaledToFill().blur(radius: 24) } placeholder: { Color.clear }
-                        Color.black.opacity(0.5)
-                    } else {
-                        Color.black.opacity(0.35)
+                // Settings > Lyrics > Background: Classic (the original pane), Fluid or Direct.
+                LyricsBackdrop(url: player.track?.artworkURL) {
+                    ZStack {
+                        if s.lyricBackground == 1, let url = player.track?.artworkURL {
+                            AsyncImage(url: url) { img in img.resizable().scaledToFill().blur(radius: 24) } placeholder: { Color.clear }
+                            Color.black.opacity(0.5)
+                        } else {
+                            Color.black.opacity(0.35)
+                        }
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 20)))
@@ -242,7 +246,7 @@ final class LockLyrics {
     }
 
     func show(preview: Bool) {
-        guard SettingsStore.shared.lockLyricsOn || preview else { return }
+        guard (SettingsStore.shared.lockLyricsOn || preview), Licensing.shared.state != .expired else { return }
         if panel == nil { panel = LockLyricsPanel(player: player, lyrics: lyrics, audio: audio) }
         guard let panel else { return }
         previewing = preview

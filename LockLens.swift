@@ -1,6 +1,5 @@
 import SwiftUI
 import AppKit
-import MetalKit
 
 // Lens: lock-screen lyric style 6. A port of the approved preview page (lens-preview.html); the numbers are the same.
 //
@@ -21,9 +20,9 @@ enum LensSpec {
     static let smallSize: CGFloat = 0.092       // the small words' font size, share of the column width
     static let samples: Int = 8                 // shutter samples of the streak
     static let slices: Int = 12                 // vertical slices: the middle of a word stretches most, so the streak is barrel-shaped
-    static let durMax: Double = 0.13            // length of one change (about 0.1 s in the reference)
+    static let durMax: Double = 0.16            // length of one change
     static let durMin: Double = 0.05
-    static let leadShare: Double = 0.46         // how much of the change happens before the start time
+    static let leadShare: Double = 0.44         // how much of the change happens before the start time
     static let refWidth: CGFloat = 540          // the width the preview page was drawn at
 }
 
@@ -257,7 +256,7 @@ final class LensStageModel {
             let ph: Double = 2 * Double.pi * 14 * since
             let sx: CGFloat = CGFloat(e * 0.035 * sin(ph + 0.5)) * m.fs
             let sy: CGFloat = CGFloat(e * 0.06 * (0.9 * cos(ph) + 0.35)) * m.fs
-            let rot: Double = e * 0.07 * sin(ph + 1.2)
+            let rot: Double = e * 0.03 * sin(ph + 1.2)
             let sc: CGFloat = (small + (1 - small) * CGFloat(big)) * CGFloat(1 + 0.06 * e * cos(ph * 0.5))
 
             if b < 0.03 {
@@ -281,7 +280,7 @@ final class LensStageModel {
             // ... with a warm fringe along the stretch.
             let warm: GraphicsContext.ResolvedText = ctx.resolve(text.foregroundColor(Color(red: 1, green: 0.55, blue: 0.37)))
             for j in [CGFloat(-1), CGFloat(-0.55), CGFloat(0.55), CGFloat(1)] {
-                slab(&ctx, warm, m: m, X: X + sx, y: y + sy, sc: sc, rot: rot, j: j, b: b, opacity: a * Double(b) * 0.4, plus: true)
+                slab(&ctx, warm, m: m, X: X + sx, y: y + sy, sc: sc, rot: rot, j: j, b: b, opacity: a * Double(b) * 0.28, plus: true)
             }
         }
     }
@@ -299,7 +298,7 @@ final class LensStageModel {
             if plus { l.blendMode = .plusLighter }
             l.translateBy(x: X, y: y + j * b * m.h * sc * 0.16 * bulge)
             l.rotate(by: .radians(rot))
-            l.scaleBy(x: sc * (1 + abs(j) * b * 0.07), y: sc * (1 + j * b * 1.5 * bulge))
+            l.scaleBy(x: sc * (1 + abs(j) * b * 0.07), y: sc * (1 + j * b * 0.95 * bulge))
             l.clip(to: Path(CGRect(x: -m.w / 2 + CGFloat(i) * sw, y: -m.h, width: sw + 0.5, height: m.h * 2)))
             l.draw(res, at: .zero, anchor: .center)
         }
@@ -378,264 +377,85 @@ struct LensStage: View {
     }
 }
 
-// MARK: - the lens (a Metal shader)
+// MARK: - the lens
 
-/// The cover, with a glass lens over it. Outside the lens the cover is sharp and almost full brightness. Inside, the cover is
-/// refracted (magnified towards the centre, with a touch of dispersion), smeared by a very wide frosted blur, tinted with the
-/// cover's own hue, and shaded like thick glass: bright in the middle, dark at the rim, with a bright crescent catching the
-/// light along the upper rim and a soft glint. A port of the shader in lens-preview.html.
-private let lensShaderSource: String = """
-#include <metal_stdlib>
-using namespace metal;
-
-struct VOut { float4 pos [[position]]; float2 uv; };
-
-struct LensU {
-    float2 res; float asp; float time;
-    float4 lens;     // x: centre offset (share of the column width), y: centre height (share of the screen), z: radius (share of the column width)
-    float4 tint;     // the cover's overall colour
-    float fog; float level; float pad0; float pad1;
-};
-
-vertex VOut lens_vertex(uint vid [[vertex_id]]) {
-    float2 p = float2(float((vid << 1) & 2), float(vid & 2));
-    VOut o;
-    o.pos = float4(p * 2.0 - 1.0, 0.0, 1.0);
-    o.uv = p;
-    return o;
-}
-
-float lhash(float2 p) {
-    return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453);
-}
-
-// Screen position (y down) to cover position, the cover filling the screen.
-float2 lcover(float2 uv, float asp, float2 res) {
-    float sa = res.x / res.y;
-    float2 s = (asp > sa) ? float2(sa / asp, 1.0) : float2(1.0, asp / sa);
-    return (uv - 0.5) * s + 0.5;
-}
-
-fragment float4 lens_fragment(VOut in [[stage_in]], constant LensU& u [[buffer(0)]],
-                              texture2d<float> tex [[texture(0)]], sampler smp [[sampler(0)]]) {
-    float2 v = float2(in.uv.x, 1.0 - in.uv.y);
-    float2 R = u.res;
-    float Wc = min(R.x, R.y * 0.5625);                       // the portrait column
-    float2 px = v * R;
-    float2 c = float2(R.x * 0.5 + Wc * u.lens.x, R.y * u.lens.y);
-    float rad = Wc * u.lens.z;
-    float2 q = (px - c) / rad;
-    float d = length(q);
-
-    // Outside the lens: the cover, sharp, with a gentle vignette.
-    float3 col = tex.sample(smp, lcover(v, u.asp, R)).rgb;
-    col *= 1.0 - 0.32 * smoothstep(0.45, 1.15, length((v - 0.5) * float2(1.0, 1.5)));
-
-    float edge = 1.0 - smoothstep(0.62, 1.0, d);
-    if (edge > 0.0) {
-        float2 uc = c / R;
-        float k = 0.80 + 0.2 * d * d;                        // refraction: magnify towards the centre, more at the rim
-        float br = (0.2 + 0.1 * u.fog) * Wc;                 // a very wide frosted blur
-        float lod = log2(float(max(tex.get_width(), tex.get_height())) / 30.0);
-        float3 acc = float3(0.0);
-        for (int i = 0; i < 16; i++) {
-            float an = float(i) * 2.39996;
-            float rr = sqrt((float(i) + 0.5) / 16.0);
-            float2 o2 = float2(cos(an), sin(an)) * rr * br / R;
-            float2 base = (v - uc) * k + o2;
-            acc.r += tex.sample(smp, lcover(uc + base * 1.016, u.asp, R), level(lod)).r;   // a touch of dispersion
-            acc.g += tex.sample(smp, lcover(uc + base, u.asp, R), level(lod)).g;
-            acc.b += tex.sample(smp, lcover(uc + base * 0.984, u.asp, R), level(lod)).b;
-        }
-        float3 B = acc / 16.0;
-        float3 M = u.tint.rgb;
-        float3 tint = M / max(max(M.r, max(M.g, M.b)), 0.02);   // the cover's overall hue, at full vividness
-        float prof = (1.0 - 0.5 * d * d) * mix(1.25, 0.5, smoothstep(-0.55, 0.9, q.y));   // brighter up high, fading towards the bottom
-        float3 f = B * (1.3 + 1.0 * u.fog) + tint * prof * (0.3 + 0.24 * u.fog);
-        float Lf = max(dot(f, float3(0.299, 0.587, 0.114)), 0.001);
-        f = f / Lf * (1.0 - exp(-Lf * 1.7));                 // tone-map the brightness only, so the hue stays vivid
-        f = mix(float3(dot(f, float3(0.333))), f, 1.25);
-        f *= mix(1.14, 0.58, smoothstep(0.3, 1.0, d));       // glass thickness: bright in the middle, dark at the rim
-
-        float3 n = float3(q, sqrt(max(1.0 - d * d, 0.0)));
-        float3 Ld = normalize(float3(0.35, -0.75, 0.55));
-        float fres = pow(1.0 - n.z, 2.4);
-        float cres = fres * pow(smoothstep(0.0, 0.85, dot(normalize(n.xy + 1e-4), Ld.xy)), 1.4);   // bright crescent along the upper rim
-        f += mix(float3(1.0), tint, 0.5) * cres * 0.95 * (0.55 + 0.45 * u.fog);
-        f += float3(1.0, 0.97, 0.9) * pow(max(dot(n, normalize(Ld + float3(0.0, 0.0, 1.0))), 0.0), 56.0) * 0.10;   // soft glint
-        f += fres * 0.06 * tint * (1.0 - cres);              // a faint rim everywhere, so the edge reads as glass
-        col = mix(col, f, edge * 0.95);
-    }
-    col += (lhash(px + u.time) - 0.5) * 0.014;
-    return float4(col, 1.0);
-}
-"""
-
-/// Draws the lens shader full screen, about 30 times a second. If Metal or the shader is not available, it draws black.
-final class LensRenderer: NSObject, MTKViewDelegate {
-    private let device: MTLDevice?
-    private let queue: MTLCommandQueue?
-    private var pipeline: MTLRenderPipelineState?
-    private var sampler: MTLSamplerState?
-    private var texture: MTLTexture?
-    private var placeholder: MTLTexture?
-    private var aspect: Float = 1
-    private var tint: (Float, Float, Float) = (0.05, 0.08, 0.03)
-    private var currentImage: NSImage?
-    private let audio: AudioLevel
-    private let start: Double = Date().timeIntervalSinceReferenceDate
-
-    var metalDevice: MTLDevice? { device }
-
-    init(audio: AudioLevel) {
-        self.audio = audio
-        let dev: MTLDevice? = MTLCreateSystemDefaultDevice()
-        self.device = dev
-        self.queue = dev?.makeCommandQueue()
-        super.init()
-        guard let dev else { return }
-        do {
-            let lib: MTLLibrary = try dev.makeLibrary(source: lensShaderSource, options: nil)
-            let desc = MTLRenderPipelineDescriptor()
-            desc.vertexFunction = lib.makeFunction(name: "lens_vertex")
-            desc.fragmentFunction = lib.makeFunction(name: "lens_fragment")
-            desc.colorAttachments[0].pixelFormat = .bgra8Unorm
-            pipeline = try dev.makeRenderPipelineState(descriptor: desc)
-        } catch {
-            print("Lens: the shader did not compile: \(error)")
-        }
-        let sd = MTLSamplerDescriptor()
-        sd.minFilter = .linear
-        sd.magFilter = .linear
-        sd.mipFilter = .linear
-        sd.sAddressMode = .clampToEdge
-        sd.tAddressMode = .clampToEdge
-        sampler = dev.makeSamplerState(descriptor: sd)
-        let td = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 1, height: 1, mipmapped: false)
-        if let t = dev.makeTexture(descriptor: td) {
-            let px: [UInt8] = [12, 12, 12, 255]
-            t.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: px, bytesPerRow: 4)
-            placeholder = t
-        }
-    }
-
-    /// Hands the renderer a new cover: a texture with a mip chain (the shader's frosted blur reads the small mips), and the
-    /// cover's overall colour, worked out once here.
-    func setImage(_ img: NSImage?) {
-        guard let device, let img else { return }
-        if let cur = currentImage, cur === img { return }
-        currentImage = img
-        guard let cg = img.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return }
-        let loader = MTKTextureLoader(device: device)
-        let options: [MTKTextureLoader.Option: Any] = [
-            .generateMipmaps: true,
-            .SRGB: false,
-            .textureUsage: NSNumber(value: MTLTextureUsage.shaderRead.rawValue)
-        ]
-        if let tex = try? loader.newTexture(cgImage: cg, options: options) {
-            texture = tex
-            aspect = Float(tex.width) / Float(max(tex.height, 1))
-        }
-        tint = LensRenderer.averageColour(cg)
-    }
-
-    private static func averageColour(_ cg: CGImage) -> (Float, Float, Float) {
-        let w = 24
-        let h = 40
-        var data = [UInt8](repeating: 0, count: w * h * 4)
-        let space = CGColorSpaceCreateDeviceRGB()
-        let info: UInt32 = CGImageAlphaInfo.premultipliedLast.rawValue
-        let ok: Bool = data.withUnsafeMutableBytes { raw in
-            guard let ctx = CGContext(data: raw.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                      space: space, bitmapInfo: info) else { return false }
-            ctx.interpolationQuality = .high
-            ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-            return true
-        }
-        if !ok { return (0.05, 0.08, 0.03) }
-        var r: Double = 0
-        var g: Double = 0
-        var b: Double = 0
-        for i in stride(from: 0, to: data.count, by: 4) {
-            r += Double(data[i])
-            g += Double(data[i + 1])
-            b += Double(data[i + 2])
-        }
-        let n: Double = Double(w * h) * 255
-        return (Float(r / n), Float(g / n), Float(b / n))
-    }
-
-    func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
-
-    func draw(in view: MTKView) {
-        guard let pipeline, let queue,
-              let drawable = view.currentDrawable,
-              let pass = view.currentRenderPassDescriptor,
-              let cb = queue.makeCommandBuffer(),
-              let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
-        let t: Double = Date().timeIntervalSinceReferenceDate - start
-        let level: Double = min(1, max(0, audio.level))
-        let settings = SettingsStore.shared
-        let fog: Double = min(1, max(0, settings.lensFog * (0.9 + 0.1 * sin(t * 0.7)) + 0.25 * level))
-        let beat: Double = level * 0.4
-        let size: CGSize = view.drawableSize
-        let u: [Float] = [
-            Float(size.width), Float(size.height), aspect, Float(t),
-            Float(-0.04 + 0.02 * sin(t * 0.7)), Float(0.40 + 0.012 * cos(t * 0.9)), Float(0.56 + 0.012 * sin(t * 1.1) + 0.015 * beat), 0,
-            tint.0, tint.1, tint.2, 0,
-            Float(fog), Float(level), 0, 0
-        ]
-        enc.setRenderPipelineState(pipeline)
-        u.withUnsafeBytes { raw in
-            if let base = raw.baseAddress { enc.setFragmentBytes(base, length: raw.count, index: 0) }
-        }
-        enc.setFragmentTexture(texture ?? placeholder, index: 0)
-        if let sampler { enc.setFragmentSamplerState(sampler, index: 0) }
-        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        enc.endEncoding()
-        cb.present(drawable)
-        cb.commit()
-    }
-}
-
-struct LensMetalView: NSViewRepresentable {
-    let image: NSImage?
-    let audio: AudioLevel
-
-    func makeCoordinator() -> LensRenderer {
-        LensRenderer(audio: audio)
-    }
-
-    func makeNSView(context: Context) -> MTKView {
-        let view = MTKView(frame: .zero, device: context.coordinator.metalDevice)
-        view.colorPixelFormat = .bgra8Unorm
-        view.framebufferOnly = true
-        view.enableSetNeedsDisplay = false
-        view.isPaused = false
-        view.preferredFramesPerSecond = 30
-        view.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
-        view.delegate = context.coordinator
-        context.coordinator.setImage(image)
-        return view
-    }
-
-    func updateNSView(_ nsView: MTKView, context: Context) {
-        context.coordinator.setImage(image)
-    }
-}
-
-/// The lock screen's backdrop for the Lens style: the Metal lens over the cover.
+/// The cover dimmed to a dark ground, with a big soft round lens of fogged cover that drifts and breathes.
+/// Early in a song or when it is quiet you see the cover through the lens; the fog thickens as the music builds.
 struct LensBackdrop: View {
     let url: URL?
     let audio: AudioLevel
+    @ObservedObject private var settings = SettingsStore.shared
     @StateObject private var hi = HiResCover()
 
     var body: some View {
         GeometryReader { g in
-            LensMetalView(image: hi.image, audio: audio)
-                .frame(width: g.size.width, height: g.size.height)
-                .clipped()
+            LockTimeline(every: 1.0 / 30.0) { tl in
+                scene(g.size, tl.date.timeIntervalSinceReferenceDate)
+            }
+            .frame(width: g.size.width, height: g.size.height)
+            .clipped()
         }
         .task(id: url) { await hi.load(url) }
+    }
+
+    @ViewBuilder
+    private func cover(_ size: CGSize) -> some View {
+        if let img = hi.image {
+            Image(nsImage: img).resizable().scaledToFill().frame(width: size.width, height: size.height).clipped()
+        } else {
+            Color(white: 0.08)
+        }
+    }
+
+    private func scene(_ size: CGSize, _ t: Double) -> some View {
+        let wv: CGFloat = min(size.width, size.height * LensSpec.colRatio)
+        let fog: Double = min(1, max(0, settings.lensFog * (0.9 + 0.1 * sin(t * 0.7)) + 0.25 * audio.level))
+        let cx: CGFloat = size.width / 2 + wv * CGFloat(-0.04 + 0.02 * sin(t * 0.7))
+        let cy: CGFloat = size.height * CGFloat(0.40 + 0.012 * cos(t * 0.9))
+        let r: CGFloat = wv * CGFloat(0.62 + 0.015 * sin(t * 1.1))
+        let centre = UnitPoint(x: cx / max(size.width, 1), y: cy / max(size.height, 1))
+        let wash = Color(red: 0.59, green: 0.5, blue: 0.59).opacity(0.42)
+        let lensMask = RadialGradient(stops: [
+            .init(color: .black, location: 0),
+            .init(color: Color.black.opacity(0.95), location: 0.7),
+            .init(color: .clear, location: 1)
+        ], center: centre, startRadius: 0, endRadius: r)
+        let sharp: Double = max(0, 1 - fog * 1.6) * 0.75
+        return ZStack {
+            Color.black
+            cover(size)
+            Color(red: 0.063, green: 0.035, blue: 0.07).opacity(0.78)
+            LinearGradient(stops: [.init(color: .clear, location: 0.6), .init(color: wash, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+            Canvas { ctx, sz in
+                let k: CGFloat = sz.height / 960
+                let wy: CGFloat = sz.height * 0.8 + CGFloat(sin(t * 0.6)) * 8 * k
+                var p = Path()
+                p.move(to: CGPoint(x: 0, y: wy + 14 * k))
+                p.addCurve(to: CGPoint(x: sz.width * 0.72, y: wy - 8 * k),
+                           control1: CGPoint(x: sz.width * 0.25, y: wy - 26 * k + CGFloat(sin(t * 0.8)) * 6 * k),
+                           control2: CGPoint(x: sz.width * 0.5, y: wy + 30 * k))
+                p.addCurve(to: CGPoint(x: sz.width, y: wy - 4 * k),
+                           control1: CGPoint(x: sz.width * 0.86, y: wy - 24 * k),
+                           control2: CGPoint(x: sz.width * 0.95, y: wy + 4 * k))
+                let c = Color(red: 0.92, green: 0.88, blue: 0.92)
+                ctx.addFilter(.shadow(color: c.opacity(0.7), radius: 10 * k))
+                ctx.stroke(p, with: .linearGradient(Gradient(colors: [c.opacity(0), c.opacity(0.55), c.opacity(0)]),
+                                                    startPoint: CGPoint(x: 0, y: wy), endPoint: CGPoint(x: sz.width, y: wy)),
+                           lineWidth: max(1, 2 * k))
+            }
+            // The lens: one clean round disc of heavily blurred, softened cover. The sharp cover only shows early on.
+            ZStack {
+                cover(size).blur(radius: wv * 0.09).saturation(0.58)
+                Color(red: 0.78, green: 0.72, blue: 0.16).opacity(0.5).blendMode(.overlay)
+                Color(red: 0.24, green: 0.235, blue: 0.055).blendMode(.plusLighter)
+                cover(size).opacity(sharp)
+            }
+            .compositingGroup()
+            .mask(lensMask)
+            RadialGradient(colors: [.clear, Color.black.opacity(0.45)], center: .center,
+                           startRadius: size.height * 0.3, endRadius: size.height * 0.75)
+        }
+        .frame(width: size.width, height: size.height)
     }
 }

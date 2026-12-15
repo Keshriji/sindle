@@ -39,6 +39,62 @@ extension OrbitLyricsStageView where Background == Color {
     }
 }
 
+/// Wrapper used by the lock screen: owns an OrbitAnimationController and syncs it with the player's position.
+struct OrbitLyricsView: View {
+    @ObservedObject var lyrics: LyricsStore
+    let track: Track?
+    let size: CGSize
+    @StateObject private var controller = OrbitAnimationController()
+    @StateObject private var glow = AdaptiveLyricsGlowEngine()
+
+    private var trackKey: String { "\(track?.title ?? "")|\(track?.artist ?? "")" }
+
+    var body: some View {
+        let _ = syncTrack()
+        OrbitLyricsStageView(controller: controller, glow: glow)
+            .frame(width: size.width, height: size.height)
+            .onAppear { updateLines(); configureController(); refreshGlow() }
+            .onChange(of: lyrics.lines) { _, _ in updateLines() }
+            .task(id: track?.artworkURL) { await loadArtwork() }
+    }
+
+    private func refreshGlow() {
+        glow.updateArtwork(nil, key: trackKey)
+    }
+
+    private func loadArtwork() async {
+        guard let url = track?.artworkURL else {
+            glow.updateArtwork(nil, key: trackKey)
+            return
+        }
+        if let (data, _) = try? await URLSession.shared.data(from: url),
+           let img = NSImage(data: data) {
+            glow.updateArtwork(img, key: trackKey)
+        }
+    }
+
+    private func syncTrack() {
+        guard let track else { return }
+        let c = controller
+        c.currentTrack = track
+        c.position = { lockLivePos(c.currentTrack) }
+        c.isPlaying = { c.currentTrack?.isPlaying ?? false }
+    }
+
+    private func updateLines() {
+        let orbitLines = lyrics.lines.map { OrbitLyricLine(time: $0.t, text: $0.s) }
+        controller.setLines(orbitLines)
+    }
+
+    private func configureController() {
+        guard let track else { return }
+        let c = controller
+        c.currentTrack = track
+        c.position = { lockLivePos(c.currentTrack) }
+        c.isPlaying = { c.currentTrack?.isPlaying ?? false }
+    }
+}
+
 /// Registration info for your style picker.
 enum OrbitLyricsStyle {
     static let id = "orbit"

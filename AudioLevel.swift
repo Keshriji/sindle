@@ -32,6 +32,7 @@ final class AudioLevel: NSObject, ObservableObject {
     private var lastPublish = Date.distantPast
     private var silentSince: Date?
     private var ring: [Float] = []             // touched on ioQueue only
+    private var retryTimer: Timer?
     private var energy: [Double] = []          // recent low-band energy, used to find beats
     private var lastBeat = Date.distantPast
     private lazy var fftSetup = vDSP_create_fftsetup(10, FFTRadix(kFFTRadix2))
@@ -47,7 +48,20 @@ final class AudioLevel: NSObject, ObservableObject {
             DispatchQueue.main.async {
                 self.starting = false
                 self.running = ok
-                if !ok { self.needsPermission = true }
+                if ok {
+                    self.needsPermission = false
+                    self.retryTimer?.invalidate(); self.retryTimer = nil
+                } else {
+                    self.needsPermission = true
+                    if self.retryTimer == nil {
+                        self.retryTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+                            guard let self, self.needsPermission, self.wanted, self.hasMusic else {
+                                self?.retryTimer?.invalidate(); self?.retryTimer = nil; return
+                            }
+                            self.start()
+                        }
+                    }
+                }
             }
         }
     }
@@ -68,6 +82,7 @@ final class AudioLevel: NSObject, ObservableObject {
     }
 
     func stop() {
+        retryTimer?.invalidate(); retryTimer = nil
         guard running || starting else { return }
         running = false
         let agg = aggregateID, tap = tapID, proc = procID
@@ -268,11 +283,43 @@ struct EqualizerBars: View {
     var maxHeight: CGFloat = 18
     var barWidth: CGFloat = 3
     var gap: CGFloat = 2
+    var pixel = false           // pixel bars: stacks of little squares instead of smooth capsules
 
     var body: some View {
+        if pixel { pixelBody } else { smoothBody }
+    }
+
+    private var pixelBody: some View {
+        let px: CGFloat = max(2.5, barWidth)
+        let step: CGFloat = px + 1
+        let rowsMax = max(2, Int((maxHeight + 1) / step))
+        return TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !playing)) { tl in
+            let t = tl.date.timeIntervalSinceReferenceDate
+            let live = tl.date.timeIntervalSince(audio.lastSample) < 1.5
+            HStack(alignment: .bottom, spacing: 1.5) {
+                ForEach(0..<max(count, 1), id: \.self) { i in
+                    let raw: Double = barLevel(i, t, live) * (live ? max(0.3, min(gain, 3.0)) : 1)
+                    let v: Double = max(0.05, min(1, raw))
+                    let lit = max(1, min(rowsMax, Int((v * Double(rowsMax)).rounded(.up))))
+                    let colour: Color = rainbow ? Color(hue: Double(i) / Double(max(count, 1)), saturation: 0.8, brightness: 1) : .white
+                    VStack(spacing: 1) {
+                        ForEach(0..<rowsMax, id: \.self) { r in
+                            Rectangle()
+                                .fill(r >= rowsMax - lit ? colour : colour.opacity(0.0))
+                                .frame(width: px, height: px)
+                        }
+                    }
+                }
+            }
+            .frame(height: maxHeight, alignment: .bottom)
+            .clipped()
+        }
+    }
+
+    private var smoothBody: some View {
         let floorH: CGFloat = min(4, maxHeight)
         // 30 fps instead of the display's refresh rate: visually the same, a fraction of the work.
-        TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in
+        return TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !playing)) { tl in
             let t = tl.date.timeIntervalSinceReferenceDate
             let live = tl.date.timeIntervalSince(audio.lastSample) < 1.5
             HStack(alignment: .center, spacing: gap) {
