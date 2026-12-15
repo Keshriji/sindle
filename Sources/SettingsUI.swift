@@ -639,7 +639,8 @@ struct SettingsView: View {
             Tile(title: "Spiral", caption: "Words orbit a ring in 3D", preview: AnyView(LyricStylePreview(style: 11))),
             Tile(title: "Plunge", caption: "One word, camera zooms through", preview: AnyView(LyricStylePreview(style: 12))),
             Tile(title: "Tideline", caption: "Words ride a glowing wave", preview: AnyView(LyricStylePreview(style: 13))),
-            Tile(title: "Polaris", caption: "Every word a star in a thin star-map", preview: AnyView(LyricStylePreview(style: 14)))
+            Tile(title: "Polaris", caption: "Every word a star in a thin star-map", preview: AnyView(LyricStylePreview(style: 14))),
+            Tile(title: "Globe", caption: "Words orbit a glass sphere", preview: AnyView(LyricStylePreview(style: 15)))
         ]
     }
 
@@ -714,6 +715,15 @@ struct SettingsView: View {
                     sliderRow("Glints", $s.chromeSparkles, 0...1.5)
                     divider
                     chipsRow("Letterforms", ["Rounded", "Cooper Black"], $s.chromeFace)
+                }
+            }
+            if s.lyricStyle == 15 {
+                card("Globe", footer: "The globe is drawn over the lyrics background chosen above. Its colours come from the album cover.") {
+                    sliderRow("Globe size", $s.globeSize, 0.30...0.50)
+                    divider
+                    toggleRow("Thin glass edge", nil, $s.globeOutline)
+                    divider
+                    toggleRow("Colours from the album cover", nil, $s.globeAlbumColour)
                 }
             }
             if s.lyricStyle == 12 {
@@ -806,6 +816,7 @@ struct SettingsView: View {
         case 10: return "Fly Through 2: words fly in from a vanishing point, grow, hold, then smear past the camera. Fills the lock screen."
         case 13: return "Tideline: the lyrics ride a flowing wave of light. The word being sung rises large above the line while the rest drift past, and the words and the wave are lit in the colours of the album cover. Fills the lock screen."
         case 14: return "Polaris: every word becomes a point in a thin, angular star-map. Lines join the words as they are sung, a ring marks the one being sung, and it glows large beside its star in the colours of the album artwork. Fills the lock screen."
+        case 15: return "Globe: the lyrics run round a transparent glass sphere on three tilted rings. The word being sung is large and bold at the front, the others are smaller and fainter towards the sides and the back. The colours come from the album cover. Fills the lock screen."
         case 12: return "Plunge: one big bold word at a time in the exact centre, lit in the colours of the album. Each change is a camera move: the old word is flown through, zooming at you and smearing, while the new one grows from a tiny size with a little overshoot; the camera pushes in slowly while a word is held. Short ghosted overlaps, and a small word sometimes sits above a narrow one. Only the words are drawn, over the background chosen above. Fills the lock screen."
         case 11: return "Spiral: words travel on a ring in 3D. The word being sung is huge at the bottom, bent along the ring; the next words curl away smaller and fainter, and the one just sung flies past you with a motion blur. A thin glowing frame sits around it. Fills the lock screen."
         case 3:  return "Terminal: the line is typed out in green with a blinking cursor."
@@ -1247,6 +1258,15 @@ struct LyricStylePreview: View {
                         ctx.stroke(Path(ellipseIn: CGRect(x: c.x - 6, y: c.y - 6, width: 12, height: 12)), with: .color(Color(red: 0.7, green: 0.85, blue: 1)), lineWidth: 1)
                     }
                     Text("star").font(.system(size: 10, weight: .bold)).foregroundStyle(Color(red: 0.7, green: 0.85, blue: 1)).offset(x: 8, y: 4)
+                }
+            case 15:
+                ZStack {
+                    Color(red: 0.02, green: 0.02, blue: 0.05)
+                    Circle().strokeBorder(Color(red: 1, green: 0.93, blue: 0.84).opacity(0.8), lineWidth: 1)
+                        .frame(width: 62, height: 62)
+                    Circle().strokeBorder(Color(red: 1, green: 0.96, blue: 0.9).opacity(0.28), lineWidth: 6)
+                        .frame(width: 62, height: 62)
+                    Text("sphere").font(.system(size: 11, weight: .bold)).foregroundStyle(Color(red: 1, green: 0.96, blue: 0.92))
                 }
             case 12:
                 ZStack {

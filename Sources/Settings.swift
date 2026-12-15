@@ -95,6 +95,10 @@ final class SettingsStore: ObservableObject {
     @Published var wellBlur: Double      { didSet { put("wellBlur", wellBlur) } }               // Plunge: motion and zoom blur (0 = none)
     @Published var wellCamera: Double    { didSet { put("wellCamera", wellCamera) } }           // Plunge: camera punch-in, pull-back and drift (0 = none)
     @Published var wellFace: Int         { didSet { put("wellFace", wellFace) } }               // Plunge: 0 system bold, 1 rounded heavy
+    // Globe
+    @Published var globeSize: Double     { didSet { put("globeSize", globeSize) } }             // Globe: sphere radius as a share of the screen height
+    @Published var globeOutline: Bool    { didSet { put("globeOutline", globeOutline) } }       // Globe: the thin lit glass edge
+    @Published var globeAlbumColour: Bool { didSet { put("globeAlbumColour", globeAlbumColour) } } // Globe: colours from the album cover
     @Published var lyricBgStyle: Int    { didSet { put("lyricBgStyle", lyricBgStyle) } }       // 0 classic (each style's own backdrop), 1 fluid, 2 direct (the cover, untouched)
     @Published var fluidBlur: Double    { didSet { put("fluidBlur", fluidBlur) } }             // fluid background: how soft the cover's own colour is, 0 sharp to 1 fully blurred
     @Published var lyricBackground: Int { didSet { put("lyricBackground", lyricBackground) } } // 0 dark, 1 album blur
@@ -177,6 +181,7 @@ final class SettingsStore: ObservableObject {
         flyFrame = Self.flag("flyFrame", true); flyClock = Self.flag("flyClock", true)
         spiralFrame = Self.flag("spiralFrame", true); spiralBlur = Self.num("spiralBlur", 1.0)
         wellBlur = Self.num("wellBlur", 1.0); wellCamera = Self.num("wellCamera", 1.0); wellFace = Self.int("wellFace", 0)
+        globeSize = Self.num("globeSize", 0.44); globeOutline = Self.flag("globeOutline", true); globeAlbumColour = Self.flag("globeAlbumColour", true)
         lyricBackground = Self.int("lyricBackground", 1)
         lyricBgStyle = Self.int("lyricBgStyle", 1); fluidBlur = Self.num("fluidBlur", 0.2)
         lyricOffset = Self.num("lyricOffset", 0.35); lyricScatter = Self.num("lyricScatter", 0.3)
