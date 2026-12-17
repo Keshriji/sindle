@@ -316,6 +316,9 @@ struct SettingsView: View {
         row(title) {
             HStack(spacing: 10) {
                 Slider(value: value, in: range).frame(width: 220)
+                    .onChange(of: value.wrappedValue) { _, _ in
+                        if SettingsStore.shared.hapticsOn { Haptics.slider() }
+                    }
                 Text(String(format: fmt, value.wrappedValue)).font(.system(size: 11)).monospacedDigit()
                     .foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
             }
