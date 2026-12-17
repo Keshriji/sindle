@@ -23,9 +23,39 @@ final class FaceLock: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
     private var hits = 0
     private var started = Date()
 
+    // Face prints live in an owner-only (0600) file, not in UserDefaults. Older builds stored them
+    // in UserDefaults; those are moved once and the defaults key is removed.
+    private static var printsURL: URL {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Spindle", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("face-prints.plist")
+    }
+
+    private static func loadSaved() -> [VNFeaturePrintObservation] {
+        var data = try? Data(contentsOf: printsURL)
+        if data == nil, let legacy = UserDefaults.standard.array(forKey: "s.facePrints") as? [Data] {
+            if let blob = try? PropertyListSerialization.data(fromPropertyList: legacy, format: .binary, options: 0) {
+                try? blob.write(to: printsURL, options: .atomic)
+                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: printsURL.path)
+                data = blob
+            }
+            UserDefaults.standard.removeObject(forKey: "s.facePrints")
+        }
+        guard let data,
+              let arr = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [Data] else { return [] }
+        return arr.compactMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: VNFeaturePrintObservation.self, from: $0) }
+    }
+
+    private static func save(_ list: [VNFeaturePrintObservation]) {
+        let arr = list.compactMap { try? NSKeyedArchiver.archivedData(withRootObject: $0, requiringSecureCoding: true) }
+        guard let data = try? PropertyListSerialization.data(fromPropertyList: arr, format: .binary, options: 0) else { return }
+        try? data.write(to: printsURL, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: printsURL.path)
+    }
+
     private override init() {
-        let saved = UserDefaults.standard.array(forKey: "s.facePrints") as? [Data] ?? []
-        prints = saved.compactMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: VNFeaturePrintObservation.self, from: $0) }
+        prints = Self.loadSaved()
         enrolled = prints.count
         threshold = UserDefaults.standard.object(forKey: "s.faceThreshold") as? Double ?? 0.5
         super.init()
@@ -36,7 +66,9 @@ final class FaceLock: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
     func startVerify() { guard enrolled > 0, !unlocked else { return }; post("Looking for you…"); startCamera(.verify) }
     func lock() { stopCamera(); post("", unlocked: false) }
     func resetFace() {
-        prints = []; UserDefaults.standard.removeObject(forKey: "s.facePrints")
+        prints = []
+        try? FileManager.default.removeItem(at: Self.printsURL)
+        UserDefaults.standard.removeObject(forKey: "s.facePrints")
         stopCamera(); post("Face data removed", unlocked: false, enrolled: 0)
     }
     func usePassword() {
@@ -98,8 +130,7 @@ final class FaceLock: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         case .enrol(let left):
             prints.append(obs)
             if left <= 1 {
-                UserDefaults.standard.set(prints.compactMap {
-                    try? NSKeyedArchiver.archivedData(withRootObject: $0, requiringSecureCoding: true) }, forKey: "s.facePrints")
+                Self.save(prints)
                 mode = .idle; session.stopRunning()
                 post("Face saved. Turn on the lock in Settings.", enrolled: prints.count)
             } else {

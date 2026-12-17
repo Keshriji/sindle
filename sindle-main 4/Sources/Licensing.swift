@@ -23,10 +23,9 @@ final class Licensing: ObservableObject {
         case licensed
     }
 
-    /// The Spindle panel. Override in UserDefaults `spindle.api` to test against another server.
-    static var apiBase: String {
-        UserDefaults.standard.string(forKey: "spindle.api") ?? "https://spindle-panel.abheeekeshriii.workers.dev"
-    }
+    /// The Spindle panel. Fixed and HTTPS only: a UserDefaults override would let any local
+    /// process point the licence check at a fake server and grant itself a licence.
+    static let apiBase = "https://spindle-panel.abheeekeshriii.workers.dev"
 
     @Published private(set) var state: State = .trial(daysLeft: 2)
     /// The key being typed in the sheet, shown as SPDL-XXXX-XXXX-XXXX-XXXX.
@@ -161,7 +160,7 @@ final class Licensing: ObservableObject {
     private var deviceName: String { Host.current().localizedName ?? "Mac" }
 
     private func post(_ path: String, _ body: [String: Any], timeout: TimeInterval = 12) async throws -> (Int, [String: Any]) {
-        guard let url = URL(string: Self.apiBase + path) else { throw LicenceError.offline }
+        guard let url = URL(string: Self.apiBase + path), url.scheme == "https" else { throw LicenceError.offline }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = timeout
@@ -313,10 +312,11 @@ final class Licensing: ObservableObject {
                 clearLicence(keepNotice: true)
             }
         } catch {
-            // Offline: allow a grace period, then ask again.
+            // Offline: allow a grace period, then stop trusting the saved flag until the server answers.
             if let last = lastCheck,
                Date().timeIntervalSince(last) > Double(offlineGraceDays) * 86_400 {
                 notice = "Cannot reach the licence server. Connect to the internet to keep Spindle licensed."
+                clearLicence(keepNotice: true)
             }
         }
     }
@@ -382,9 +382,13 @@ final class Licensing: ObservableObject {
 
     /// Reads the saved state. No network here.
     func refresh() {
-        if Keychain.text(account: "licensed") == "1", !key.isEmpty {
-            state = .licensed
-            return
+        // A hand-edited "licensed" flag with a made-up key does not count, and an old offline
+        // licence stops working after the grace period.
+        if Keychain.text(account: "licensed") == "1", Self.looksLikeKey(key) {
+            if let last = lastCheck, Date().timeIntervalSince(last) <= Double(offlineGraceDays) * 86_400 {
+                state = .licensed
+                return
+            }
         }
         // Never trust a clock that was turned back: remember the latest time we have seen.
         let now = Self.trustedNow()
@@ -633,6 +637,7 @@ private enum Keychain {
     private static func saveDict(_ dict: [String: String]) {
         if let data = try? PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0) {
             try? data.write(to: storeURL, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: storeURL.path)
         }
     }
 
@@ -640,20 +645,16 @@ private enum Keychain {
         var d = loadDict()
         d[account] = text
         saveDict(d)
-        // Also mirror to UserDefaults for quick access.
-        UserDefaults.standard.set(text, forKey: "spindle.lic." + account)
     }
 
     static func text(account: String) -> String? {
-        if let v = loadDict()[account] { return v }
-        return UserDefaults.standard.string(forKey: "spindle.lic." + account)
+        loadDict()[account]
     }
 
     static func remove(account: String) {
         var d = loadDict()
         d.removeValue(forKey: account)
         saveDict(d)
-        UserDefaults.standard.removeObject(forKey: "spindle.lic." + account)
     }
 
     // A second copy of the trial dates outside the app's own folder. Dragging Spindle to the Bin, or even
@@ -673,12 +674,17 @@ private enum Keychain {
         d[account] = text
         if let data = try? PropertyListSerialization.data(fromPropertyList: d, format: .xml, options: 0) {
             try? data.write(to: sharedURL, options: .atomic)
-            try? FileManager.default.setAttributes([.posixPermissions: 0o666], ofItemAtPath: sharedURL.path)
+            // Owner can write; other local users can only read this shared file.
+            try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: sharedURL.path)
         }
     }
 
-    /// No-op: storage is file-backed and survives reinstalls.
+    /// Fixes file permissions left by older builds and removes the old UserDefaults copies
+    /// (they held the licence key in an easy-to-edit place).
     static func cleanupStale() {
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: storeURL.path)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: sharedURL.path)
+        for a in knownAccounts { UserDefaults.standard.removeObject(forKey: "spindle.lic." + a) }
     }
 }
 

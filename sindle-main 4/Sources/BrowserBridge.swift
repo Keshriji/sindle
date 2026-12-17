@@ -25,6 +25,10 @@ final class BrowserBridge: ObservableObject {
         var at: Date
     }
 
+    /// Small caps so a local process cannot grow the bridge tables without limit.
+    private let maxEntries = 8
+    private let maxWaiters = 8
+
     private let queue = DispatchQueue(label: "spindle.bridge")
     private var listener: NWListener?
     private var entries: [String: Entry] = [:]       // by "browser:tab"; touched on `queue` only
@@ -163,7 +167,7 @@ final class BrowserBridge: ObservableObject {
     }
 
     private func isExtensionOrigin(_ origin: String?) -> Bool {
-        guard let o = origin else { return false }
+        guard let o = origin, o.count <= 200, o.rangeOfCharacter(from: .newlines) == nil else { return false }
         return o.hasPrefix("chrome-extension://") || o.hasPrefix("safari-web-extension://") || o.hasPrefix("moz-extension://")
     }
 
@@ -232,6 +236,9 @@ final class BrowserBridge: ObservableObject {
         } else if req.method == "GET", req.path == "/wait" {
             // Hold this request open for up to 20 seconds. Each extension keeps one open, so several
             // browsers (Safari and Chrome, for example) can wait at the same time.
+            guard waiters.count < maxWaiters else {
+                reply(c, ["ok": true, "cmd": [String]()], origin: origin); return
+            }
             let w = Waiter(id: UUID(), conn: c, origin: origin)
             waiters.append(w)
             flushWaiters()
@@ -248,7 +255,14 @@ final class BrowserBridge: ObservableObject {
     /// Stores one report and returns the commands waiting for that tab.
     private func ingest(_ body: Data) -> [String] {
         guard let j = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
-              let key = j["k"] as? String, key.count < 80 else { return [] }
+              let rawKey = j["k"] as? String, rawKey.count > 0, rawKey.count < 80 else { return [] }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 :._-")
+        guard rawKey.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return [] }
+        let key = rawKey
+        if entries[key] == nil, entries.count >= maxEntries {
+            // Drop the oldest report so a burst of new keys cannot grow this table.
+            if let old = entries.min(by: { $0.value.at < $1.value.at })?.key { entries[old] = nil; pending[old] = nil }
+        }
         if j["gone"] as? Bool == true { entries[key] = nil; pending[key] = nil; return [] }
         func str(_ k: String) -> String { String((j[k] as? String ?? "").prefix(300)) }
         func num(_ k: String) -> Double {

@@ -102,4 +102,17 @@ cp -R "$APP" build/dmg/
 ln -s /Applications build/dmg/Applications
 hdiutil create -volname Spindle -srcfolder build/dmg -ov -format UDZO build/Spindle.dmg
 
+# Sign the DMG itself so the in-app updater can check its signature and Team ID before opening it.
+if [ "$SIGN_KIND" = "identity" ]; then
+  echo "==> Signing dmg"
+  DMG_ARGS=(--force --sign "$SIGN_ID" --identifier com.example.spindle)
+  if [ -n "${SPINDLE_KEYCHAIN:-}" ]; then DMG_ARGS+=(--keychain "$SPINDLE_KEYCHAIN"); fi
+  if [ "${SPINDLE_TIMESTAMP:-0}" = "1" ]; then DMG_ARGS+=(--timestamp); else DMG_ARGS+=(--timestamp=none); fi
+  codesign "${DMG_ARGS[@]}" build/Spindle.dmg
+  codesign --verify --strict build/Spindle.dmg
+else
+  echo "::warning::dmg is not signed ($SIGN_KIND); the in-app updater will refuse it"
+fi
+printf 'dmg_sha256 %s\n' "$(shasum -a 256 build/Spindle.dmg | cut -d' ' -f1)" | tee -a build/signature.txt
+
 echo "Done: build/Spindle.dmg"

@@ -51,16 +51,39 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
         DispatchQueue.main.async { self.status = "Downloading \(Int(p * 100))%" }
     }
 
+    /// The Team ID of the certificate that signs Spindle builds. A downloaded DMG must carry a
+    /// valid signature from this team before the app opens it.
+    private static let teamID = "TSVFXJA3GQ"
+
+    /// Checks the DMG code signature and team with the system `codesign` tool.
+    private static func verify(_ url: URL) -> Bool {
+        let req = "anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\""
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        p.arguments = ["--verify", "--strict", "-R=\(req)", url.path]
+        p.standardOutput = Pipe()
+        p.standardError = Pipe()
+        do { try p.run() } catch { return false }
+        p.waitUntilExit()
+        return p.terminationStatus == 0
+    }
+
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didFinishDownloadingTo location: URL) {
         let dest = FileManager.default.temporaryDirectory
             .appendingPathComponent("Spindle-\(Int(Date().timeIntervalSince1970)).dmg")
         try? FileManager.default.removeItem(at: dest)
         try? FileManager.default.moveItem(at: location, to: dest)
+        let trusted = Self.verify(dest)
         DispatchQueue.main.async {
             self.downloading = false
-            self.status = "Downloaded"
-            NSWorkspace.shared.open(dest)
+            if trusted {
+                self.status = "Downloaded"
+                NSWorkspace.shared.open(dest)
+            } else {
+                try? FileManager.default.removeItem(at: dest)
+                self.status = "Download failed: the update is not signed by Spindle"
+            }
         }
     }
 
