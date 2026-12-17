@@ -6,7 +6,8 @@ import AppKit
 /// What the reference does (30 fps, 14 s, measured, not guessed):
 ///  - A neon line sits on the very edge of the screen and follows the notch cut-out (a thin line round the notch, bloom on the screen side).
 ///  - Only part of the rim is lit: one bright arc about half the perimeter long. The rest is dark.
-///  - The arc travels round the screen counter-clockwise, about 0.21 turns a second (one lap in roughly 4.7 s), at a steady speed.
+///  - The arc travels round the screen counter-clockwise, about 0.21 laps a second on average, but NOT at a steady speed: its head and
+///    tail lunge forward on every beat, slow, and slip back a little, so it stretches and shrinks like an inchworm (see SweepMotion).
 ///  - Its two ends are ragged and wander a little; the brightness inside it ripples between about 55 % and 100 %, and the ripples
 ///    travel with the arc.
 ///  - Colour is electric blue, drifting to cyan on one side and to indigo-violet on the other, fixed to the screen, not to the arc.
@@ -23,7 +24,7 @@ struct GlowSweep: View {
     var intensity: Double = 1
     var onLight = false
 
-    @State private var env = SweepEnvelope()
+    @State private var motion = SweepMotion()
 
     private var notchW: CGFloat {
         guard let screen = NSScreen.main, screen.auxiliaryTopLeftArea != nil else { return 0 }
@@ -31,9 +32,6 @@ struct GlowSweep: View {
     }
     private var notchD: CGFloat { NSScreen.main?.safeAreaInsets.top ?? 0 }
 
-    // Measured in the reference.
-    private let revsPerSecond = 0.214                 // counter-clockwise
-    private let halfArc = 0.245                       // of a lap, each side of the arc's centre
     private let edgeRamp = 0.040
     /// Brightness across the line, measured in the reference: (points in from the edge, share of full brightness).
     private static let profile: [(r: Double, v: Double)] = [
@@ -64,14 +62,14 @@ struct GlowSweep: View {
     }()
 
     var body: some View {
-        let beat = env.step(k: k, t: t)
+        let frame = motion.step(k: k, t: t)
+        let beat = frame.beat
         let scale = thick / 1.2
         let swell = 1 + 0.30 * beat                    // thickness grows a little on the beat
         let shape = ScreenOutline(notchWidth: notchW, notchDepth: notchD, corner: 12)
         let palette = Self.palette(from: colour, onLight: onLight)
 
-        let centre = Self.wrap(0.0 - revsPerSecond * t + 0.62)         // starts bottom-left, travels counter-clockwise
-        let mask = AngularGradient(gradient: Gradient(stops: maskStops(centre: centre, beat: beat)),
+        let mask = AngularGradient(gradient: Gradient(stops: maskStops(centre: frame.centre, half: frame.half, beat: beat)),
                                    center: .center, angle: .degrees(0))
         let ink = AngularGradient(gradient: Gradient(stops: palette), center: .center, angle: .degrees(0))
 
@@ -95,7 +93,7 @@ struct GlowSweep: View {
     // MARK: the lit arc
 
     /// Brightness (0...1) around the screen, 96 samples. Position 0 is 3 o'clock and the lap runs clockwise (SwiftUI's angular gradient).
-    private func maskStops(centre: Double, beat: Double) -> [Gradient.Stop] {
+    private func maskStops(centre: Double, half: Double, beat: Double) -> [Gradient.Stop] {
         let n = 96
         var stops: [Gradient.Stop] = []
         stops.reserveCapacity(n + 1)
@@ -105,7 +103,7 @@ struct GlowSweep: View {
             d -= d.rounded()                           // -0.5 ... 0.5, the distance from the arc's centre in laps
             // Ragged, wandering ends, in the arc's own frame so they travel with it. A strong beat stretches the arc a little.
             let ragged = 0.020 * Self.noise(d * 3.0, t * 0.8, 0.0) + 0.012 * Self.noise(d * 9.0, t * 2.3, 1.7)
-            let reach = halfArc + 0.025 * beat + ragged
+            let reach = half + 0.010 * beat + ragged
             let m = (reach - abs(d)) / edgeRamp
             let edge = Self.smooth(m)
             // The brightness ripples inside the arc and the ripples travel with it. The beat lifts the whole arc.
@@ -153,18 +151,82 @@ struct GlowSweep: View {
     }
 }
 
-/// Turns the raw beat energy into a controlled pulse: a fast but smooth rise and a softer fall, so close beats do not stack into a flicker.
-/// Plain class held in @State: updating it does not redraw anything by itself.
-final class SweepEnvelope {
-    private var value = 0.0
-    private var last = 0.0
+/// The motion of the arc, and the smoothed beat pulse. Plain class held in @State: updating it does not redraw anything by itself.
+///
+/// Measured in the reference (head and tail of the lit arc tracked on every frame, 14 s):
+///  - the arc as a whole drifts counter-clockwise at 0.214 laps/s,
+///  - but its two ends do NOT move steadily. Each one lunges forward, slows, stops and even slips back a little, over and over:
+///    speeds swing between about +0.9 laps/s (forward) and -0.3 (back). The arc therefore stretches and shrinks like an inchworm,
+///    between 0.30 and 0.59 of a lap long (average 0.45, standard deviation 0.056), and
+///  - the tail follows the head, about 0.2 to 0.3 s behind. The lunges come about 1.6 times a second, which is the beat of the music.
+/// So each end is a springy follower of a steadily turning target. A detected beat kicks the head forward at once and the tail a
+/// moment later; the springs overshoot and settle, which is the forward-and-back feel. Strong beats kick harder, weak ones gently.
+/// Fitted to the measurements: spring 8 rad/s, damping 0.15, head kick 0.7, tail kick 0.6, tail delay 0.3 s (length spread 0.0565 against
+/// 0.056 measured, head and tail speed spread 0.32 and 0.27 against 0.30 and 0.28).
+final class SweepMotion {
+    struct Frame { let beat: Double; let centre: Double; let half: Double }
 
-    func step(k: Double, t: Double) -> Double {
+    private static let omega = 8.0
+    private static let zeta = 0.15
+    private static let kickHead = 0.7
+    private static let kickTail = 0.6
+    private static let tailDelay = 0.30
+    private static let baseLength = 0.446
+    private static let revsPerSecond = 0.214
+
+    // the pulse (fast attack, soft release) used for brightness and thickness
+    private var env = 0.0
+    // beat detection
+    private var prevK = 0.0
+    private var lastBeat = -10.0
+    // the arc, in laps counter-clockwise
+    private var turn = 0.30                       // where the target arc sits
+    private var xh = 0.0, vh = 0.0                // head offset from its target and its speed
+    private var xt = 0.0, vt = 0.0                // tail offset and speed
+    private var queued: [(at: Double, s: Double)] = []
+    private var last = -1.0
+
+    func step(k: Double, t: Double) -> Frame {
+        if last < 0 { last = t }
         let dt = min(0.1, max(0.0005, t - last))
         last = t
         let target = max(0, min(1, k))
-        let tau = target > value ? 0.045 : 0.30        // attack about 45 ms, release about 300 ms
-        value += (target - value) * (1 - exp(-dt / tau))
-        return value
+
+        // The pulse: about 45 ms to rise, about 300 ms to fall, so close beats never stack into a flicker.
+        let tau = target > env ? 0.045 : 0.30
+        env += (target - env) * (1 - exp(-dt / tau))
+
+        // A beat is a sharp rise in the energy. The jump decides how hard the arc is kicked.
+        let onset = target - prevK
+        prevK = target
+        if onset > 0.10, target > 0.25, t - lastBeat > 0.22 {
+            lastBeat = t
+            let strength = max(0.3, min(1.1, onset))              // a hard beat kicks hard, a soft one gently
+            vh += Self.kickHead * strength                       // the head lunges forward now
+            queued.append((t + Self.tailDelay, strength))         // the tail follows a moment later
+        }
+        queued.removeAll { q in
+            if q.at <= t { vt += Self.kickTail * q.s; return true }
+            return false
+        }
+
+        // Two damped springs pull each end back to its place on the steadily turning arc; small steps keep them stable.
+        var left = dt
+        while left > 0 {
+            let h = min(left, 1.0 / 120.0)
+            left -= h
+            vh += (-Self.omega * Self.omega * xh - 2 * Self.zeta * Self.omega * vh) * h
+            vt += (-Self.omega * Self.omega * xt - 2 * Self.zeta * Self.omega * vt) * h
+            xh = max(-0.25, min(0.25, xh + vh * h))
+            xt = max(-0.25, min(0.25, xt + vt * h))
+        }
+        turn += Self.revsPerSecond * dt
+
+        let head = turn + Self.baseLength / 2 + xh
+        let tail = turn - Self.baseLength / 2 + xt
+        // SwiftUI's angular gradient runs clockwise, the arc travels counter-clockwise, so the lap coordinate flips sign.
+        let centre = -(head + tail) / 2
+        let half = max(0.12, min(0.33, (head - tail) / 2))
+        return Frame(beat: env, centre: centre - floor(centre), half: half)
     }
 }
