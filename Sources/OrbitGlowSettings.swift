@@ -42,7 +42,10 @@ struct OrbitGlowSettingsView: View {
             .pickerStyle(.segmented)
             Text(settings.mode.summary).font(.caption).foregroundColor(.secondary)
             if settings.mode != .off {
-                HStack { Text("Intensity"); Slider(value: $settings.intensity, in: 0.3...1.0) }
+                HStack { Text("Intensity"); Slider(value: $settings.intensity, in: 0.3...1.0)
+                    .onChange(of: settings.intensity) { _, _ in
+                        if SettingsStore.shared.hapticsOn { Haptics.slider() }
+                    } }
                 Toggle("Ambient colour wash behind the lyrics", isOn: $settings.ambientWash)
             }
         }

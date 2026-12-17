@@ -23,11 +23,12 @@ struct EdgeSlider: View {
         .clipShape(RoundedRectangle(cornerRadius: wide ? 15 : 3))
         .animation(.spring(response: 0.35, dampingFraction: 0.72), value: wide)
         .onHover { hover = $0 }
-        .gesture(DragGesture(minimumDistance: 0)
+                    .gesture(DragGesture(minimumDistance: 0)
             .onChanged { g in
                 dragging = true
                 let fraction: Double = Double(min(max(g.location.y / height, 0), 1))
                 onChange(1.0 - fraction)
+                if SettingsStore.shared.hapticsOn { Haptics.slider() }
             }
             .onEnded { _ in dragging = false })
     }
