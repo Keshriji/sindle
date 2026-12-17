@@ -68,7 +68,7 @@ struct CDDisc: View {
     var size: CGFloat = 26
     var playing = true
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in
+        TimelineView(.periodic(from: .now, by: 1.0 / 24.0)) { tl in
             let angle = playing ? (tl.date.timeIntervalSinceReferenceDate * 150).truncatingRemainder(dividingBy: 360) : 0
             ZStack {
                 ZStack {
@@ -144,7 +144,7 @@ struct MiniVinyl: View {
     let playing: Bool
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !playing)) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: !playing)) { tl in
             let t: Double = tl.date.timeIntervalSinceReferenceDate
             let angle: Double = (t.truncatingRemainder(dividingBy: 3.0) / 3.0) * 360
             ZStack {

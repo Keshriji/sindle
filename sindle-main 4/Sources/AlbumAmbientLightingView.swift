@@ -6,7 +6,7 @@ struct AlbumAmbientLightingView: View {
     let glow: AdaptiveLyricsGlowEngine
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { tl in
             Canvas { ctx, size in
                 let gf = glow.frame(at: tl.date)
                 guard gf.mode != .off, gf.ambient else { return }

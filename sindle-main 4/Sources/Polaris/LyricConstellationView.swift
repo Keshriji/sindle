@@ -15,7 +15,7 @@ struct LyricConstellationView: View {
     @State private var animator = LyricConstellationAnimator()
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { tl in
+        TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { tl in
             Canvas { ctx, size in
                 animator.typeScale = options.typeScale
                 let pal = colors.palette(at: tl.date)

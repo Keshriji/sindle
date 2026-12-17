@@ -47,7 +47,7 @@ struct GlowSweep: View {
     /// Fourteen stacked strokes (depth into the screen in points, opacity). Stacked with normal compositing they reproduce the
     /// measured profile, and there are enough of them that no step shows between layers.
     private static let layers: [(depth: CGFloat, share: Double)] = {
-        let d: [Double] = [6, 9, 12, 15, 18, 21, 24, 28, 32, 37, 42, 48, 55, 64]
+        let d: [Double] = [8, 14, 20, 28, 36, 46, 56, 64]
         var out = [(depth: CGFloat, share: Double)](repeating: (0, 0), count: d.count)
         var keep = 1.0                                   // transparency already built up by the layers further out
         for j in stride(from: d.count - 1, through: 0, by: -1) {
@@ -94,7 +94,7 @@ struct GlowSweep: View {
 
     /// Brightness (0...1) around the screen, 96 samples. Position 0 is 3 o'clock and the lap runs clockwise (SwiftUI's angular gradient).
     private func maskStops(centre: Double, half: Double, beat: Double) -> [Gradient.Stop] {
-        let n = 96
+        let n = 48
         var stops: [Gradient.Stop] = []
         stops.reserveCapacity(n + 1)
         for i in 0...n {

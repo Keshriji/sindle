@@ -239,9 +239,8 @@ struct GlowView: View {
     var body: some View {
         Group {
             if visible {
-                // 30 fps rather than the display's refresh rate: this is a full-screen blurred
-                // stroke, and re-rendering it 60-120 times a second was a large part of the load.
-                TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { tl in
+                // 24 fps: still smooth for a travelling glow, but lighter on the CPU and on battery.
+                TimelineView(.periodic(from: .now, by: 1.0 / 24.0)) { tl in
                     let t: Double = tl.date.timeIntervalSinceReferenceDate
                     let p: Double = (t * s.glowBPM / 60).truncatingRemainder(dividingBy: 1)
                     let live: Bool = s.glowMotion == 0 && tl.date.timeIntervalSince(audio.lastSample) < 1.5   // real audio if allowed

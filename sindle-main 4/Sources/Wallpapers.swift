@@ -60,8 +60,18 @@ enum Walls {
             ?? Bundle.main.url(forResource: w.file, withExtension: "png")
     }
 
-    private static var fullCache: [Int: NSImage] = [:]
-    private static var thumbCache: [Int: NSImage] = [:]
+    // NSCache evicts under memory pressure, so browsing all 25 wallpapers can no longer pin
+    // hundreds of megabytes of full-size pictures in RAM.
+    private static let fullCache: NSCache<NSNumber, NSImage> = {
+        let c = NSCache<NSNumber, NSImage>()
+        c.totalCostLimit = 80 * 1024 * 1024     // ~80 MB of decoded pixels
+        return c
+    }()
+    private static let thumbCache: NSCache<NSNumber, NSImage> = {
+        let c = NSCache<NSNumber, NSImage>()
+        c.totalCostLimit = 16 * 1024 * 1024     // thumbnails are small
+        return c
+    }()
 
     private static func downscale(_ img: NSImage, to size: CGSize) -> NSImage {
         let out = NSImage(size: size)
@@ -73,17 +83,21 @@ enum Walls {
     }
 
     static func image(_ w: Wall) -> NSImage? {
-        if let cached = fullCache[w.id] { return cached }
+        let key = NSNumber(value: w.id)
+        if let cached = fullCache.object(forKey: key) { return cached }
         guard let u = url(w), let img = NSImage(contentsOf: u) else { return nil }
-        fullCache[w.id] = img
+        let cost = Int(img.size.width * img.size.height * 4)
+        fullCache.setObject(img, forKey: key, cost: max(cost, 1))
         return img
     }
 
     static func thumb(_ w: Wall) -> NSImage {
-        if let t = thumbCache[w.id] { return t }
+        let key = NSNumber(value: w.id)
+        if let t = thumbCache.object(forKey: key) { return t }
         let t = image(w).map { downscale($0, to: CGSize(width: 208, height: 128)) }
             ?? NSImage(size: CGSize(width: 208, height: 128))
-        thumbCache[w.id] = t
+        let cost = Int(t.size.width * t.size.height * 4)
+        thumbCache.setObject(t, forKey: key, cost: max(cost, 1))
         return t
     }
 

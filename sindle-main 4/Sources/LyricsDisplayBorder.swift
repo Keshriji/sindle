@@ -39,7 +39,7 @@ struct LyricsDisplayBorder: View {
     var body: some View {
         GeometryReader { geo in
             let h = geo.size.height, w = geo.size.width
-            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { tl in
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { tl in
                 let phase = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 24) / 24 * 360
                 let shape = OrbitNotchedFrameShape(corner: h * 0.03, notchWidth: w * 0.18,
                                                    notchDepth: h * 0.038, notchRadius: h * 0.012)
