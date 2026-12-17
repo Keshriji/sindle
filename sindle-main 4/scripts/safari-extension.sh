@@ -43,7 +43,7 @@ done
 # but the extension id from --bundle-identifier (e.g. com.example.spindle.bridge.Extension). The
 # mismatch fails embedded-binary validation. Align the parent id to the extension's base id.
 PROJ="$(find "$OUT" -maxdepth 2 -name '*.xcodeproj' | head -1)"
-python3 - "$PROJ/project.xcproj" <<'PY'
+python3 - "$PROJ/project.pbxproj" <<'PY'
 import re, sys
 path = sys.argv[1]
 s = open(path).read()

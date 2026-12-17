@@ -69,6 +69,10 @@ final class BrowserBridge: ObservableObject {
     func stop() {
         listener?.cancel(); listener = nil
         watchdog?.invalidate(); watchdog = nil
+        queue.async { [weak self] in
+            self?.waiters.forEach { $0.conn.cancel() }
+            self?.waiters.removeAll()
+        }
     }
 
     private func refreshStatus() {
@@ -87,6 +91,8 @@ final class BrowserBridge: ObservableObject {
     private func prune() {
         let now = Date()
         entries = entries.filter { now.timeIntervalSince($0.value.at) < ($0.value.track.isPlaying ? 6 : 90) }
+        // Queued commands for a tab that stopped reporting must not stay for ever.
+        pending = pending.filter { entries[$0.key] != nil }
     }
 
     func current() -> Track? { current(browser: nil) }
@@ -210,7 +216,14 @@ final class BrowserBridge: ObservableObject {
                 headers[l[l.startIndex..<i].lowercased()] = l[l.index(after: i)...].trimmingCharacters(in: .whitespaces)
             }
         }
-        let want = Int(headers["content-length"] ?? "0") ?? 0
+        // A negative or huge length must never trap or make us buffer without limit.
+        guard let raw = headers["content-length"], let parsed = Int(raw), parsed >= 0, parsed <= 100_000 else {
+            if headers["content-length"] == nil {
+                return Request(method: String(first[0]), path: String(first[1]), headers: headers, body: Data())
+            }
+            return nil
+        }
+        let want = parsed
         let body = data[r.upperBound...]
         guard body.count >= want else { return nil }
         return Request(method: String(first[0]), path: String(first[1]), headers: headers, body: Data(body.prefix(want)))

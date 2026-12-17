@@ -256,12 +256,12 @@ final class Licensing: ObservableObject {
                 Keychain.remove(account: "licensed")                  // a hand-edited "licensed" flag with no key
             }
             if let trial = json["trial"] as? [String: Any] {
-                if let ends = trial["ends"] as? Double {
+                if let ends = trial["ends"] as? Double, ends.isFinite, ends > 0, ends < 4_102_444_800 {
                     trialEnds = Date(timeIntervalSince1970: ends)
                     Keychain.set(String(ends), account: "trialEnds")
                     Keychain.setShared("trialEnds", String(ends))
                 }
-                if let left = trial["seconds_left"] as? Double {
+                if let left = trial["seconds_left"] as? Double, left.isFinite {
                     if left <= 0, !isLicensed {
                         Keychain.set("1", account: "serverExpired")
                         // A reinstall that lost its local files must not look like a fresh trial.

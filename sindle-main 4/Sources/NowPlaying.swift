@@ -228,8 +228,8 @@ final class NowPlaying: ObservableObject {
             guard p.count >= 7 else { continue }
             func num(_ x: String) -> Double { let d = Double(x) ?? 0; return d.isFinite ? d : 0 }
             let url = p[6]
-            var art = URL(string: p[2])
-            if (art == nil || p[2].isEmpty), let id = Self.youTubeID(url) { art = URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") }
+            var art = Self.artworkURL(p[2])
+            if art == nil, let id = Self.youTubeID(url) { art = URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") }
             let host = URL(string: url)?.host ?? b.app
             return Track(title: p[0].isEmpty ? host : p[0], artist: p[1].isEmpty ? host : p[1], artworkURL: art,
                          position: max(num(p[3]), 0), duration: max(num(p[4]), 1), source: b.app, isPlaying: true)
@@ -238,8 +238,24 @@ final class NowPlaying: ObservableObject {
     }
 
     private static func youTubeID(_ url: String) -> String? {
-        guard let comps = URLComponents(string: url), comps.host?.contains("youtube.com") == true else { return nil }
-        return comps.queryItems?.first(where: { $0.name == "v" })?.value
+        guard let comps = URLComponents(string: url), comps.host?.hasSuffix("youtube.com") == true,
+              let id = comps.queryItems?.first(where: { $0.name == "v" })?.value,
+              id.count == 11, id.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }) else { return nil }
+        return id
+    }
+
+    /// Only web artwork links are accepted from a player or a web page. A `file:` link from a page
+    /// could make the app read a local file, so it is rejected here.
+    static func artworkURL(_ raw: String) -> URL? {
+        guard let u = URL(string: raw), let scheme = u.scheme?.lowercased(), scheme == "http" || scheme == "https", u.host != nil else { return nil }
+        return u
+    }
+
+    /// True only for cover files the app itself wrote into its own cache (Apple Music artwork).
+    static func isMusicCacheFile(_ url: URL) -> Bool {
+        guard url.isFileURL else { return false }
+        let base = cacheDir.standardizedFileURL.path + "/"
+        return url.standardizedFileURL.path.hasPrefix(base)
     }
 
     /// Play/pause, next and previous inside the playing tab.
@@ -266,7 +282,7 @@ final class NowPlaying: ObservableObject {
             let d = Double(x.replacingOccurrences(of: ",", with: ".")) ?? 0
             return d.isFinite ? d : 0                       // a live stream reports a duration of NaN or infinity
         }
-        return Track(title: p[0], artist: p[1], artworkURL: URL(string: p[2]),
+        return Track(title: p[0], artist: p[1], artworkURL: Self.artworkURL(p[2]),
                      position: max(num(p[3]), 0), duration: max(num(p[4]), 1),
                      source: source, isPlaying: p[5].contains("playing"))
     }

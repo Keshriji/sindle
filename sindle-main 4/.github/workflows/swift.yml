@@ -55,6 +55,7 @@ jobs:
           SPINDLE_SIGN_IDENTITY: ${{ steps.sign.outputs.identity }}
           SPINDLE_KEYCHAIN: ${{ steps.sign.outputs.keychain }}
           SPINDLE_TIMESTAMP: ${{ steps.sign.outputs.timestamp }}
+          SPINDLE_REQUIRE_SIGNING: "1"
           SPINDLE_NOTARY_APPLE_ID: ${{ secrets.APPLE_ID }}
           SPINDLE_NOTARY_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           SPINDLE_NOTARY_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
@@ -114,6 +115,10 @@ jobs:
           SIG="$(sed -n 's/^dr_sha256 //p' build/signature.txt | head -1)"
           DMG_SIG="$(sed -n 's/^dmg_sha256 //p' build/signature.txt | head -1)"
           KIND="$(sed -n 's/^kind: //p' build/signature.txt | head -1)"
+          if [ "$KIND" != "identity" ]; then
+            echo "::error::build is not signed with an Apple identity ($KIND); not publishing"
+            exit 1
+          fi
           gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --title "Latest build" --notes "Automatic build"
           gh release upload latest-build build/Spindle.dmg --clobber
           NOTES="$(printf 'Automatic build of %s (%s)\nsigning: %s\ncode requirement sha256: %s\ndmg sha256: %s' \

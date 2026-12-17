@@ -65,6 +65,9 @@ else
   if [ "${SPINDLE_TIMESTAMP:-0}" = "1" ]; then SIGN_ARGS+=(--timestamp); else SIGN_ARGS+=(--timestamp=none); fi
   if codesign "${SIGN_ARGS[@]}" "$APP"; then
     SIGN_KIND="identity"
+  elif [ "${SPINDLE_REQUIRE_SIGNING:-0}" = "1" ]; then
+    echo "::error::codesign with $SIGN_ID failed; refusing to build an unsigned release"
+    exit 1
   else
     echo "::warning::codesign with $SIGN_ID failed; falling back to ad-hoc signing"
     codesign --force --deep --sign - --entitlements Spindle.entitlements "$APP"
@@ -111,6 +114,10 @@ if [ "$SIGN_KIND" = "identity" ]; then
   codesign "${DMG_ARGS[@]}" build/Spindle.dmg
   codesign --verify --strict build/Spindle.dmg
 else
+  if [ "${SPINDLE_REQUIRE_SIGNING:-0}" = "1" ]; then
+    echo "::error::dmg could not be signed with an Apple identity; refusing to release it"
+    exit 1
+  fi
   echo "::warning::dmg is not signed ($SIGN_KIND); the in-app updater will refuse it"
 fi
 printf 'dmg_sha256 %s\n' "$(shasum -a 256 build/Spindle.dmg | cut -d' ' -f1)" | tee -a build/signature.txt

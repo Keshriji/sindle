@@ -24,7 +24,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
                   let assets = j["assets"] as? [[String: Any]],
                   let dmg = assets.first(where: { ($0["name"] as? String) == "Spindle.dmg" }),
                   let url = dmg["browser_download_url"] as? String,
-                  let remote = URL(string: url) else {
+                  let remote = Self.releaseDownloadURL(url) else {
                 DispatchQueue.main.async { self.status = "Couldn't check for updates" }
                 return
             }
@@ -36,8 +36,16 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
         }.resume()
     }
 
+    /// Only our own GitHub release download link is accepted from the release JSON.
+    private static func releaseDownloadURL(_ raw: String) -> URL? {
+        guard let u = URL(string: raw), u.scheme?.lowercased() == "https",
+              u.host?.lowercased() == "github.com",
+              u.path.hasPrefix("/Keshriji/sindle/releases/download/") else { return nil }
+        return u
+    }
+
     func download() {
-        guard let s = available, let url = URL(string: s), !downloading else { return }
+        guard let s = available, let url = Self.releaseDownloadURL(s), !downloading else { return }
         downloading = true
         status = "Downloading…"
         task = session.downloadTask(with: url)
@@ -58,6 +66,7 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
     /// Checks the DMG code signature and team with the system `codesign` tool.
     private static func verify(_ url: URL) -> Bool {
         let req = "anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\""
+        guard url.isFileURL, url.path.hasPrefix(FileManager.default.temporaryDirectory.path + "/") else { return false }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
         p.arguments = ["--verify", "--strict", "-R=\(req)", url.path]

@@ -99,6 +99,14 @@ enum WallPaths {
         return d
     }
     static var json: URL { root.appendingPathComponent("library.json") }
+
+    /// True only for a plain file name made by the app (UUID.ext). It rejects slashes, `..`
+    /// and other paths, so a hand-edited library.json cannot point outside the Wallpapers folder.
+    static func isSafeStoredName(_ name: String) -> Bool {
+        guard !name.isEmpty, name.count <= 128, name != ".", name != ".." else { return false }
+        let ok = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+        return name.unicodeScalars.allSatisfy { ok.contains($0) }
+    }
 }
 
 // MARK: - geometry shared by the preview and the real wallpaper
@@ -217,7 +225,9 @@ final class WallLibrary: ObservableObject {
     func fileURL(_ item: WallItem) -> URL? {
         switch item.source {
         case .painted: return nil
-        case .imported(let name): return WallPaths.files.appendingPathComponent(name)
+        case .imported(let name):
+            guard WallPaths.isSafeStoredName(name) else { return nil }
+            return WallPaths.files.appendingPathComponent(name)
         case .system(let path): return URL(fileURLWithPath: path)
         }
     }
@@ -254,7 +264,10 @@ final class WallLibrary: ObservableObject {
         guard let data = try? Data(contentsOf: WallPaths.json), let f = try? JSONDecoder().decode(WallStoreFile.self, from: data) else { return }
         // Drop entries whose copy has gone from disk.
         imported = f.imported.filter { i in
-            if case .imported(let n) = i.source { return FileManager.default.fileExists(atPath: WallPaths.files.appendingPathComponent(n).path) }
+            if case .imported(let n) = i.source {
+                guard WallPaths.isSafeStoredName(n) else { return false }
+                return FileManager.default.fileExists(atPath: WallPaths.files.appendingPathComponent(n).path)
+            }
             return false
         }
         flags = f.flags
@@ -583,9 +596,16 @@ enum WallRender {
 
         let rep = NSBitmapImageRep(cgImage: out)
         guard let png = rep.representation(using: .png, properties: [:]) else { return nil }
-        let url = WallPaths.applied.appendingPathComponent("\(tag)-\(Int(Date().timeIntervalSince1970)).png")
+        let url = WallPaths.applied.appendingPathComponent("\(WallRender.safeTag(tag))-\(Int(Date().timeIntervalSince1970)).png")
         do { try png.write(to: url) } catch { return nil }
         return url
+    }
+
+    /// Keeps the tag a plain file-name part, so an edited library.json cannot write outside Applied.
+    static func safeTag(_ tag: String) -> String {
+        let ok = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")
+        let out = String(tag.unicodeScalars.filter { ok.contains($0) }.prefix(80))
+        return out.isEmpty ? "wall" : out
     }
 
     /// Keeps only the newest rendered wallpapers so the folder does not grow forever.

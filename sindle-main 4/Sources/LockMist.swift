@@ -154,8 +154,14 @@ final class HiResCover: ObservableObject {
         let better: URL = Self.upgraded(url)
         var data: Data? = nil
         if url.isFileURL {
+            guard NowPlaying.isMusicCacheFile(url) else {
+                print("Mist: ignored a cover link outside the app cache")
+                return
+            }
             data = try? Data(contentsOf: url)                      // Apple Music covers are saved to a local file
         } else {
+            let scheme = url.scheme?.lowercased() ?? ""
+            guard scheme == "http" || scheme == "https" else { return }
             if let got = try? await URLSession.shared.data(from: better) { data = got.0 }
             if data == nil, better != url, let got = try? await URLSession.shared.data(from: url) { data = got.0 }
         }
