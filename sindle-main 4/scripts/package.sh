@@ -36,7 +36,8 @@ cp "$BIN" "$APP/Contents/MacOS/Spindle"
 chmod +x "$APP/Contents/MacOS/Spindle"
 cp Info.plist "$APP/Contents/Info.plist"
 cp Resources/Spindle.icns "$APP/Contents/Resources/Spindle.icns"
-# Bundled wallpapers (Settings > Wallpapers and the island's Wallpapers page)
+# Wallpapers: fetch from Cloudinary if not present locally, then bundle them.
+bash scripts/fetch-wallpapers.sh
 if [ -d Resources/Wallpapers ]; then
   mkdir -p "$APP/Contents/Resources/Wallpapers"
   cp Resources/Wallpapers/*.png "$APP/Contents/Resources/Wallpapers/"
