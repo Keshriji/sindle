@@ -477,7 +477,7 @@ enum WallThumbs {
         if let c = cache.object(forKey: item.id as NSString) { return c }
         var img: NSImage?
         if case .painted(let n) = item.source, let w = Walls.all.first(where: { $0.id == n }) {
-            img = Walls.thumb(w)
+            img = await Walls.thumbAsync(w)
         } else if let url {
             let isVideo = item.isVideo
             img = await Task.detached(priority: .utility) { WallThumbs.make(url: url, video: isVideo, maxPixel: 420) }.value
@@ -488,7 +488,9 @@ enum WallThumbs {
 
     @MainActor static func preview(_ item: WallItem, url: URL?) async -> NSImage? {
         if case .painted(let n) = item.source, let w = Walls.all.first(where: { $0.id == n }) {
-            return WallThumbs.bitmap(Walls.render(w, size: CGSize(width: 1280, height: 800)))
+            guard let u = await Walls.downloadFull(w) else { return nil }
+            let loaded = await Task.detached(priority: .userInitiated) { WallThumbs.make(url: u, video: false, maxPixel: 1600) }.value
+            return loaded.map { WallThumbs.bitmap($0) }
         }
         guard let url else { return nil }
         let isVideo = item.isVideo

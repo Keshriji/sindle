@@ -36,12 +36,8 @@ cp "$BIN" "$APP/Contents/MacOS/Spindle"
 chmod +x "$APP/Contents/MacOS/Spindle"
 cp Info.plist "$APP/Contents/Info.plist"
 cp Resources/Spindle.icns "$APP/Contents/Resources/Spindle.icns"
-# Wallpapers: fetch from Cloudinary if not present locally, then bundle them.
-bash scripts/fetch-wallpapers.sh
-if [ -d Resources/Wallpapers ]; then
-  mkdir -p "$APP/Contents/Resources/Wallpapers"
-  cp Resources/Wallpapers/*.png "$APP/Contents/Resources/Wallpapers/"
-fi
+# Wallpapers are not bundled: the app downloads them from Cloudinary. Only the URL manifest travels inside.
+cp Resources/wallpaper-urls.json "$APP/Contents/Resources/wallpaper-urls.json"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 # The browser extension travels inside the app so Settings can open it in Finder.
 cp -R Extension "$APP/Contents/Resources/Extension"

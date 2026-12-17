@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import ImageIO
 
 struct Wall: Identifiable { let id: Int; let name: String; let file: String; var variant = 0 }
 
@@ -21,7 +22,8 @@ struct SeededRNG: RandomNumberGenerator {
     }
 }
 
-/// Wallpapers are the bundled pictures in Resources/Wallpapers.
+/// Wallpapers are not shipped inside the app. They are downloaded from Cloudinary on demand and
+/// cached in Application Support, so the app stays small and the download is paid only once.
 enum Walls {
     private static let files: [(file: String, name: String)] = [
         ("cartier_popsicle", "Cartier Popsicle"),
@@ -55,10 +57,86 @@ enum Walls {
         Wall(id: $0.offset + 1, name: $0.element.name, file: $0.element.file)
     }
 
-    static func url(_ w: Wall) -> URL? {
-        Bundle.main.url(forResource: w.file, withExtension: "png", subdirectory: "Wallpapers")
+    // MARK: Cloudinary manifest and local cache
+
+    private static let manifest: [String: URL] = {
+        let data: Data? = {
+            if let u = Bundle.main.url(forResource: "wallpaper-urls", withExtension: "json"),
+               let d = try? Data(contentsOf: u) { return d }
+            // Development fallback when the app is run straight from the source tree.
+            let dev = URL(fileURLWithPath: "Resources/wallpaper-urls.json")
+            return try? Data(contentsOf: dev)
+        }()
+        guard let data, let raw = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+        return raw.compactMapValues(URL.init(string:))
+    }()
+
+    private static let cacheDir: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let d = base.appendingPathComponent("Spindle/Wallpapers/Cloud", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+
+    private static let thumbDir: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let d = base.appendingPathComponent("Spindle/Wallpapers/CloudThumbs", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }()
+
+    /// Local full-size copy: the Cloudinary cache first, then an old bundled copy if one exists.
+    static func localURL(_ w: Wall) -> URL? {
+        let cached = cacheDir.appendingPathComponent(w.file + ".png")
+        if FileManager.default.fileExists(atPath: cached.path) { return cached }
+        return Bundle.main.url(forResource: w.file, withExtension: "png", subdirectory: "Wallpapers")
             ?? Bundle.main.url(forResource: w.file, withExtension: "png")
     }
+
+    static func url(_ w: Wall) -> URL? { localURL(w) }
+
+    private static func remoteURL(_ w: Wall, transform: String? = nil) -> URL? {
+        guard let base = manifest[w.file + ".png"] else { return nil }
+        guard let transform else { return base }
+        let changed = base.absoluteString.replacingOccurrences(of: "/upload/f_png/", with: "/upload/f_png,\(transform)/")
+        return URL(string: changed)
+    }
+
+    private static func fetch(_ remote: URL, to dest: URL) async -> URL? {
+        if FileManager.default.fileExists(atPath: dest.path) { return dest }
+        do {
+            let (tmp, response) = try await URLSession.shared.download(from: remote)
+            guard (response as? HTTPURLResponse)?.statusCode ?? 200 == 200 else { return nil }
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.moveItem(at: tmp, to: dest)
+            return dest
+        } catch { return nil }
+    }
+
+    /// Downloads the full-size wallpaper from Cloudinary if it is not cached yet.
+    static func downloadFull(_ w: Wall) async -> URL? {
+        if let local = localURL(w) { return local }
+        guard let remote = remoteURL(w) else { return nil }
+        return await fetch(remote, to: cacheDir.appendingPathComponent(w.file + ".png"))
+    }
+
+    /// Downloads a small Cloudinary thumbnail, so the library grid does not pull full-size files.
+    static func downloadThumb(_ w: Wall) async -> URL? {
+        if let local = localURL(w) { return local }
+        guard let remote = remoteURL(w, transform: "w_420,h_258,c_fill") else { return nil }
+        return await fetch(remote, to: thumbDir.appendingPathComponent(w.file + ".png"))
+    }
+
+    private static func downloadSync(_ w: Wall) -> URL? {
+        if let local = localURL(w) { return local }
+        guard let remote = remoteURL(w) else { return nil }
+        let dest = cacheDir.appendingPathComponent(w.file + ".png")
+        guard let data = try? Data(contentsOf: remote) else { return nil }
+        do { try data.write(to: dest, options: .atomic) } catch { return nil }
+        return dest
+    }
+
+    // MARK: image caches
 
     // NSCache evicts under memory pressure, so browsing all 25 wallpapers can no longer pin
     // hundreds of megabytes of full-size pictures in RAM.
@@ -73,35 +151,36 @@ enum Walls {
         return c
     }()
 
-    private static func downscale(_ img: NSImage, to size: CGSize) -> NSImage {
-        let out = NSImage(size: size)
-        out.lockFocus()
-        NSGraphicsContext.current?.imageInterpolation = .high
-        img.draw(in: NSRect(origin: .zero, size: size), from: .zero, operation: .copy, fraction: 1)
-        out.unlockFocus()
-        return out
-    }
-
     static func image(_ w: Wall) -> NSImage? {
         let key = NSNumber(value: w.id)
         if let cached = fullCache.object(forKey: key) { return cached }
-        guard let u = url(w), let img = NSImage(contentsOf: u) else { return nil }
+        guard let u = localURL(w) ?? downloadSync(w), let img = NSImage(contentsOf: u) else { return nil }
         let cost = Int(img.size.width * img.size.height * 4)
         fullCache.setObject(img, forKey: key, cost: max(cost, 1))
         return img
     }
 
-    static func thumb(_ w: Wall) -> NSImage {
+    /// Async thumbnail for SwiftUI views. Downloads only the small Cloudinary copy.
+    static func thumbAsync(_ w: Wall) async -> NSImage? {
         let key = NSNumber(value: w.id)
         if let t = thumbCache.object(forKey: key) { return t }
-        let t = image(w).map { downscale($0, to: CGSize(width: 208, height: 128)) }
-            ?? NSImage(size: CGSize(width: 208, height: 128))
-        let cost = Int(t.size.width * t.size.height * 4)
-        thumbCache.setObject(t, forKey: key, cost: max(cost, 1))
-        return t
+        guard let u = await downloadThumb(w) else { return nil }
+        let img = await Task.detached(priority: .utility) { () -> NSImage? in
+            guard let src = CGImageSourceCreateWithURL(u as CFURL, nil) else { return nil }
+            let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                         kCGImageSourceCreateThumbnailWithTransform: true,
+                                         kCGImageSourceThumbnailMaxPixelSize: 420]
+            guard let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) else { return nil }
+            return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        }.value
+        if let img {
+            let cost = Int(img.size.width * img.size.height * 4)
+            thumbCache.setObject(img, forKey: key, cost: max(cost, 1))
+        }
+        return img
     }
 
-    /// Draws the bundled picture at any size (used by the wallpaper library preview and the desktop render).
+    /// Draws the picture at any size (used by the desktop render).
     static func render(_ w: Wall, size: CGSize) -> NSImage {
         let out = NSImage(size: size)
         guard let src = image(w) else { return out }
@@ -118,10 +197,12 @@ enum Walls {
     }
 
     static func apply(_ w: Wall) {
-        guard let src = url(w) else { return }
-        DispatchQueue.main.async {
-            for screen in NSScreen.screens {
-                try? NSWorkspace.shared.setDesktopImageURL(src, for: screen, options: [:])
+        Task {
+            guard let src = await downloadFull(w) else { return }
+            await MainActor.run {
+                for screen in NSScreen.screens {
+                    try? NSWorkspace.shared.setDesktopImageURL(src, for: screen, options: [:])
+                }
             }
         }
     }
@@ -138,8 +219,7 @@ struct WallpapersPage: View {
                         Walls.apply(w)
                     } label: {
                         VStack(spacing: 4) {
-                            Image(nsImage: Walls.thumb(w)).resizable().scaledToFill()
-                                .frame(width: 96, height: 60).clipShape(RoundedRectangle(cornerRadius: 10))
+                            CloudWallThumb(w: w)
                                 .overlay(RoundedRectangle(cornerRadius: 10)
                                     .stroke(.white, lineWidth: picked == w.id ? 2 : 0))
                                 .scaleEffect(picked == w.id ? 1.06 : 1)
@@ -152,3 +232,17 @@ struct WallpapersPage: View {
     }
 }
 
+/// Loads its Cloudinary thumbnail in the background; shows a soft placeholder while it downloads.
+private struct CloudWallThumb: View {
+    let w: Wall
+    @State private var img: NSImage?
+    var body: some View {
+        ZStack {
+            Color.white.opacity(0.08)
+            if let img { Image(nsImage: img).resizable().scaledToFill() }
+        }
+        .frame(width: 96, height: 60)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .task(id: w.id) { img = await Walls.thumbAsync(w) }
+    }
+}
