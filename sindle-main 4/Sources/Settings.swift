@@ -118,7 +118,7 @@ final class SettingsStore: ObservableObject {
     @Published var glowR: Double        { didSet { put("glowR", glowR) } }
     @Published var glowG: Double        { didSet { put("glowG", glowG) } }
     @Published var glowB: Double        { didSet { put("glowB", glowB) } }
-    @Published var glowStyle: Int       { didSet { put("glowStyle", glowStyle) } }           // 0 rim, 1 edges, 2 corners, 3 sides
+    @Published var glowStyle: Int       { didSet { put("glowStyle", glowStyle) } }           // 0 rim, 1 edges, 2 corners, 3 sides, 4 sweep
     @Published var glowMotion: Int      { didSet { put("glowMotion", glowMotion) } }         // 0 to the beat, 1 steady
     @Published var glowOnLock: Bool     { didSet { put("glowOnLock", glowOnLock) } }
     @Published var glowIntensity: Double { didSet { put("glowIntensity", glowIntensity) } }

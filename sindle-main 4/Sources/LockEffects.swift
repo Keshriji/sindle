@@ -665,8 +665,14 @@ struct LockBeatGlow: View {
             // No standing floor any more. The old 0.3 / 0.12 minimum kept a thin line drawn round the whole screen and the notch
             // between beats and while paused (the "bar" along the edge and the notch sides on the lock screen).
             let power: Double = playing ? kick * s.glowIntensity : 0
-            GlowRim(colour: colour(t), power: power, t: t, thick: CGFloat(0.6 + s.glowThickness / 10.0),
-                    spread: CGFloat(0.5 + s.glowBlur / 24), onLight: onLight)
+            if s.glowStyle == 4 {
+                // Sweep: the reference's travelling arc. Off when nothing plays.
+                GlowSweep(colour: colour(t), k: playing ? kick : 0, t: t, thick: CGFloat(0.6 + s.glowThickness / 10.0),
+                          spread: CGFloat(0.5 + s.glowBlur / 24), intensity: playing ? s.glowIntensity : 0, onLight: onLight)
+            } else {
+                GlowRim(colour: colour(t), power: power, t: t, thick: CGFloat(0.6 + s.glowThickness / 10.0),
+                        spread: CGFloat(0.5 + s.glowBlur / 24), onLight: onLight)
+            }
         }
         .allowsHitTesting(false)
     }

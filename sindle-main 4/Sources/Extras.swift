@@ -268,6 +268,8 @@ struct GlowView: View {
         case 1:  GlowEdges(color: colour(t), depth: depth, opacity: soft, edges: 0)
         case 2:  GlowCorners(color: colour(t), depth: depth, opacity: soft)
         case 3:  GlowEdges(color: colour(t), depth: depth, opacity: soft, edges: 3)
+        case 4:  GlowSweep(colour: colour(t), k: k, t: t, thick: CGFloat(0.6 + s.glowThickness / 10.0),
+                           spread: CGFloat(0.5 + s.glowBlur / 24), intensity: s.glowIntensity)
         default: GlowRim(colour: colour(t), power: (0.3 + 0.7 * k) * s.glowIntensity, t: t, thick: CGFloat(0.6 + s.glowThickness / 10.0),
                           spread: CGFloat(0.5 + s.glowBlur / 24))
         }

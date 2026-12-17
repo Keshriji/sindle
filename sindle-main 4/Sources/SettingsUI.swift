@@ -914,7 +914,8 @@ struct SettingsView: View {
             Tile(title: "Rim", caption: "A line of light round the whole screen", preview: AnyView(GlowStylePreview(style: 0))),
             Tile(title: "Edges", caption: "Light along every edge", preview: AnyView(GlowStylePreview(style: 1))),
             Tile(title: "Corners", caption: "Out of the four corners", preview: AnyView(GlowStylePreview(style: 2))),
-            Tile(title: "Sides", caption: "Left and right only", preview: AnyView(GlowStylePreview(style: 3)))
+            Tile(title: "Sides", caption: "Left and right only", preview: AnyView(GlowStylePreview(style: 3))),
+            Tile(title: "Sweep", caption: "A bright arc that travels round the screen edge", preview: AnyView(GlowStylePreview(style: 4)))
         ]
     }
 
@@ -1365,6 +1366,15 @@ struct GlowStylePreview: View {
                                        center: UnitPoint(x: i % 2 == 0 ? 0 : 1, y: i < 2 ? 0 : 1), startRadius: 0, endRadius: 34)
                     }
                 }
+            case 4:
+                // The travelling arc: about half the rim lit, bright at one end, fading out at the other.
+                ZStack {
+                    let ink = AngularGradient(colors: [Color(red: 0.2, green: 0.55, blue: 1), Color(red: 0.3, green: 0.35, blue: 1), Color(red: 0.2, green: 0.55, blue: 1)],
+                                              center: .center)
+                    RoundedRectangle(cornerRadius: 6).trim(from: 0.1, to: 0.62).stroke(ink, style: StrokeStyle(lineWidth: 6, lineCap: .round)).blur(radius: 3).opacity(0.7)
+                    RoundedRectangle(cornerRadius: 6).trim(from: 0.1, to: 0.62).stroke(ink, style: StrokeStyle(lineWidth: 1.8, lineCap: .round))
+                }
+                .padding(4)
             default:
                 HStack {
                     LinearGradient(colors: [Color(red: 1, green: 0.3, blue: 0.4).opacity(0.8), .clear], startPoint: .leading, endPoint: .trailing).frame(width: 30)
