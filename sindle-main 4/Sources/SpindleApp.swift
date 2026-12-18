@@ -6,7 +6,7 @@ import Combine
 struct SpindleApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     var body: some Scene {
-        Settings { EmptyView() }
+        WindowGroup { EmptyView() }
     }
 }
 
@@ -75,7 +75,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             BrowserBridge.shared.start()
             self.player.start(); self.weather.start(); self.system.start(); self.status.start(); self.tools.start()
             self.lockLyrics?.start()
+            self.closeStrayWindows()
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.closeStrayWindows() }
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
             self?.panel?.reposition(); self?.edges.forEach { $0.reposition() }
@@ -214,5 +216,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { return false }
     func openSettings() { SettingsWindow.show(player: player, preview: { [weak self] in self?.previewLock() }) }
+
+    /// Closes any window SwiftUI created on its own (the empty WindowGroup window) so nothing blank shows on launch.
+    private func closeStrayWindows() {
+        let known: [NSWindow?] = [panel, widget, glow, lyricsWidget] + edges + [SettingsWindow.win, lockLyrics?.panelWindow]
+        let knownSet = Set(known.compactMap { $0 })
+        for w in NSApp.windows where !knownSet.contains(w) {
+            w.close()
+        }
+    }
     func previewLock() { lockLyrics?.show(preview: true) }
 }

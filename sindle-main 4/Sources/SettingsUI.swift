@@ -19,7 +19,7 @@ struct VisualEffectView: NSViewRepresentable {
 }
 
 enum SettingsWindow {
-    private static var win: NSWindow?
+    static var win: NSWindow?
 
     static func show(player: NowPlaying, preview: @escaping () -> Void) {
         if win == nil {

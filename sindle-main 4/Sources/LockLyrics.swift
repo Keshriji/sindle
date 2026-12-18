@@ -236,6 +236,7 @@ struct DesktopLyricsView: View {
 /// same layout the view uses. In the 10-second preview the panel is interactive instead, so the
 /// record, cover and controls can be tried directly.
 final class LockLyrics {
+    var panelWindow: NSWindow? { panel }
     private let player: NowPlaying, lyrics: LyricsStore
     private var panel: LockLyricsPanel?
     private var clickMonitor: Any?
