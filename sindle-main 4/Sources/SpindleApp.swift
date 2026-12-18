@@ -7,6 +7,12 @@ struct SpindleApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
     var body: some Scene {
         WindowGroup { EmptyView() }
+            .commands {
+                CommandGroup(replacing: .appSettings) {
+                    Button("Settings…") { delegate.openSettings() }
+                        .keyboardShortcut(",", modifiers: .command)
+                }
+            }
     }
 }
 
@@ -215,7 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem?.isVisible = s.showMenuIcon
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { return false }
-    func openSettings() { SettingsWindow.show(player: player, preview: { [weak self] in self?.previewLock() }) }
+    @objc func openSettings() { SettingsWindow.show(player: player, preview: { [weak self] in self?.previewLock() }) }
 
     /// Closes any window SwiftUI created on its own (the empty WindowGroup window) so nothing blank shows on launch.
     private func closeStrayWindows() {
