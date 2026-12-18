@@ -86,14 +86,15 @@ final class NowPlaying: ObservableObject {
         guard !polling else { scheduleNext(); return }
         polling = true
         let priorSource = lastSource
-        scriptQueue.async { [weak self] in
+        let browsersOn = SettingsStore.shared.browsersOn
+        scriptQueue.async { [weak self, browsersOn] in
             guard let self else { return }
             let began = Date()
             // Prefer whatever is actually playing. A paused Spotify must not hide a song playing in Safari.
             var cands: [Track] = []
             if self.running("com.spotify.client"), let t = self.spotify() { cands.append(t) }
             if !cands.contains(where: { $0.isPlaying }), self.running("com.apple.Music"), let t = self.music() { cands.append(t) }
-            if !cands.contains(where: { $0.isPlaying }), SettingsStore.shared.browsersOn {
+            if !cands.contains(where: { $0.isPlaying }), browsersOn {
                 // Stay with the browser that was playing, so a paused Chrome track is not hidden by another browser's paused tab.
                 let browserTrack: Track?
                 if Self.browsers.contains(where: { $0.app == priorSource }) {
@@ -357,14 +358,14 @@ final class NowPlaying: ObservableObject {
         track = t
         let app = t.source
         if BrowserBridge.shared.isLive(app) {
-            BrowserBridge.shared.send(String(format: "seek:%.1f", target))
+            BrowserBridge.shared.send("seek:" + String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), target))
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { self.poll() }
             return
         }
         guard app == "Spotify" || app == "Music" else { return }
         commandQueue.async {
             var err: NSDictionary?
-            _ = NSAppleScript(source: String(format: "tell application \"%@\" to set player position to %.1f", app, target))?.executeAndReturnError(&err)
+            _ = NSAppleScript(source: String(format: "tell application \"%@\" to set player position to %.1f", locale: Locale(identifier: "en_US_POSIX"), app, target))?.executeAndReturnError(&err)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.poll() }
         }
     }

@@ -215,14 +215,19 @@ final class Licensing: ObservableObject {
     /// Gives this Mac's slot back, so the same code can be used on another Mac.
     func deactivate() async {
         let key = self.key
+        var ok = key.isEmpty
         if !key.isEmpty {
             busy = true
-            _ = try? await post("/api/licence/deactivate", [
-                "key": key, "device_id": deviceID, "platform": "mac",
-            ])
+            do {
+                let (status, _) = try await post("/api/licence/deactivate", [
+                    "key": key, "device_id": deviceID, "platform": "mac",
+                ])
+                ok = (status == 200)
+            } catch { ok = false }
             busy = false
         }
-        clearLicence()
+        if ok { clearLicence() }
+        else { notice = "Couldn't reach the licence server. The licence is still active." }
     }
 
     /// Asks the panel about the saved key and the free days. Called at launch and when the app
@@ -251,7 +256,7 @@ final class Licensing: ObservableObject {
                 if key.isEmpty, let k = json["key"] as? String, Self.looksLikeKey(k) {
                     Keychain.set(Self.format(k), account: "key")      // the panel knows this Mac: restore the key
                 }
-                if !key.isEmpty { state = .licensed }
+                // Do not mark licensed here: sync() validates the stored key afterwards.
             } else if json["licensed"] as? Bool == false, key.isEmpty {
                 Keychain.remove(account: "licensed")                  // a hand-edited "licensed" flag with no key
             }
@@ -279,6 +284,7 @@ final class Licensing: ObservableObject {
             }
             if json["blocked"] as? Bool == true {
                 notice = "This Mac is blocked. Write to support."
+                clearLicence(keepNotice: true)
             }
             // Validation of a stored key happens in sync(), after ping(). Calling validate()
             // here re-entered ping() and overflowed the stack.
@@ -306,6 +312,10 @@ final class Licensing: ObservableObject {
                 let again = await activateStoredKey()
                 if again { return }
             }
+            if status == 200, json["valid"] as? Bool != true {
+                notice = (json["error"] as? String) ?? notice
+                clearLicence(keepNotice: true)
+            }
             if status == 403 || status == 404 || status == 429 {
                 // The panel answered: it is sure the key cannot be used.
                 notice = json["error"] as? String
@@ -314,7 +324,7 @@ final class Licensing: ObservableObject {
         } catch {
             // Offline: allow a grace period, then stop trusting the saved flag until the server answers.
             if let last = lastCheck,
-               Date().timeIntervalSince(last) > Double(offlineGraceDays) * 86_400 {
+               Self.trustedNow().timeIntervalSince(last) > Double(offlineGraceDays) * 86_400 {
                 notice = "Cannot reach the licence server. Connect to the internet to keep Spindle licensed."
                 clearLicence(keepNotice: true)
             }
@@ -385,7 +395,7 @@ final class Licensing: ObservableObject {
         // A hand-edited "licensed" flag with a made-up key does not count, and an old offline
         // licence stops working after the grace period.
         if Keychain.text(account: "licensed") == "1", Self.looksLikeKey(key) {
-            if let last = lastCheck, Date().timeIntervalSince(last) <= Double(offlineGraceDays) * 86_400 {
+            if let last = lastCheck, Self.trustedNow().timeIntervalSince(last) <= Double(offlineGraceDays) * 86_400 {
                 state = .licensed
                 return
             }
@@ -635,7 +645,7 @@ private enum Keychain {
     }
 
     private static func saveDict(_ dict: [String: String]) {
-        if let data = try? PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0) {
+        if let data = try? PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0) {
             try? data.write(to: storeURL, options: .atomic)
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: storeURL.path)
         }
@@ -672,7 +682,7 @@ private enum Keychain {
         var d = loadShared()
         if let old = d[account], let a = Double(old), let b = Double(text), account == "firstRun", a <= b { return }   // keep the earliest
         d[account] = text
-        if let data = try? PropertyListSerialization.data(fromPropertyList: d, format: .xml, options: 0) {
+        if let data = try? PropertyListSerialization.data(fromPropertyList: d, format: .binary, options: 0) {
             try? data.write(to: sharedURL, options: .atomic)
             // Owner can write; other local users can only read this shared file.
             try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: sharedURL.path)

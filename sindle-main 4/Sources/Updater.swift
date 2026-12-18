@@ -66,15 +66,28 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
     /// Checks the DMG code signature and team with the system `codesign` tool.
     private static func verify(_ url: URL) -> Bool {
         let req = "anchor apple generic and certificate leaf[subject.OU] = \"\(teamID)\""
-        guard url.isFileURL, url.path.hasPrefix(FileManager.default.temporaryDirectory.path + "/") else { return false }
+        let tmp = FileManager.default.temporaryDirectory.standardizedFileURL.path + "/"
+        guard url.isFileURL, url.standardizedFileURL.path.hasPrefix(tmp) else { return false }
+        // size cap
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+           let size = attrs[.size] as? Int, size > 200_000_000 { return false }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
-        p.arguments = ["--verify", "--strict", "-R=\(req)", url.path]
+        p.arguments = ["--verify", "--strict", "--deep", "-R=\(req)", url.path]
         p.standardOutput = Pipe()
         p.standardError = Pipe()
         do { try p.run() } catch { return false }
         p.waitUntilExit()
-        return p.terminationStatus == 0
+        guard p.terminationStatus == 0 else { return false }
+        // notarization check
+        let sp = Process()
+        sp.executableURL = URL(fileURLWithPath: "/usr/sbin/spctl")
+        sp.arguments = ["-a", "-t", "open", "--context", "context:primary-signature", url.path]
+        sp.standardOutput = Pipe()
+        sp.standardError = Pipe()
+        do { try sp.run() } catch { return false }
+        sp.waitUntilExit()
+        return sp.terminationStatus == 0
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
@@ -83,15 +96,17 @@ final class Updater: NSObject, ObservableObject, URLSessionDownloadDelegate {
             .appendingPathComponent("Spindle-\(Int(Date().timeIntervalSince1970)).dmg")
         try? FileManager.default.removeItem(at: dest)
         try? FileManager.default.moveItem(at: location, to: dest)
-        let trusted = Self.verify(dest)
-        DispatchQueue.main.async {
-            self.downloading = false
-            if trusted {
-                self.status = "Downloaded"
-                NSWorkspace.shared.open(dest)
-            } else {
-                try? FileManager.default.removeItem(at: dest)
-                self.status = "Download failed: the update is not signed by Spindle"
+        DispatchQueue.global(qos: .utility).async {
+            let trusted = Self.verify(dest)
+            DispatchQueue.main.async {
+                self.downloading = false
+                if trusted {
+                    self.status = "Downloaded"
+                    NSWorkspace.shared.open(dest)
+                } else {
+                    try? FileManager.default.removeItem(at: dest)
+                    self.status = "Download failed: the update is not signed by Spindle"
+                }
             }
         }
     }

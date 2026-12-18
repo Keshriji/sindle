@@ -208,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let usable = MainActor.assumeIsolated { Licensing.shared.state != .expired }
         set(panel, s.islandOn); edges.forEach { set($0, s.edgeSlidersOn && usable) }
         set(widget, s.widgetOn && usable); set(glow, s.glowOn && usable); set(lyricsWidget, s.desktopLyricsOn && usable)
-        keeper.setActive(s.screenKeeper && player.track != nil)
+        keeper.setActive(s.screenKeeper && usable && player.track != nil && (player.track?.isPlaying == true))
         audio.setWanted((s.glowOn || s.eqOn) && usable)      // no system-audio capture when nothing shows it
         statusItem?.isVisible = s.showMenuIcon
     }

@@ -14,6 +14,7 @@ final class LyricsStore: ObservableObject {
     @Published var lines: [LyricLine] = []
     private var loadedKey = ""
     private var memory: [String: [LyricLine]] = [:]
+    private var recent: [String] = []
     private var diskLoaded = false
     private let queue = DispatchQueue(label: "spindle.lyrics")
 
@@ -35,6 +36,7 @@ final class LyricsStore: ObservableObject {
             guard let self else { return }
             self.readDisk()
             if let hit = self.memory[key] {
+                if !self.recent.contains(key) { self.recent.append(key) }
                 DispatchQueue.main.async { if self.loadedKey == key { self.lines = hit } }
                 return
             }
@@ -45,7 +47,7 @@ final class LyricsStore: ObservableObject {
     /// Strips the decoration that streaming sites add, and splits "Artist - Song" titles when the artist field is just a channel.
     static func clean(title: String, artist: String) -> (String, String) {
         var t = title
-        for pattern in ["\\(.*?\\)", "\\[.*?\\]", "(?i)\\b(official|lyric|lyrics|video|audio|hd|4k|remastered)\\b.*$", "(?i)\\s+(ft\\.?|feat\\.?)\\s.*$"] {
+        for pattern in ["\\(.*?\\)", "\\[.*?\\]", "(?i)\\b(official|lyric|lyrics|video|audio|hd|4k|remastered)\\b", "(?i)\\s+(ft\\.?|feat\\.?)\\s.*$"] {
             t = t.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
         }
         var a = artist.replacingOccurrences(of: "(?i)\\s*-\\s*topic$|vevo$", with: "", options: .regularExpression)
@@ -66,9 +68,12 @@ final class LyricsStore: ObservableObject {
             lock.lock(); defer { lock.unlock() }
             guard !done, !parsed.isEmpty else { return }
             done = true
-            self.memory[key] = parsed
-            self.writeDisk()
-            DispatchQueue.main.async { if self.loadedKey == key { self.lines = parsed } }
+            self.queue.async {
+                self.memory[key] = parsed
+                if !self.recent.contains(key) { self.recent.append(key) }
+                self.writeDisk()
+                DispatchQueue.main.async { if self.loadedKey == key { self.lines = parsed } }
+            }
         }
         func request(_ path: String, _ items: [URLQueryItem], _ handle: @escaping (Data) -> [LyricLine]) {
             var c = URLComponents(string: "https://lrclib.net/api/" + path)!
@@ -79,7 +84,8 @@ final class LyricsStore: ObservableObject {
             group.enter()
             URLSession.shared.dataTask(with: req) { data, _, _ in
                 defer { group.leave() }
-                if let data { finish(handle(data)) }
+                guard let data, data.count <= 1_000_000 else { return }
+                                 finish(handle(data))
             }.resume()
         }
         let exact: [URLQueryItem] = [.init(name: "track_name", value: title), .init(name: "artist_name", value: artist)]
@@ -115,12 +121,13 @@ final class LyricsStore: ObservableObject {
               let items = try? JSONDecoder().decode([Stored].self, from: data) else { return }
         for i in items where i.t.count == i.s.count {
             memory[i.k] = zip(i.t, i.s).map { LyricLine(t: $0, s: $1) }
+            if !recent.contains(i.k) { recent.append(i.k) }
         }
     }
 
     private func writeDisk() {
         queue.async {
-            let keys = Array(self.memory.keys.suffix(300))
+            let keys = Array(self.recent.suffix(300)).filter { self.memory[$0] != nil }
             let items = keys.compactMap { k in self.memory[k].map { Stored(k: k, t: $0.map { $0.t }, s: $0.map { $0.s }) } }
             if let data = try? JSONEncoder().encode(items) { try? data.write(to: Self.cacheURL, options: .atomic) }
         }
@@ -129,12 +136,28 @@ final class LyricsStore: ObservableObject {
     static func parse(_ text: String) -> [LyricLine] {
         var out: [LyricLine] = []
         for raw in text.split(separator: "\n") {
-            guard raw.hasPrefix("["), let close = raw.firstIndex(of: "]") else { continue }
-            let stamp = raw[raw.index(after: raw.startIndex)..<close].split(separator: ":")
-            guard stamp.count == 2, let m = Double(stamp[0]), let s = Double(stamp[1]) else { continue }
-            let words = raw[raw.index(after: close)...].trimmingCharacters(in: .whitespaces)
-            out.append(LyricLine(t: m * 60 + s, s: words))
+            let line = String(raw)
+            var stamps: [String] = []
+            var rest = line
+            // collect every [mm:ss.xx] or [hh:mm:ss.xx] stamp at the start
+            while let open = rest.firstIndex(of: "["), let close = rest.firstIndex(of: "]"), open < close {
+                stamps.append(String(rest[rest.index(after: open)..<close]))
+                rest = String(rest[rest.index(after: close)...])
+                if !rest.hasPrefix("[") { break }
+            }
+            let words = rest.trimmingCharacters(in: .whitespaces)
+            for stamp in stamps {
+                let parts = stamp.split(separator: ":")
+                var seconds = 0.0
+                if parts.count == 3, let h = Double(parts[0]), let m = Double(parts[1]), let s = Double(parts[2]) {
+                    seconds = h * 3600 + m * 60 + s
+                } else if parts.count == 2, let m = Double(parts[0]), let s = Double(parts[1]) {
+                    seconds = m * 60 + s
+                } else { continue }
+                out.append(LyricLine(t: seconds, s: words))
+            }
         }
+        out.sort { $0.t < $1.t }
         return out
     }
 

@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Combine
+import Security
 
 /// Listens on 127.0.0.1 for the Spindle browser extension (Safari, Chrome, Brave, Edge, Firefox).
 ///
@@ -8,9 +9,10 @@ import Combine
 /// position) without the browser's "Allow JavaScript from Apple Events" switch, and it reports once a
 /// second. The reply to each report carries any play, pause, next or previous command waiting for that tab.
 ///
-/// Only this machine can connect (loopback only) and a request must carry the `X-Spindle` header. A web page
-/// cannot send that header without a CORS pre-flight, which this server never answers, so a website cannot
-/// feed it fake tracks.
+/// Only this machine can connect (loopback only). A request must carry the `X-Spindle` header and the
+/// pairing code (`X-Spindle-Token`). The code is a random secret made by the app, kept in an owner-only
+/// file, and given to the extension once by the user in Settings. Without it a local process cannot
+/// feed fake tracks or take commands.
 final class BrowserBridge: ObservableObject {
     static let shared = BrowserBridge()
     static let port: UInt16 = 38917
@@ -18,10 +20,15 @@ final class BrowserBridge: ObservableObject {
     /// Shown in Settings: the browser that reported most recently, nil when none has for a while.
     @Published private(set) var connected: String?
     @Published private(set) var listening = false
+    /// The code the user copies into the extension popup, shown as ABCD-EFGH-... .
+    @Published private(set) var pairingCode: String = ""
+    /// Canonical form (lowercase hex, no dashes). Touched on `queue` only after start.
+    private var token: String = ""
 
     private struct Entry {
         var track: Track
         var browser: String
+        var origin: String?
         var at: Date
     }
 
@@ -33,6 +40,8 @@ final class BrowserBridge: ObservableObject {
     private var listener: NWListener?
     private var entries: [String: Entry] = [:]       // by "browser:tab"; touched on `queue` only
     private var pending: [String: [String]] = [:]    // commands waiting for a tab; `queue` only
+    private var lastKey: String?
+    private var activeConnections = 0
     private var watchdog: Timer?
 
     /// Each extension keeps one "wait" request open here. A command is answered on it the moment it is queued,
@@ -41,6 +50,96 @@ final class BrowserBridge: ObservableObject {
     /// replacing a single slot made the two extensions take turns in a tight loop and used a lot of CPU.
     private struct Waiter { var id: UUID; var conn: NWConnection; var origin: String? }
     private var waiters: [Waiter] = []
+
+    private init() {
+        token = Self.loadOrCreateToken()
+        pairingCode = Self.format(token)
+    }
+
+    // MARK: pairing secret
+
+    private static var tokenURL: URL {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Spindle", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("bridge-token")
+    }
+
+    private static func valid(_ raw: String) -> String? {
+        let allowed = CharacterSet(charactersIn: "0123456789abcdefABCDEF-")
+        guard raw.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+        let clean = raw.uppercased().replacingOccurrences(of: "-", with: "")
+        return clean.count == 32 ? clean.lowercased() : nil
+    }
+
+    private static func makeToken() -> String {
+        var bytes = [UInt8](repeating: 0, count: 16)
+        if SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) != errSecSuccess {
+            let u = UUID().uuidString.replacingOccurrences(of: "-", with: "")
+            return String(u.prefix(32)).lowercased()
+        }
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func loadOrCreateToken() -> String {
+        if let data = try? Data(contentsOf: tokenURL), let saved = String(data: data, encoding: .utf8),
+           let ok = valid(saved) { return ok }
+        let fresh = makeToken()
+        saveToken(fresh)
+        return fresh
+    }
+
+    private static func saveToken(_ t: String) {
+        if let data = t.data(using: .utf8) {
+            let tmp = tokenURL.appendingPathExtension("tmp")
+            do {
+                try data.write(to: tmp, options: .atomic)
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tmp.path)
+                if FileManager.default.fileExists(atPath: tokenURL.path) {
+                    _ = try FileManager.default.replaceItemAt(tokenURL, withItemAt: tmp)
+                } else {
+                    try FileManager.default.moveItem(at: tmp, to: tokenURL)
+                }
+            } catch {
+                try? data.write(to: tokenURL, options: .atomic)
+                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tokenURL.path)
+            }
+            try? FileManager.default.removeItem(at: tmp)
+        }
+    }
+
+    private static func format(_ t: String) -> String {
+        let u = t.uppercased()
+        var out = ""
+        for (i, ch) in u.enumerated() {
+            if i > 0 && i % 4 == 0 { out += "-" }
+            out.append(ch)
+        }
+        return out
+    }
+
+    /// Makes a new code. The extension must be paired again with the new code.
+    func regeneratePairing() {
+        let fresh = Self.makeToken()
+        Self.saveToken(fresh)
+        DispatchQueue.main.async { self.pairingCode = Self.format(fresh) }
+        queue.async { [weak self] in
+            self?.token = fresh
+            self?.entries.removeAll()
+            self?.pending.removeAll()
+            self?.waiters.forEach { $0.conn.cancel() }
+            self?.waiters.removeAll()
+        }
+    }
+
+    private func isAuthorized(_ req: Request) -> Bool {
+        guard let raw = req.headers["x-spindle-token"], let given = Self.valid(raw) else { return false }
+        let a = Array(token.utf8), b = Array(given.utf8)
+        guard a.count == b.count else { return false }
+        var diff: UInt8 = 0
+        for i in 0..<a.count { diff |= a[i] ^ b[i] }
+        return diff == 0
+    }
 
     // MARK: lifecycle
 
@@ -59,6 +158,9 @@ final class BrowserBridge: ObservableObject {
                 default: break
                 }
             }
+            if case .failed = state {
+                self?.queue.asyncAfter(deadline: .now() + 2) { [weak self] in self?.start() }
+            }
         }
         l.newConnectionHandler = { [weak self] c in self?.accept(c) }
         l.start(queue: queue)
@@ -72,6 +174,10 @@ final class BrowserBridge: ObservableObject {
         queue.async { [weak self] in
             self?.waiters.forEach { $0.conn.cancel() }
             self?.waiters.removeAll()
+            self?.entries.removeAll()
+            self?.pending.removeAll()
+            self?.lastKey = nil
+            DispatchQueue.main.async { self?.connected = nil }
         }
     }
 
@@ -121,9 +227,14 @@ final class BrowserBridge: ObservableObject {
         queue.async { [weak self] in
             guard let self else { return }
             self.prune()
-            let all = self.entries.filter { $0.value.track.isPlaying }
-            let pick = all.max(by: { $0.value.at < $1.value.at }) ?? self.entries.max(by: { $0.value.at < $1.value.at })
-            guard let key = pick?.key else { return }
+            let key: String?
+            if let lk = self.lastKey, self.entries[lk] != nil { key = lk }
+            else {
+                let all = self.entries.filter { $0.value.track.isPlaying }
+                let pick = all.max(by: { $0.value.at < $1.value.at }) ?? self.entries.max(by: { $0.value.at < $1.value.at })
+                key = pick?.key
+            }
+            guard let key else { return }
             var list = self.pending[key] ?? []
             list.append(command)
             self.pending[key] = Array(list.suffix(4))
@@ -153,8 +264,11 @@ final class BrowserBridge: ObservableObject {
     /// Answers each queued tab on a wait request from an extension of the same browser family. Runs on `queue`.
     private func flushWaiters() {
         for (key, cmds) in pending where !cmds.isEmpty {
-            let want = family(ofBrowser: entries[key]?.browser ?? "Google Chrome")
-            guard let i = waiters.firstIndex(where: { family(of: $0.origin) == want }) else { continue }
+            let wantOrigin = entries[key]?.origin
+            guard let i = waiters.firstIndex(where: {
+                if let wo = wantOrigin, let worigin = $0.origin { return wo == worigin }
+                return family(of: $0.origin) == family(ofBrowser: entries[key]?.browser ?? "Google Chrome")
+            }) else { continue }
             let w = waiters.remove(at: i)
             pending[key] = nil
             reply(w.conn, ["ok": true, "k": key, "cmd": cmds], origin: w.origin)
@@ -165,11 +279,18 @@ final class BrowserBridge: ObservableObject {
         let body = (try? JSONSerialization.data(withJSONObject: out)) ?? Data("{}".utf8)
         var head = "HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n"
         if let o = origin, isExtensionOrigin(o) {
-            head += "Access-Control-Allow-Origin: \(o)\r\nAccess-Control-Allow-Headers: X-Spindle, Content-Type\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nVary: Origin\r\n"
+            head += "Access-Control-Allow-Origin: \(o)\r\nAccess-Control-Allow-Headers: X-Spindle, X-Spindle-Token, Content-Type\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nVary: Origin\r\n"
         }
         head += "\r\n"
         var data = Data(head.utf8); data.append(body)
         c.send(content: data, completion: .contentProcessed { _ in c.cancel() })
+    }
+
+    private static func isSafeArtworkURL(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased(), !host.isEmpty else { return false }
+        if host == "localhost" || host == "127.0.0.1" || host == "::1" { return false }
+        if host.hasPrefix("192.168.") || host.hasPrefix("10.") || host.hasPrefix("172.") { return false }
+        return true
     }
 
     private func isExtensionOrigin(_ origin: String?) -> Bool {
@@ -180,6 +301,16 @@ final class BrowserBridge: ObservableObject {
     // MARK: HTTP
 
     private func accept(_ c: NWConnection) {
+        if activeConnections >= 64 { c.cancel(); return }
+        activeConnections += 1
+        c.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .cancelled, .failed:
+                self?.activeConnections = max(0, (self?.activeConnections ?? 1) - 1)
+                self?.waiters.removeAll { $0.conn === c }
+            default: break
+            }
+        }
         c.start(queue: queue)
         receive(c, buffer: Data())
     }
@@ -242,8 +373,12 @@ final class BrowserBridge: ObservableObject {
             return
         }
         guard req.headers["x-spindle"] == "1" else { reply(c, ["ok": false], status: "404 Not Found", origin: origin); return }
+        guard isAuthorized(req) else {
+            reply(c, ["ok": false, "error": "pair"], status: "401 Unauthorized", origin: origin)
+            return
+        }
         if req.method == "POST", req.path == "/report" {
-            reply(c, ["ok": true, "cmd": ingest(req.body)], origin: origin)
+            reply(c, ["ok": true, "cmd": ingest(req.body, origin: origin)], origin: origin)
         } else if req.method == "GET", req.path == "/ping" {
             reply(c, ["ok": true, "app": "Spindle"], origin: origin)
         } else if req.method == "GET", req.path == "/wait" {
@@ -266,7 +401,7 @@ final class BrowserBridge: ObservableObject {
     }
 
     /// Stores one report and returns the commands waiting for that tab.
-    private func ingest(_ body: Data) -> [String] {
+    private func ingest(_ body: Data, origin: String? = nil) -> [String] {
         guard let j = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
               let rawKey = j["k"] as? String, rawKey.count > 0, rawKey.count < 80 else { return [] }
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 :._-")
@@ -282,14 +417,19 @@ final class BrowserBridge: ObservableObject {
             let d = (j[k] as? NSNumber)?.doubleValue ?? 0
             return d.isFinite ? max(d, 0) : 0
         }
-        let browser = str("b").isEmpty ? "Browser" : str("b")
+        let rawBrowser = str("b")
+        let allowedBrowser = CharacterSet.alphanumerics.union(.whitespaces).union(CharacterSet(charactersIn: "-_."))
+        let browser = rawBrowser.isEmpty ? "Browser" : String(rawBrowser.unicodeScalars.filter { allowedBrowser.contains($0) })
+        let finalBrowser = browser.isEmpty ? "Browser" : browser
         let art = URL(string: str("art")).flatMap { ["http", "https"].contains($0.scheme ?? "") ? $0 : nil }
+        let safeArt = art.flatMap { Self.isSafeArtworkURL($0) ? $0 : nil }
         let title = str("title")
         guard !title.isEmpty else { return [] }
-        var t = Track(title: title, artist: str("artist").isEmpty ? str("host") : str("artist"), artworkURL: art,
-                      position: num("pos"), duration: max(num("dur"), 1), source: browser, isPlaying: (j["playing"] as? Bool) ?? false)
+        var t = Track(title: title, artist: str("artist").isEmpty ? str("host") : str("artist"), artworkURL: safeArt,
+                      position: num("pos"), duration: max(num("dur"), 1), source: finalBrowser, isPlaying: (j["playing"] as? Bool) ?? false)
         t.polledAt = Date()
-        entries[key] = Entry(track: t, browser: browser, at: Date())
+        entries[key] = Entry(track: t, browser: finalBrowser, origin: origin, at: Date())
+        lastKey = key
         let cmds = pending[key] ?? []
         pending[key] = nil
         return cmds

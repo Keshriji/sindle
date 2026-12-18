@@ -311,7 +311,7 @@ final class WebStageModel {
 
         let fadeIn: Double = clamp((pos - L.origin) / WebSpec.fadeIn)
         let fo: Double = clamp((pos - (L.end - WebSpec.outro)) / WebSpec.outro)
-        let a: Double = fadeIn * (1 - 0.85 * fo)
+        let a: Double = fadeIn * (1 - fo)
         let s: CGFloat = min(size.width / 820, size.height / 760) * 0.95
 
         var c = ctx
@@ -486,8 +486,12 @@ enum WebPalette {
                 var g: Double = 0
                 var b: Double = 0
                 var count: Double = 0
-                for y in (gy * 32)..<(gy * 32 + 32) {
-                    for x in (gx * 21)..<(gx * 21 + 21) {
+                let x0 = gx * side / 3
+                let x1 = (gx + 1) * side / 3
+                let y0 = gy * side / 2
+                let y1 = (gy + 1) * side / 2
+                for y in y0..<y1 {
+                    for x in x0..<x1 {
                         let o: Int = (y * side + x) * 4
                         r += Double(px[o]); g += Double(px[o + 1]); b += Double(px[o + 2]); count += 1
                     }

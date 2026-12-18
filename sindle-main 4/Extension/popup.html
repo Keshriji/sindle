@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Spindle Bridge</title>
+  <style>
+    body { font: 13px -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; padding: 14px; width: 250px; background: #111; color: #eee; }
+    h1 { font-size: 14px; margin: 0 0 8px; }
+    p { margin: 0 0 10px; color: #aaa; line-height: 1.4; }
+    input { box-sizing: border-box; width: 100%; padding: 7px 8px; border-radius: 7px; border: 1px solid #444; background: #1c1c1c; color: #fff; font: 12px ui-monospace, Menlo, monospace; }
+    .row { display: flex; gap: 8px; margin-top: 10px; }
+    button { flex: 1; padding: 7px 8px; border-radius: 7px; border: 0; background: #fff; color: #000; font-weight: 600; cursor: pointer; }
+    button.secondary { background: #333; color: #ddd; }
+    #status { margin-top: 10px; min-height: 16px; font-size: 12px; }
+    .ok { color: #5cd67a; }
+    .bad { color: #ff7a7a; }
+  </style>
+</head>
+<body>
+  <h1>Spindle Bridge</h1>
+  <p>Open Spindle → Settings → Now Playing → Browser extension and copy the pairing code. Paste it here once.</p>
+  <input id="code" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false">
+  <div class="row">
+    <button id="save">Save</button>
+    <button id="clear" class="secondary">Forget</button>
+  </div>
+  <div id="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

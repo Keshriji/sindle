@@ -96,17 +96,21 @@ enum Walls {
     static func url(_ w: Wall) -> URL? { localURL(w) }
 
     private static func remoteURL(_ w: Wall, transform: String? = nil) -> URL? {
-        guard let base = manifest[w.file + ".png"] else { return nil }
+        guard let base = manifest[w.file + ".png"], base.scheme?.lowercased() == "https" else { return nil }
         guard let transform else { return base }
         let changed = base.absoluteString.replacingOccurrences(of: "/upload/f_png/", with: "/upload/f_png,\(transform)/")
         return URL(string: changed)
     }
 
+    private static let fetchLock = NSLock()
     private static func fetch(_ remote: URL, to dest: URL) async -> URL? {
-        if FileManager.default.fileExists(atPath: dest.path) { return dest }
+        fetchLock.lock()
+        if FileManager.default.fileExists(atPath: dest.path) { fetchLock.unlock(); return dest }
+        fetchLock.unlock()
         do {
             let (tmp, response) = try await URLSession.shared.download(from: remote)
             guard (response as? HTTPURLResponse)?.statusCode ?? 200 == 200 else { return nil }
+            fetchLock.lock(); defer { fetchLock.unlock() }
             try? FileManager.default.removeItem(at: dest)
             try FileManager.default.moveItem(at: tmp, to: dest)
             return dest

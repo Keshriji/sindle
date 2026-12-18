@@ -72,7 +72,12 @@ struct CDDisc: View {
             let angle = playing ? (tl.date.timeIntervalSinceReferenceDate * 150).truncatingRemainder(dividingBy: 360) : 0
             ZStack {
                 ZStack {
-                    AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.gray.opacity(0.4) }
+                    AsyncImage(url: url) { phase in
+                        switch phase {
+                        case .success(let image): image.resizable().scaledToFill()
+                        default: Color.gray.opacity(0.4)
+                        }
+                    }
                         .frame(width: size, height: size).clipShape(Circle())
                     Circle().fill(.black).frame(width: size * 0.22)
                     Circle().stroke(.white.opacity(0.45), lineWidth: 0.6).frame(width: size * 0.22)
@@ -115,8 +120,12 @@ struct TurntableView: View {
                 ForEach([0.82, 0.7, 0.58], id: \.self) { f in
                     Circle().stroke(.white.opacity(0.08), lineWidth: 1).frame(width: size * f, height: size * f)
                 }
-                AsyncImage(url: url) { $0.resizable().scaledToFill() }
-                    placeholder: { Color.gray.opacity(0.4) }
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    default: Color.gray.opacity(0.4)
+                    }
+                }
                     .frame(width: size * 0.36, height: size * 0.36).clipShape(Circle())
                 Circle().fill(.black).frame(width: size * 0.05, height: size * 0.05)
             }
@@ -151,8 +160,12 @@ struct MiniVinyl: View {
                 Circle().fill(Color(white: 0.10))
                 Circle().stroke(.white.opacity(0.14), lineWidth: 0.5).frame(width: size * 0.78, height: size * 0.78)
                 Circle().stroke(.white.opacity(0.10), lineWidth: 0.5).frame(width: size * 0.62, height: size * 0.62)
-                AsyncImage(url: url) { $0.resizable().scaledToFill() }
-                    placeholder: { Color.gray.opacity(0.55) }
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    default: Color.gray.opacity(0.55)
+                    }
+                }
                     .frame(width: size * 0.42, height: size * 0.42).clipShape(Circle())
                 Circle().fill(.black).frame(width: size * 0.09, height: size * 0.09)
             }

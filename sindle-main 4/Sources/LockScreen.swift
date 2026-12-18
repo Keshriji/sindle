@@ -140,7 +140,11 @@ struct LockScreenView: View {
     private var track: Track? { player.track }
     /// Settings > Lyrics > Background > White: everything drawn over the backdrop turns dark.
     private var light: Bool { mode == .lyrics && s.lyricBgStyle == 3 }
-    private var lineIndex: Int? { track.flatMap { lyrics.index(at: $0.position) } }
+    private var lineIndex: Int? {
+        guard let t = track else { return nil }
+        let live = t.position + (t.isPlaying ? Date().timeIntervalSince(t.polledAt) : 0) + SettingsStore.shared.lyricOffset
+        return lyrics.index(at: live)
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -311,10 +315,11 @@ struct LockScreenView: View {
         if mode == .lyrics && (bg == 1 || bg == 3 || bg == 4) { overlay = 0 }
         if mode == .lyrics && bg == 2 { overlay = s.lockDim * 0.45 }
         return ZStack {
-            AsyncImage(url: track?.artworkURL) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                Color.clear
+            AsyncImage(url: track?.artworkURL) { phase in
+                switch phase {
+                case .success(let image): image.resizable().scaledToFill()
+                default: Color.clear
+                }
             }
             .frame(width: m.size.width * 1.12, height: m.size.height * 1.12)
             .blur(radius: 3.2 * m.u)
@@ -620,11 +625,13 @@ struct CoverArt: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                AsyncImage(url: url) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    LinearGradient(colors: [Color(white: 0.25), Color(white: 0.12)],
-                                   startPoint: .top, endPoint: .bottom)
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    default:
+                        LinearGradient(colors: [Color(white: 0.25), Color(white: 0.12)],
+                                       startPoint: .top, endPoint: .bottom)
+                    }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
                 .clipped()
@@ -681,10 +688,11 @@ struct SpinningRecord: View {
             }
             Circle().fill(AngularGradient(colors: [.white.opacity(0.10), .clear, .white.opacity(0.05),
                                                    .clear, .white.opacity(0.10)], center: .center))
-            AsyncImage(url: url) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                Color(white: 0.25)
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image): image.resizable().scaledToFill()
+                default: Color(white: 0.25)
+                }
             }
             .frame(width: size * 0.34, height: size * 0.34)
             .clipShape(Circle())

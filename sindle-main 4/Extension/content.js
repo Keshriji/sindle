@@ -22,7 +22,7 @@
   function youTubeId() {
     try {
       const u = new URL(location.href);
-      if (/youtube\.com$/.test(u.hostname) && u.searchParams.get("v")) return u.searchParams.get("v");
+      if (/(^|\.)youtube\.com$/.test(u.hostname) && u.searchParams.get("v")) return u.searchParams.get("v");
     } catch (e) {}
     return "";
   }
@@ -65,7 +65,7 @@
       if (!click([".ytp-prev-button", "[data-testid=control-button-skip-back]", "[aria-label=Previous]", "[aria-label='Previous track']",
                   ".skipControl__previous", ".previous-button", "button[title='Previous']"]) && v) v.currentTime = 0;
     } else if (v) {
-      if (v.paused) v.play(); else v.pause();
+      if (v.paused) { try { v.play().catch(() => {}); } catch (e) {} } else v.pause();
     }
   }
 

@@ -133,7 +133,12 @@ struct IslandMock: View {
         Group {
             if record { MiniVinyl(url: url, size: big ? 34 : 24, playing: playing) }
             else {
-                AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color(white: 0.3) }
+                AsyncImage(url: url) { phase in
+    switch phase {
+    case .success(let image): image.resizable().scaledToFill()
+    default: Color(white: 0.3)
+    }
+}
                     .frame(width: big ? 36 : 26, height: big ? 36 : 26).clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
             }
         }

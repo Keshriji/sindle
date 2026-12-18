@@ -137,9 +137,7 @@ struct SettingsView: View {
         .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.14), lineWidth: 1))
         .environment(\.colorScheme, .dark)
         .tint(tint)
-        .scaleEffect(shown ? 1 : 0.97)
-        .opacity(shown ? 1 : 0)
-        .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) { shown = true } }
+        .onAppear { shown = true }
         // The window takes its colour from the album that is playing, and melts into the next one with the song.
         .task(id: player.track?.artworkURL) {
             if let c = await AlbumColor.from(player.track?.artworkURL) {
@@ -159,7 +157,6 @@ struct SettingsView: View {
             RadialGradient(colors: [tint.opacity(0.22), .clear], center: UnitPoint(x: 0.10, y: 0.95 - index * 0.04),
                            startRadius: 0, endRadius: 380)
         }
-        .animation(.easeInOut(duration: 0.9), value: pane)
     }
 
     // MARK: sidebar
@@ -252,7 +249,6 @@ struct SettingsView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 28).padding(.bottom, 28)
             }
-            .animation(.easeOut(duration: 0.24), value: pane)
         }
     }
 
@@ -461,7 +457,12 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             card {
                 HStack(spacing: 14) {
-                    AsyncImage(url: player.track?.artworkURL) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.1) }
+                    AsyncImage(url: player.track?.artworkURL) { phase in
+    switch phase {
+    case .success(let image): image.resizable().scaledToFill()
+    default: Color.white.opacity(0.1)
+    }
+}
                         .frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 10))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(player.track?.title ?? "Nothing playing").font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
@@ -498,6 +499,19 @@ struct SettingsView: View {
             card("Browser extension", footer: "Install the Spindle extension once and Safari, Chrome, Brave, Edge and Firefox tell Spindle exactly what is playing, with no browser switches to turn on. Chrome, Brave and Edge: open chrome://extensions, turn on Developer mode, choose Load unpacked, and pick the folder this button opens. Safari: download Spindle-Safari-Extension.zip from the GitHub Releases page (latest-build), open the app inside, then turn the extension on in Safari Settings, Extensions.") {
                 row("Status", bridge.connected.map { "Connected to \($0)" } ?? (bridge.listening ? "Waiting for the extension" : "Not listening")) {
                     Circle().fill(bridge.connected != nil ? Color.green : Color.orange).frame(width: 9, height: 9)
+                }
+                divider
+                row("Pairing code", "Click the extension icon, open its popup and paste this code once") {
+                    HStack(spacing: 8) {
+                        Text(bridge.pairingCode)
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .textSelection(.enabled)
+                        Button("Copy") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(bridge.pairingCode, forType: .string)
+                        }
+                        Button("New code") { bridge.regeneratePairing() }
+                    }
                 }
                 divider
                 row("Extension folder", "Load this into Chrome, Brave or Edge, or convert it for Safari") {
@@ -1265,11 +1279,7 @@ struct LyricStylePreview: View {
             case 8:
                 ZStack {
                     Color(red: 0.012, green: 0.014, blue: 0.034)
-                    if let img = ChromePreviewImage.image {
-                        Image(nsImage: img).resizable().scaledToFit().padding(.horizontal, 2)
-                    } else {
-                        Text("chrome").font(.system(size: 20, weight: .black, design: .rounded)).foregroundStyle(.white)
-                    }
+                    Text("chrome").font(.system(size: 20, weight: .black, design: .rounded)).foregroundStyle(.white)
                 }
             case 9:
                 ZStack {

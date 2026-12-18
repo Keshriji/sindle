@@ -37,8 +37,12 @@ struct DesktopWidgetView: View {
     }
 
     private var cover: some View {
-        AsyncImage(url: player.track?.artworkURL) { $0.resizable().scaledToFill() }
-            placeholder: { Color.gray.opacity(0.4) }
+        AsyncImage(url: player.track?.artworkURL) { phase in
+            switch phase {
+            case .success(let image): image.resizable().scaledToFill()
+            default: Color.gray.opacity(0.4)
+            }
+        }
     }
 
     private var turntable: some View {

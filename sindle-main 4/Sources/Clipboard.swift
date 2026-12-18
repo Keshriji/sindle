@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import CryptoKit
 
 /// What a clipboard entry is. `all` is only a tab, never the kind of an entry.
 enum ClipKind: CaseIterable, Identifiable {
@@ -69,15 +70,17 @@ final class ClipboardStore: ObservableObject {
         // Files copied in Finder
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], let u = urls.first {
             let ext = u.pathExtension.lowercased()
-            let sig = "file:" + urls.map(\.path).joined(separator: "|")
+            let sig = "file:" + (urls.first?.path ?? "")
             if Self.videoExt.contains(ext) { return ClipItem(kind: .video, url: u, signature: sig) }
-            if Self.imageExt.contains(ext), let img = NSImage(contentsOf: u) { return ClipItem(kind: .image, image: img, url: u, signature: sig) }
+            if Self.imageExt.contains(ext), let attrs = try? FileManager.default.attributesOfItem(atPath: u.path),
+               (attrs[.size] as? Int ?? 0) <= 20_000_000, let img = NSImage(contentsOf: u) { return ClipItem(kind: .image, image: img, url: u, signature: sig) }
             if Self.scriptExt.contains(ext) { return ClipItem(kind: .script, url: u, signature: sig) }
             return ClipItem(kind: .file, url: u, signature: sig)
         }
         // A screenshot or a copied picture
-        if let img = NSImage(pasteboard: pb), pb.string(forType: .string) == nil {
-            let sig = "img:\(img.tiffRepresentation?.count ?? 0):\(Int(img.size.width))x\(Int(img.size.height))"
+        if let tiff = pb.data(forType: .tiff), let img = NSImage(data: tiff), pb.string(forType: .string) == nil, tiff.count <= 20_000_000 {
+            let hash = SHA256.hash(data: tiff).map { String(format: "%02x", $0) }.joined()
+            let sig = "img:\(hash):\(Int(img.size.width))x\(Int(img.size.height))"
             return ClipItem(kind: .image, image: img, signature: sig)
         }
         // Text, or code

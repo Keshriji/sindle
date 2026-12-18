@@ -213,7 +213,12 @@ struct DesktopLyricsView: View {
                     ZStack {
                         // "Behind the words" in Settings > Lyrics: a plain dark pane, or the album cover softened behind it.
                         if s.lyricBackground == 1, let url = player.track?.artworkURL {
-                            AsyncImage(url: url) { img in img.resizable().scaledToFill().blur(radius: 24) } placeholder: { Color.clear }
+                            AsyncImage(url: url) { phase in
+    switch phase {
+    case .success(let img): img.resizable().scaledToFill().blur(radius: 24)
+    default: Color.clear
+    }
+}
                             Color.black.opacity(0.5)
                         } else {
                             Color.black.opacity(0.35)

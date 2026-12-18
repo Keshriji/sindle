@@ -111,7 +111,7 @@ struct IslandView: View {
         return UnevenRoundedRectangle(topLeadingRadius: topRadius, bottomLeadingRadius: radius,
                                        bottomTrailingRadius: radius, topTrailingRadius: topRadius)
     }
-    private var spring: Animation { .spring(response: 0.42 / settings.animSpeed, dampingFraction: 0.74) }
+    private var spring: Animation { .spring(response: 0.42 / max(settings.animSpeed, 0.1), dampingFraction: 0.74) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -409,8 +409,12 @@ struct IslandView: View {
             if settings.turntable {
                 TurntableView(url: t.artworkURL, size: size, playing: t.isPlaying)
             } else {
-                AsyncImage(url: t.artworkURL) { $0.resizable().scaledToFill() }
-                    placeholder: { Color.gray.opacity(0.3).overlay(reel(size * 0.5)) }
+                AsyncImage(url: t.artworkURL) { phase in
+                    switch phase {
+                    case .success(let image): image.resizable().scaledToFill()
+                    default: Color.gray.opacity(0.3).overlay(reel(size * 0.5))
+                    }
+                }
                     .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.18))
             }
         }
@@ -751,7 +755,12 @@ struct IslandView: View {
     /// Album cover cut like a little record, so the left of the notch turns while the music plays.
     private func disc(_ t: Track, _ size: CGFloat) -> some View {
         ZStack {
-            AsyncImage(url: t.artworkURL) { $0.resizable().scaledToFill() } placeholder: { Color.gray.opacity(0.3) }
+            AsyncImage(url: t.artworkURL) { phase in
+                switch phase {
+                case .success(let image): image.resizable().scaledToFill()
+                default: Color.gray.opacity(0.3)
+                }
+            }
                 .frame(width: size, height: size).clipShape(Circle())
             Circle().fill(.black).frame(width: size * 0.18)      // spindle hole
         }

@@ -21,6 +21,7 @@ final class StatusStore: ObservableObject {
     var islandBusy = false
     private var lastTrialText: String?
     private var lastTrialShown = Date.distantPast
+    private var bluetoothRunning = false
     private var trialPending = false
     private var trialRetry = false
     private var trialTries = 0
@@ -62,8 +63,7 @@ final class StatusStore: ObservableObject {
         let text = TrialNotice.text(seconds: secs)
         guard text != lastTrialText else { presentTrialIfPossible(); return }
         let first = lastTrialText == nil
-        let ended = secs <= 0
-        if first || ended || Date().timeIntervalSince(lastTrialShown) > 30 * 60 {
+        if first || (secs <= 0) || Date().timeIntervalSince(lastTrialShown) > 30 * 60 {
             lastTrialText = text
             trialPending = true
             trialTries = 0
@@ -106,7 +106,7 @@ final class StatusStore: ObservableObject {
         case "headphones":             guard set.toastHeadphones else { return }
         case "bolt.fill", "battery.50": guard set.toastCharging else { return }
         case "moon.fill":              guard set.toastFocus else { return }
-        default:                       if t.level != nil { guard set.toastVolume else { return } }
+        default:                       if t.level != nil, t.icon != "sun.max.fill" { guard set.toastVolume else { return } }
         }
         toastWork?.cancel()
         toast = t
@@ -127,9 +127,14 @@ final class StatusStore: ObservableObject {
         var type = ""
         if let t = IOPSGetProvidingPowerSourceType(info)?.takeUnretainedValue() { type = t as String }
         let ac = (type == kIOPSACPowerValue)
+        var isCharging = ac
+        for ps in list {
+            if let d = IOPSGetPowerSourceDescription(info, ps)?.takeUnretainedValue() as? [String: Any],
+               let c = d[kIOPSIsChargingKey] as? Bool { isCharging = c }
+        }
         let was = charging
         batteryPercent = pct
-        charging = ac
+        charging = isCharging
         if ac != was {
             show(Toast(icon: ac ? "bolt.fill" : "battery.50",
                        text: ac ? "Charging \(pct ?? 0)%" : "On battery \(pct ?? 0)%",
@@ -139,12 +144,14 @@ final class StatusStore: ObservableObject {
 
     // MARK: Bluetooth (system_profiler lists battery levels of connected devices)
     func pollBluetooth() {
+        guard !bluetoothRunning else { return }
+        bluetoothRunning = true
         DispatchQueue.global(qos: .utility).async {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/sbin/system_profiler")
             p.arguments = ["SPBluetoothDataType", "-json"]
-            let pipe = Pipe(); p.standardOutput = pipe; p.standardError = Pipe()
-            guard (try? p.run()) != nil else { return }
+            let pipe = Pipe(); p.standardOutput = pipe; p.standardError = FileHandle.nullDevice
+            guard (try? p.run()) != nil else { DispatchQueue.main.async { self.bluetoothRunning = false }; return }
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
             func pct(_ v: Any?) -> Int? { (v as? String).flatMap { Int($0.replacingOccurrences(of: "%", with: "")) } }
             var found: Headphones?
@@ -165,7 +172,7 @@ final class StatusStore: ObservableObject {
                     }
                 }
             }
-            DispatchQueue.main.async { self.setHeadphones(found) }
+            DispatchQueue.main.async { self.setHeadphones(found); self.bluetoothRunning = false }
         }
     }
 

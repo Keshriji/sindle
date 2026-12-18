@@ -875,10 +875,11 @@ struct DirectLyricsBackdrop: View {
     var body: some View {
         ZStack {
             Color.black
-            AsyncImage(url: url) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                Color.clear
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image): image.resizable().scaledToFill()
+                default: Color.clear
+                }
             }
             // only enough darkening for the words to read, from the same Settings slider
             Color.black.opacity(s.lockDim * 0.45)

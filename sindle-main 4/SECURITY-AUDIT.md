@@ -213,3 +213,10 @@ Deeper review after the first round of fixes. All items below are fixed in the w
 - `swift build`: pass.
 - `scripts/package.sh`: pass, DMG signed with identity, `codesign --verify --strict build/Spindle.dmg`: pass.
 - Installed to `/Applications/Spindle.app` and launched. Bridge ping returns `{"ok":true,"app":"Spindle"}` after a request with `Content-Length: -1`; app stays running.
+
+## Pairing (fixes finding 4)
+
+- The app makes a random 128-bit code at launch and saves it in `~/Library/Application Support/Spindle/bridge-token` (mode `0600`). Settings > Now Playing > Browser extension shows the code and has Copy and New code buttons.
+- The extension popup (click the extension icon) takes the code once and stores it in extension storage. Every `/report`, `/wait` and `/ping` request must send `X-Spindle-Token` with the code. A missing or wrong code gets `401`.
+- The extension's `/wait` loop now waits at least 1 second after an instant reply, so a full waiter table cannot make it spin.
+- Tested live: no token -> 401, wrong token -> 401, right token -> 200; token file is `-rw-------`; token stays the same across restarts; background.js mock test confirms the token header is sent.

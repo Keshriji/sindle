@@ -213,6 +213,8 @@ final class HiResCover: ObservableObject {
 final class MistPlayhead {
     private var last: Double?
 
+    func reset() { last = nil }
+
     func filtered(_ p: Double) -> Double {
         if let l = last {
             if p >= l || l - p > 1.5 { last = p }
@@ -311,7 +313,7 @@ final class MistTimeline {
 
     /// One shared timeline per lyrics / screen size / weight, so the background and the words do not both build it.
     static func make(lines: [LyricLine], size: CGSize, weight: Double) -> MistTimeline {
-        let key: String = "\(lines.count)|\(lines.first?.t ?? 0)|\(lines.last?.t ?? 0)|\(Int(size.width))x\(Int(size.height))|\(weight)"
+        let key: String = String(lines.count) + "|" + lines.map { String($0.t) + ":" + $0.s }.joined(separator: "|") + "|" + String(Int(size.width)) + "x" + String(Int(size.height)) + "|" + String(weight)
         if let c = cache, c.key == key { return c.timeline }
         let built = MistTimeline(chunks: AuraTimeline.build(lines, pairing: false), size: size, weight: weight)
         cache = (key, built)
@@ -484,6 +486,7 @@ final class MistStageModel {
     let head = MistPlayhead()
 
     func configure(lines: [LyricLine], size: CGSize, weight: Double) {
+        head.reset()
         timeline = MistTimeline.make(lines: lines, size: size, weight: weight)
     }
 
@@ -571,6 +574,8 @@ struct MistStage: View {
         .onAppear { model.configure(lines: lyrics.lines, size: size, weight: settings.mistWeight) }
         .onChange(of: lyrics.lines) { _, new in model.configure(lines: new, size: size, weight: settings.mistWeight) }
         .onChange(of: settings.mistWeight) { _, w in model.configure(lines: lyrics.lines, size: size, weight: w) }
+        .onChange(of: size.width) { _, _ in model.configure(lines: lyrics.lines, size: size, weight: settings.mistWeight) }
+        .onChange(of: size.height) { _, _ in model.configure(lines: lyrics.lines, size: size, weight: settings.mistWeight) }
     }
 }
 
@@ -808,7 +813,13 @@ final class MistRenderer: NSObject, MTKViewDelegate {
     /// Hands the renderer a new cover. It becomes a texture with a mip chain, which the shader uses for the soft copy.
     /// MTKTextureLoader is tried first; if it refuses (it fails silently on some images), the pixels are uploaded by hand.
     func setImage(_ img: NSImage?) {
-        guard let device, let img else { return }
+        guard let device else { return }
+        if img == nil {
+            currentImage = nil
+            texture = placeholder
+            return
+        }
+        guard let img else { return }
         if let cur = currentImage, cur === img { return }
         currentImage = img
         // NSImage.cgImage can return a CGImage that Metal's texture loader cannot decode

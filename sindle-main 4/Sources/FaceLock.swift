@@ -19,6 +19,7 @@ final class FaceLock: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
     private enum Mode { case idle, enrol(Int), verify }
     private var mode = Mode.idle
     private var prints: [VNFeaturePrintObservation]
+    private var laContext: LAContext?
     private var lastTick = Date.distantPast
     private var hits = 0
     private var started = Date()
@@ -47,11 +48,15 @@ final class FaceLock: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         return arr.compactMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: VNFeaturePrintObservation.self, from: $0) }
     }
 
-    private static func save(_ list: [VNFeaturePrintObservation]) {
+    @discardableResult
+    private static func save(_ list: [VNFeaturePrintObservation]) -> Bool {
         let arr = list.compactMap { try? NSKeyedArchiver.archivedData(withRootObject: $0, requiringSecureCoding: true) }
-        guard let data = try? PropertyListSerialization.data(fromPropertyList: arr, format: .binary, options: 0) else { return }
-        try? data.write(to: printsURL, options: .atomic)
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: printsURL.path)
+        guard let data = try? PropertyListSerialization.data(fromPropertyList: arr, format: .binary, options: 0) else { return false }
+        do {
+            try data.write(to: printsURL, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: printsURL.path)
+            return true
+        } catch { return false }
     }
 
     private override init() {
@@ -75,8 +80,10 @@ final class FaceLock: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         NSApp.activate(ignoringOtherApps: true)
         let ctx = LAContext(); var err: NSError?
         guard ctx.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else { post("No Touch ID or password available"); return }
+        laContext = ctx
         ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Unlock Spindle's private tabs") { ok, _ in
             if ok { self.stopCamera(); self.post("Unlocked", unlocked: true) }
+            self.laContext = nil
         }
     }
 
@@ -130,9 +137,12 @@ final class FaceLock: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         case .enrol(let left):
             prints.append(obs)
             if left <= 1 {
-                Self.save(prints)
-                mode = .idle; session.stopRunning()
-                post("Face saved. Turn on the lock in Settings.", enrolled: prints.count)
+                if Self.save(prints) {
+                    mode = .idle; session.stopRunning()
+                    post("Face saved. Turn on the lock in Settings.", enrolled: prints.count)
+                } else {
+                    post("Could not save face data")
+                }
             } else {
                 mode = .enrol(left - 1)
                 post("Keep looking, turn a little each time… \(8 - left + 1)/8", enrolled: prints.count)
@@ -140,7 +150,7 @@ final class FaceLock: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         case .verify:
             var best = Float.greatestFiniteMagnitude
             for p in prints { var d: Float = 0; if (try? p.computeDistance(&d, to: obs)) != nil { best = min(best, d) } }
-            if Double(best) < threshold {
+            if Double(best) < min(max(threshold, 0.1), 2) {
                 hits += 1
                 if hits >= 2 { mode = .idle; session.stopRunning(); post("Unlocked", unlocked: true) }
             } else {
@@ -152,9 +162,15 @@ final class FaceLock: NSObject, ObservableObject, AVCaptureVideoDataOutputSample
         }
     }
     private func timeoutCheck() {
-        guard case .verify = mode, Date().timeIntervalSince(started) > 10 else { return }
-        mode = .idle; session.stopRunning()
-        post("No match. Use Touch ID or password.")
+        if case .verify = mode, Date().timeIntervalSince(started) > 10 {
+            mode = .idle; session.stopRunning()
+            post("No match. Use Touch ID or password.")
+            return
+        }
+        if case .enrol = mode, Date().timeIntervalSince(started) > 20 {
+            mode = .idle; session.stopRunning()
+            post("Enrolment timed out. Try again.")
+        }
     }
 }
 

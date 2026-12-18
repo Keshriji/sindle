@@ -33,6 +33,7 @@ final class CalendarStore: ObservableObject {
     }
 
     func load() {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return }
         let start = Date()
         let end = Calendar.current.date(byAdding: .day, value: 7, to: start) ?? start
         let found = store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: nil))
@@ -61,7 +62,7 @@ struct CalendarPage: View {
                 Label("Calendar", systemImage: "calendar")
                     .font(.system(size: 11, weight: .semibold))
                 Spacer()
-                Button { calendar.load() } label: {
+                Button { if EKEventStore.authorizationStatus(for: .event) != .fullAccess { calendar.start() } else { calendar.load() } } label: {
                     Image(systemName: "arrow.clockwise").font(.system(size: 10))
                 }.buttonStyle(.plain)
             }

@@ -12,9 +12,10 @@ rm -f "$OUT"
 python3 -m json.tool Extension/manifest.json >/dev/null
 node --check Extension/background.js
 node --check Extension/content.js
+node --check Extension/popup.js
 
 # manifest.json sits at the root of the zip, as the Chrome Web Store and Chrome both expect.
-(cd Extension && zip -r -q "../$OUT" manifest.json background.js content.js icons -x "*.DS_Store")
+(cd Extension && zip -r -q "../$OUT" manifest.json background.js content.js popup.html popup.js icons -x "*.DS_Store")
 
 echo "Built: $OUT ($(du -h "$OUT" | cut -f1 | tr -d ' '))"
 echo

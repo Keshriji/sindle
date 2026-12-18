@@ -99,7 +99,7 @@ final class KeySoundEngine: ObservableObject {
         let names = Self.sets[min(max(set, 0), Self.sets.count - 1)]
         let name = down ? names[0] : names[min(1, names.count - 1)]
         guard let sound = next(name) else { return }
-        sound.volume = Float(SettingsStore.shared.keySoundVolume) * (down ? 1 : 0.7)
+        sound.volume = Float(min(max(SettingsStore.shared.keySoundVolume, 0), 1)) * (down ? 1 : 0.7)
         if sound.isPlaying { sound.stop() }
         sound.play()
     }

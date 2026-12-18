@@ -134,7 +134,7 @@ enum WallGeometry {
             let s = max(target.width / image.width, target.height / image.height)
             w = image.width * s; h = image.height * s
         }
-        let z = CGFloat(max(0.5, zoom))
+        let z = CGFloat(max(0.5, min(10, zoom)))
         w *= z; h *= z
         let rx = max(abs(w - target.width) / 2, target.width * 0.1)
         let ry = max(abs(h - target.height) / 2, target.height * 0.1)
@@ -271,7 +271,15 @@ final class WallLibrary: ObservableObject {
             return false
         }
         flags = f.flags
-        prefs = f.prefs
+        var p = f.prefs
+        p.zoom = min(max(p.zoom, 0.5), 10)
+        p.offX = min(max(p.offX, -1), 1)
+        p.offY = min(max(p.offY, -1), 1)
+        p.brightness = min(max(p.brightness, -1), 1)
+        p.contrast = min(max(p.contrast, 0), 3)
+        p.blur = min(max(p.blur, 0), 10)
+        p.dim = min(max(p.dim, 0), 1)
+        prefs = p
     }
 
     private func scheduleSave() {
@@ -305,6 +313,7 @@ final class WallLibrary: ObservableObject {
                     found.append(WallItem(id: "sys-" + path, name: name, tags: ["macOS"], source: .system(path), width: w, height: h))
                     if found.count >= 80 { break }
                 }
+                if found.count >= 80 { break }
             }
             let list = found
             Task { @MainActor in self.system = list }
@@ -418,7 +427,7 @@ final class WallLibrary: ObservableObject {
         let screens = NSScreen.screens.map { (screen: $0, px: CGSize(width: min($0.frame.width * $0.backingScaleFactor, 5120),
                                                                       height: min($0.frame.height * $0.backingScaleFactor, 3200))) }
         let id = item.id
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue(label: "spindle.wall.apply").async {
             var results: [(NSScreen, URL, Bool)] = []          // (screen, file, rendered)
             for (i, s) in screens.enumerated() {
                 if let src, !p.needsRender, p.mode != 4 {
@@ -561,7 +570,8 @@ enum WallRender {
             let ns = Walls.render(painted, size: target)
             source = ns.cgImage(forProposedRect: nil, context: nil, hints: nil)
         } else if let file, let src = CGImageSourceCreateWithURL(file as CFURL, nil) {
-            let maxPx = min(8000, Int(max(target.width, target.height) * CGFloat(max(1, p.zoom))) + 64)
+            let zoom = min(max(p.zoom, 0.5), 10)
+            let maxPx = min(8000, Int(max(target.width, target.height) * CGFloat(max(1, zoom))) + 64)
             let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                          kCGImageSourceThumbnailMaxPixelSize: maxPx]
             source = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
