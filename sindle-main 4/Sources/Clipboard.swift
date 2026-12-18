@@ -50,7 +50,7 @@ final class ClipboardStore: ObservableObject {
 
     func start() {
         guard timer == nil else { return }
-        timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.check() }
+        timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in self?.check() }
         RunLoop.main.add(timer!, forMode: .common)
     }
 

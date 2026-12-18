@@ -36,7 +36,7 @@ final class KeySoundEngine: ObservableObject {
         installMonitors()
         // Permission can be granted at any time. A monitor made before that never wakes up, so it is rebuilt
         // the moment access appears.
-        watch = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+        watch = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             guard let self else { return }
             let now = Self.hasAccess()
             if now != self.trusted {

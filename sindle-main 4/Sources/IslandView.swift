@@ -287,7 +287,7 @@ struct IslandView: View {
     /// the island open over everything. While it is open, look at the pointer itself.
     private func watchOpenIsland() {
         guard hoverWatch == nil else { return }
-        hoverWatch = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { _ in
+        hoverWatch = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: true) { _ in
             DispatchQueue.main.async { closeIfPointerLeft() }
         }
     }

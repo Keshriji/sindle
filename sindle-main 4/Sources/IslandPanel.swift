@@ -50,7 +50,7 @@ final class IslandPanel: NSPanel {
         contentView = host
         Self.current = self
         reposition()
-        pointerTimer = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in self?.trackPointer() }
+        pointerTimer = Timer(timeInterval: 0.3, repeats: true) { [weak self] _ in self?.trackPointer() }
         RunLoop.main.add(pointerTimer!, forMode: .common)
     }
 

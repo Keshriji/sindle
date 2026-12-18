@@ -212,7 +212,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         audio.setWanted((s.glowOn || s.eqOn) && usable)      // no system-audio capture when nothing shows it
         statusItem?.isVisible = s.showMenuIcon
     }
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { return true }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { return false }
     func openSettings() { SettingsWindow.show(player: player, preview: { [weak self] in self?.previewLock() }) }
     func previewLock() { lockLyrics?.show(preview: true) }
 }
