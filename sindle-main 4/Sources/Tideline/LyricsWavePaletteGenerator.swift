@@ -12,9 +12,10 @@ enum LyricsWavePaletteGenerator {
         if g == .neutral { return .neutral }                      // monochrome / missing artwork
         let p = g.primaryGlowColor.lch
         let hue = p.h
-        let highlight = OrbitRGB(L: min(0.95, p.L + 0.10), C: p.C * 0.55, h: hue)
-        let lyrics = OrbitRGB(L: min(0.86, p.L + 0.02), C: p.C, h: hue)
-        let surrounding = OrbitRGB(L: max(0.50, p.L - 0.12), C: p.C * 0.85, h: hue)
+        // Keep the lyric text bright enough to read on the dark background, whatever the artwork colour.
+        let highlight = OrbitRGB(L: max(0.80, min(0.95, p.L + 0.10)), C: p.C * 0.55, h: hue)
+        let lyrics = OrbitRGB(L: max(0.75, min(0.86, p.L + 0.02)), C: p.C, h: hue)
+        let surrounding = OrbitRGB(L: max(0.55, p.L - 0.12), C: p.C * 0.85, h: hue)
         let upcoming = OrbitRGB(L: 0.90, C: 0.035, h: hue)       // pale, but tinted by the artwork
         let wave = OrbitRGB(L: p.L, C: max(0.15, p.C), h: hue)
         let waveGlow = OrbitRGB(L: max(0.55, p.L - 0.03), C: min(0.26, p.C * 1.05), h: hue)
