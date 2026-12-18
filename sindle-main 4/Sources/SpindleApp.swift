@@ -127,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func showStatusMenu() {
+        NSApp.activate(ignoringOtherApps: true)
         statusItem?.menu = buildMenu()
         statusItem?.button?.performClick(nil)
     }
