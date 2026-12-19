@@ -107,33 +107,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func setupStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = SpindleBrand.menuBarImage()
-        item.button?.target = self
-        item.button?.action = #selector(statusItemClicked(_:))
-        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
         statusItem = item
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        menu.removeAllItems()
+        populateMenu(menu)
     }
 
     /// Trial over: a click on the Spindle icon opens the licence page itself. Right-click keeps the menu
     /// (Settings, Quit). Otherwise the click opens the usual menu.
-    @objc private func statusItemClicked(_ sender: Any?) {
-        let rightClick = NSApp.currentEvent?.type == .rightMouseUp
-            || NSApp.currentEvent?.modifierFlags.contains(.control) == true
-        let expired = MainActor.assumeIsolated { Licensing.shared.state == .expired }
-        if expired && !rightClick {
-            openLicencePage()
-            return
-        }
-        showStatusMenu()
-    }
+    @objc private func statusItemClicked(_ sender: Any?) { }
 
-    private func showStatusMenu() {
-        NSApp.activate(ignoringOtherApps: true)
-        statusItem?.menu = buildMenu()
-        statusItem?.button?.performClick(nil)
-    }
+    private func showStatusMenu() { }
 
     func menuDidClose(_ menu: NSMenu) {
-        statusItem?.menu = nil
+        // Keep the menu attached so the next click still opens it; items are rebuilt in menuWillOpen.
     }
 
     private func menuItem(_ title: String, _ run: @escaping () -> Void) -> NSMenuItem {
@@ -153,8 +145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return item
     }
 
-    private func buildMenu() -> NSMenu {
-        let m = NSMenu()
+    private func populateMenu(_ m: NSMenu) {
         m.autoenablesItems = false
         m.delegate = self
         func add(_ menu: NSMenu, _ title: String, _ run: @escaping () -> Void) { menu.addItem(menuItem(title, run)) }
@@ -188,6 +179,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(m, "Settings…") { [weak self] in self?.openSettings() }
         m.addItem(.separator())
         add(m, "Quit Spindle") { NSApp.terminate(nil) }
+    }
+    private func buildMenu() -> NSMenu {
+        let m = NSMenu()
+        populateMenu(m)
         return m
     }
 

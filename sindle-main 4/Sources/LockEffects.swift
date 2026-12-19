@@ -200,7 +200,7 @@ struct AuraDrum: View {
     @State private var cursor: Double = 0
 
     var body: some View {
-        LockTimeline(every: 0.08) { _ in
+        LockTimeline(every: 0.15) { _ in
             let cur: Int = AuraTimeline.current(chunks, at: lockLivePos(track))
             ZStack {
                 if chunks.isEmpty {
@@ -278,7 +278,7 @@ struct SmokyBackdrop: View {
 
     var body: some View {
         GeometryReader { g in
-            LockTimeline(every: 1.0 / 30.0) { tl in
+            LockTimeline(every: 1.0 / 20.0) { tl in
                 let t: Double = tl.date.timeIntervalSinceReferenceDate
                 let live: Bool = tl.date.timeIntervalSince(audio.lastSample) < 1.5
                 let bass: Double = live ? max(audio.level, audio.bands[0]) : 0.35 + 0.35 * max(0.0, sin(t * 1.6))
@@ -368,11 +368,12 @@ struct ConstellationGraph: View {
     @State private var words: [AuraChunk] = []
 
     var body: some View {
-        LockTimeline(every: 1.0 / 40.0) { tl in
+        LockTimeline(every: 1.0 / 20.0) { tl in
             Canvas { ctx, size in
                 draw(&ctx, size, tl.date)
             }
         }
+        .drawingGroup()
         .onAppear { words = AuraTimeline.build(lyrics.lines, pairing: false) }
         .onChange(of: lyrics.lines) { _, new in words = AuraTimeline.build(new, pairing: false) }
     }
@@ -657,7 +658,7 @@ struct LockBeatGlow: View {
     }
 
     var body: some View {
-        LockTimeline(every: 1.0 / 30.0) { tl in
+        LockTimeline(every: 1.0 / 20.0) { tl in
             let t: Double = tl.date.timeIntervalSinceReferenceDate
             let live: Bool = s.glowMotion == 0 && tl.date.timeIntervalSince(audio.lastSample) < 1.5
             let phase: Double = (t * s.glowBPM / 60).truncatingRemainder(dividingBy: 1)

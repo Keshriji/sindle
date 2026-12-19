@@ -51,11 +51,20 @@ final class LyricsStore: ObservableObject {
             t = t.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
         }
         var a = artist.replacingOccurrences(of: "(?i)\\s*-\\s*topic$|vevo$", with: "", options: .regularExpression)
-        // Spotify and Music keep the title clean. Only split "Artist - Song" when the artist is empty or looks like a site name.
-        if let r = t.range(of: " - "), a.isEmpty || a.contains(".") {
+        // Spotify and Music keep the title clean. Split "Artist - Song" when the artist is empty, looks like a site
+        // name, or matches the part before the dash (common for browser pages, e.g. YouTube titles).
+        if let r = t.range(of: " - ") {
             let left = String(t[t.startIndex..<r.lowerBound]).trimmingCharacters(in: .whitespaces)
             let right = String(t[r.upperBound...]).trimmingCharacters(in: .whitespaces)
-            if !left.isEmpty, !right.isEmpty { a = left; t = right }
+            let artistMatchesLeft = !a.isEmpty && (a.lowercased() == left.lowercased() || a.lowercased().contains(left.lowercased()) || left.lowercased().contains(a.lowercased()))
+            let artistMatchesRight = !a.isEmpty && (a.lowercased() == right.lowercased() || a.lowercased().contains(right.lowercased()) || right.lowercased().contains(a.lowercased()))
+            if !left.isEmpty, !right.isEmpty {
+                if a.isEmpty || a.contains(".") || artistMatchesLeft {
+                    a = left; t = right
+                } else if artistMatchesRight {
+                    a = right; t = left
+                }
+            }
         }
         return (t.trimmingCharacters(in: .whitespaces), a.trimmingCharacters(in: .whitespaces))
     }

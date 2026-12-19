@@ -7,7 +7,7 @@
     "storage"
   ],
   "host_permissions": [
-    "http://127.0.0.1/*"
+    "http://127.0.0.1:38917/*"
   ],
   "action": {
     "default_title": "Spindle Bridge",

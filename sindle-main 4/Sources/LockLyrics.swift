@@ -348,7 +348,7 @@ struct StarField: View {
         Star(x: .random(in: 0...1), y: .random(in: 0...1), size: .random(in: 1...3.2), phase: .random(in: 0...6.28))
     }
     var body: some View {
-        LockTimeline(every: 1.0 / 30.0) { tl in
+        LockTimeline(every: 1.0 / 15.0) { tl in
             Canvas { ctx, size in
                 let t = tl.date.timeIntervalSinceReferenceDate
                 for s in stars {
@@ -358,6 +358,7 @@ struct StarField: View {
                 }
             }
         }
+        .drawingGroup()
     }
 }
 

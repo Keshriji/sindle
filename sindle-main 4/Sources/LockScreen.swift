@@ -663,7 +663,7 @@ struct SpinningRecord: View {
     @State private var anchor = Date()
 
     var body: some View {
-        LockTimeline(every: 1.0 / 30.0) { tl in
+                    LockTimeline(every: 1.0 / 20.0) { tl in
             let elapsed = tl.date.timeIntervalSince(anchor)
             let angle = playing ? (base + elapsed * 100).truncatingRemainder(dividingBy: 360) : base
             disc.rotationEffect(.degrees(angle))
@@ -730,7 +730,7 @@ struct LockScreenLyrics: View {
     private var current: String { text(idx ?? -1) }
 
     var body: some View {
-        LockTimeline(every: 0.1) { _ in content }
+        LockTimeline(every: 0.15) { _ in content }
             .frame(width: size.width, height: size.height)
             .clipped()
     }

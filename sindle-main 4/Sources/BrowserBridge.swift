@@ -279,7 +279,7 @@ final class BrowserBridge: ObservableObject {
         let body = (try? JSONSerialization.data(withJSONObject: out)) ?? Data("{}".utf8)
         var head = "HTTP/1.1 \(status)\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\nConnection: close\r\n"
         if let o = origin, isExtensionOrigin(o) {
-            head += "Access-Control-Allow-Origin: \(o)\r\nAccess-Control-Allow-Headers: X-Spindle, X-Spindle-Token, Content-Type\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nVary: Origin\r\n"
+            head += "Access-Control-Allow-Origin: \(o)\r\nAccess-Control-Allow-Headers: X-Spindle, X-Spindle-Token, Content-Type\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Private-Network: true\r\nVary: Origin\r\n"
         }
         head += "\r\n"
         var data = Data(head.utf8); data.append(body)

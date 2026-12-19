@@ -4,7 +4,7 @@
   "version": "1.0",
   "description": "Tells the Spindle Mac app what is playing in this browser, and lets its notch island play, pause and skip. Talks only to Spindle on this Mac (127.0.0.1).",
   "host_permissions": [
-    "http://127.0.0.1/*"
+    "http://127.0.0.1:38917/*"
   ],
   "background": {
     "service_worker": "background.js",
